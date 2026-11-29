@@ -121,10 +121,23 @@ final class Build50FeatureTests: XCTestCase {
     /// Build29RegressionTests 守卫；此处复核 Info.plist）。
     func testBuild50Version() throws {
         let plist = try Self.loadSource("TingYou/Info.plist")
-        XCTAssertTrue(plist.contains("<string>67</string>"),
-                      "Info.plist CFBundleVersion 必须为 67")
-        XCTAssertTrue(plist.contains("<string>2.0.3</string>"),
-                      "Info.plist CFBundleShortVersionString 维持 2.0.3")
+        XCTAssertTrue(plist.contains("<string>68</string>"),
+                      "Info.plist CFBundleVersion 必须为 68")
+        XCTAssertTrue(plist.contains("<string>2.0.4</string>"),
+                      "Info.plist CFBundleShortVersionString 维持 2.0.4")
+    }
+
+    /// v2.0.4 守卫：发现页音源下拉须包含悦听——v2.0.2 虽接通了
+    /// DiscoverCatalog.sourceOptions 与音源管理开关，但两端下拉列表曾同时遗漏该源，
+    /// 导致发现页无法切换到悦听分类。此断言防止同类遗漏再次发生。
+    func testDiscoverBrowseMenuIncludesYtysxsOnBothPlatforms() throws {
+        let ios = try Self.loadSource("TingYou/UI/Discover/DiscoverScreen.swift")
+        XCTAssertTrue(ios.contains("isEnabled(SourceRegistry.YTYSXS)"),
+                      "iOS 发现页音源下拉须包含悦听（受音源管理开关控制）")
+
+        let android = try Self.loadSource("../../android_app/lib/ios_style/discover_screen.dart")
+        XCTAssertTrue(android.contains("isSourceEnabled(SourceRegistry.ytysxs)"),
+                      "Android 发现页音源下拉须包含悦听（受音源管理开关控制）")
     }
 
     // MARK: - 工具

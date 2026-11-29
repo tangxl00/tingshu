@@ -53,6 +53,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (store.isSourceEnabled(SourceRegistry.bili)) {
       result.add(SourceRegistry.bili);
     }
+    // v2.0.4：补入悦听——v2.0.2 已接通分类/搜索/播放链路，
+    // 但本下拉列表长期遗漏该源，导致发现页无法切换到悦听分类。
+    if (store.isSourceEnabled(SourceRegistry.ytysxs)) {
+      result.add(SourceRegistry.ytysxs);
+    }
     return result;
   }
 

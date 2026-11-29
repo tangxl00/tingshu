@@ -45,20 +45,25 @@ struct DiscoverScreen: View {
     /// build 41 · 反馈 ①：删除 FocusState——收焦统一走 UIKit resignFirstResponder
     ///（零重渲染，不打断进行中的 NavigationLink 行激活）。历史区块显隐改由
     /// keyword 驱动（见 history 声明处注释）。
-    /// v1.4.1：浏览区当前音源（听友FM / B站 / 59听书网），默认主源
+    /// 浏览区当前音源（听友FM / B站 / 悦听），默认主源
     @State private var browseSource = SourceRegistry.TINGYOU
 
     let onOpenAlbum: (Int64) -> Void
     let onOpenPlayer: () -> Void
 
-    /// v1.4.1：浏览区可选音源——听友FM（主源，始终在列）+
-    /// B站 / 59听书网（「我的→音源管理」开关关闭时不出现在选择器中，默认开）。
+    /// 浏览区可选音源——听友FM（主源，始终在列）+
+    /// B站 / 悦听（「我的→音源管理」开关关闭时不出现在选择器中，默认开）。
+    /// v2.0.4：补入悦听——v2.0.2 已接通其分类/搜索/播放链路，但本下拉列表
+    /// 长期遗漏该源，导致发现页无法切换到悦听分类。
     private var browseSources: [(id: String, name: String)] {
         var result: [(id: String, name: String)] = [
             (SourceRegistry.TINGYOU, SourceRegistry.displayName(src: SourceRegistry.TINGYOU))
         ]
         if appContainer?.sourceEnabledStore.isEnabled(SourceRegistry.BILI) ?? true {
             result.append((SourceRegistry.BILI, SourceRegistry.displayName(src: SourceRegistry.BILI)))
+        }
+        if appContainer?.sourceEnabledStore.isEnabled(SourceRegistry.YTYSXS) ?? true {
+            result.append((SourceRegistry.YTYSXS, SourceRegistry.displayName(src: SourceRegistry.YTYSXS)))
         }
         return result
     }
@@ -346,7 +351,7 @@ struct DiscoverScreen: View {
         // 「分类：热门推荐」入口按钮不再存在，横向分类标签栏常驻显示
         //（沿用原展开态样式：选中粗体主色 / 未选中次级色，横向滚动）；
         // 音源选择 Menu 迁至标签栏行首保留（听友FM 5 榜单分类 /
-        // B站 BiliCategories 6 分类，build 38 起 59听书网已下架）。
+        // B站 BiliCategories 6 分类，悦听 10 分类；59听书网已下架）。
         // 分类数据源 categories 取自当前 browseSource——音源切换后
         // 标签栏随之刷新（switchBrowseSource 重置 selectedCategoryId）。
         VStack(spacing: 0) {

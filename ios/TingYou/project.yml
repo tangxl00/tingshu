@@ -11,8 +11,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tingyou.app.ios
-        MARKETING_VERSION: 2.0.3
-        CURRENT_PROJECT_VERSION: 67
+        MARKETING_VERSION: 2.0.4
+        CURRENT_PROJECT_VERSION: 68
         INFOPLIST_FILE: TingYou/Info.plist
         SWIFT_VERSION: "5.0"
         SWIFT_STRICT_CONCURRENCY: minimal
@@ -27,8 +27,8 @@ targets:
     info:
       path: TingYou/Info.plist
       properties:
-        CFBundleShortVersionString: "2.0.3"
-        CFBundleVersion: "67"
+        CFBundleShortVersionString: "2.0.4"
+        CFBundleVersion: "68"
         CFBundleIconName: AppIcon
         UILaunchScreen: {}
         UIApplicationSceneManifest:
