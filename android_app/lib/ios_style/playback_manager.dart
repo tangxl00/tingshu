@@ -192,8 +192,18 @@ class PlaybackManager extends ChangeNotifier {
     if (index < 0 || index >= _currentChapters.length) return;
     final resumeMs = index == _currentChapterIdx ? _positionMs : 0;
     _currentChapterIdx = index;
+    // seek 是异步的，_onPosition 可能尚未回传；先把位置对齐到本次起播点，
+    // 否则下面 flushProgress 会把上一章的位置写成新章进度（对齐 iOS
+    // loadCurrentChapter 的 currentPositionMs = startMs）。
+    _positionMs = resumeMs;
     notifyListeners();
     await _openCurrent(autoPlay: true, startPosMs: resumeMs);
+    // v2.0.5 修复「收听进度回退到上一集」：
+    // 原实现切章后新章的首次历史落盘要等 _onPosition 的 5s 节流，
+    // 用户若在 5s 内退出（或杀进程），历史停留在上一章 → 重进回退。
+    // 这里在新章 open 成功后立即落一条起点记录（对齐 iOS
+    // loadCurrentChapter 的 recordHistory(force:true, positionMs:startMs)）。
+    await flushProgress();
   }
 
   Future<void> _openCurrent({
@@ -312,16 +322,26 @@ class PlaybackManager extends ChangeNotifier {
 
   Future<void> togglePlayPause() async {
     if (!hasMedia || _currentChapterIdx < 0) return;
-    if (_resolved == null || _playbackError != null) {
+    // v2.0.5 修复「点暂停触发本章从头播放」：
+    // 原实现用 _resolved 是否为 null 判「未加载」，但缓存章节点 _openCurrent 命中
+    // 本地文件时 _resolved 恒为 null（见 _openCurrent 缓存分支），导致一次普通
+    // 暂停被误判为「需重新装载」→ _openCurrent(autoPlay:true) 重开本章。
+    // 真实「需重载」只在播放出错时发生；缓存命中不是错误。
+    if (_playbackError != null) {
       await _openCurrent(autoPlay: true, startPosMs: _positionMs);
       return;
     }
-    if (_isPlaying) {
+    // 以播放器真实状态为准（_isPlaying 可能因异步 seek/切章与底层不同步）。
+    final actuallyPlaying = _player.state.playing;
+    if (actuallyPlaying) {
       await _player.pause();
+      _isPlaying = false;
+      // 暂停立即落盘，保住最后收听位置（对齐 iOS pause() 的 force 落历史）。
+      await flushProgress();
     } else {
       await _player.play();
+      _isPlaying = true;
     }
-    _isPlaying = !_isPlaying;
     notifyListeners();
   }
 
@@ -334,8 +354,9 @@ class PlaybackManager extends ChangeNotifier {
   }
 
   Future<void> resume() async {
-    if (_isPlaying) return;
-    if (_resolved == null || _playbackError != null) {
+    if (_player.state.playing) return;
+    // v2.0.5：同 togglePlayPause——缓存章节 _resolved 恒为 null，不得据此重开。
+    if (_playbackError != null) {
       await _openCurrent(autoPlay: true, startPosMs: _positionMs);
       return;
     }

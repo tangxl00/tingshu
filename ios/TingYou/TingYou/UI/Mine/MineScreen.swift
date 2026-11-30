@@ -10,6 +10,11 @@ struct MineScreen: View {
     @State private var showDownloadURL = false
     @State private var showingMessage = false
     @State private var updateMessage = ""
+    // v2.0.5：缓存清理模块
+    @State private var cacheBytes: Int64 = 0
+    @State private var showClearCacheConfirm = false
+    @State private var cacheMessage = ""
+    @State private var showCacheMessage = false
 
     /// 展示版本号：动态读 Bundle 的 CFBundleShortVersionString / CFBundleVersion，
     /// 与 project.yml 构建设置永远同源，杜绝静态字面量漂移。
@@ -50,6 +55,22 @@ struct MineScreen: View {
                     }
                 }
 
+                // v2.0.5：缓存清理（音源与版本之间）
+                Section("缓存") {
+                    Button {
+                        showClearCacheConfirm = true
+                    } label: {
+                        HStack {
+                            Label("清理缓存", systemImage: "trash.circle")
+                            Spacer()
+                            Text("当前 \(CacheCleaner.format(cacheBytes))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .buttonStyle(.pressable)
+                }
+
                 Section("版本") {
                     Button {
                         Task { await checkUpdate() }
@@ -79,11 +100,29 @@ struct MineScreen: View {
             // v2.0.0：去掉顶部大标题，内容整体上移
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear { cacheBytes = CacheCleaner.cacheSizeBytes() }
         }
         .alert("检查更新", isPresented: $showingMessage) {
             Button("好", role: .cancel) {}
         } message: {
             Text(updateMessage)
+        }
+        // v2.0.5：缓存清理确认 + 结果提示
+        .alert("清理缓存", isPresented: $showClearCacheConfirm) {
+            Button("取消", role: .cancel) {}
+            Button("清理", role: .destructive) {
+                let freed = CacheCleaner.clear()
+                cacheBytes = CacheCleaner.cacheSizeBytes()
+                cacheMessage = "已清理 \(CacheCleaner.format(freed)) 缓存"
+                showCacheMessage = true
+            }
+        } message: {
+            Text("将清理临时缓存（音频预取、封面图片、发现缓存），不影响已添加的离线下载与收听记录。")
+        }
+        .alert("清理缓存", isPresented: $showCacheMessage) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(cacheMessage)
         }
         .overlay {
             if let info = updateInfo, showUpdateDialog {

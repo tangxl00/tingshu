@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import '../core/app_meta.dart';
 import '../services/app_update.dart';
 import '../services/browser.dart';
+import 'cache_cleaner.dart';
 import 'disclaimer_screen.dart';
 import 'source_manage_screen.dart';
 import 'storage.dart';
@@ -21,6 +22,46 @@ class MineScreen extends StatefulWidget {
 
 class _MineScreenState extends State<MineScreen> {
   bool _checking = false;
+  int _cacheBytes = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshCacheSize();
+  }
+
+  Future<void> _refreshCacheSize() async {
+    final size = await CacheCleaner.instance.cacheSizeBytes();
+    if (mounted) setState(() => _cacheBytes = size);
+  }
+
+  Future<void> _clearCache(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('清理缓存'),
+        content: const Text(
+          '将清理临时缓存（音频预取、封面图片），不影响已添加的离线下载与收听记录。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('清理'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final freed = await CacheCleaner.instance.clear();
+    await _refreshCacheSize();
+    if (context.mounted) {
+      _toast(context, '已清理 ${CacheCleaner.formatBytes(freed)} 缓存');
+    }
+  }
 
   Future<void> _checkUpdate(BuildContext context) async {
     if (_checking) return;
@@ -124,6 +165,19 @@ class _MineScreenState extends State<MineScreen> {
                 builder: (_) => const SourceManageScreen(),
               ),
             ),
+          ),
+          const Divider(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child:
+                Text('缓存', style: Theme.of(context).textTheme.labelLarge),
+          ),
+          ListTile(
+            leading: const Icon(Icons.cleaning_services),
+            title: const Text('清理缓存'),
+            subtitle: Text('当前缓存 ${CacheCleaner.formatBytes(_cacheBytes)}'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _clearCache(context),
           ),
           const Divider(),
           Padding(
