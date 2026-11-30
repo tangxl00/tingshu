@@ -30,11 +30,55 @@ class UpdateResult {
   /// Release 发布日期，格式 yyyy-MM-dd
   final String? publishedAt;
 
+  /// v2.0.6：首选镜像下载地址（非 GitHub 直链原样返回）。
+  String? get apkDownloadUrl => DownloadMirrors.primary(apkUrl);
+
+  /// v2.0.6：全部下载候选（镜像 + 原直链），供 UI 切换。
+  List<String> get apkCandidates => DownloadMirrors.candidates(apkUrl);
+
   bool get hasNewer {
     if (!configured) return false;
     final v = latestVersion;
     if (v == null) return false;
     return _compareVersion(AppMeta.version, v) < 0;
+  }
+}
+
+/// 国内下载加速镜像（v2.0.6），与 iOS DownloadMirrors 保持同源。
+///
+/// GitHub Release 直链在国内无代理环境下跨境链路慢、易超时；把 browser_download_url
+/// 前置镜像域名走国内中转。只改下载链接，检查更新 API 仍走官方（请求体小）。
+/// 镜像站可能失效，因此提供多个候选 + 原直链兜底，UI 允许用户手动切换。
+class DownloadMirrors {
+  DownloadMirrors._();
+
+  /// 依次尝试的镜像前缀；拼接方式为 `前缀 + 原 GitHub 直链`。
+  static const List<String> prefixes = <String>[
+    'https://ghfast.top/',
+    'https://gh-proxy.com/',
+    'https://ghproxy.net/',
+  ];
+
+  /// 把 GitHub 直链转成首选镜像链接；非 GitHub 链接原样返回。
+  static String? primary(String? url) {
+    if (url == null || url.isEmpty) return null;
+    if (!isGitHubReleaseAsset(url)) return url;
+    return prefixes.first + url;
+  }
+
+  /// 生成候选列表：各镜像 + 原直链兜底，去重保序。
+  static List<String> candidates(String? url) {
+    if (url == null || url.isEmpty) return <String>[];
+    if (!isGitHubReleaseAsset(url)) return <String>[url];
+    final result = prefixes.map((p) => p + url).toList();
+    result.add(url);
+    return result;
+  }
+
+  /// 只对 release 资产直链加速，api.github.com / Release 页面不动。
+  static bool isGitHubReleaseAsset(String url) {
+    return url.startsWith('https://github.com/') &&
+        url.contains('/releases/download/');
   }
 }
 

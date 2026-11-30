@@ -8,6 +8,13 @@ struct UpdateInfo {
     let apkUrl: String?
     /// iOS 安装包直链（unsigned IPA），用于跳转到浏览器下载后自签。
     let ipaUrl: String?
+
+    /// 加速下载链接（国内镜像），主下载按钮使用；非 GitHub 直链原样返回。
+    var ipaDownloadURL: String? { DownloadMirrors.primary(for: ipaUrl) }
+
+    /// 全部下载候选：镜像优先，原直链兜底。供 UI 展示，镜像失效可手动切换。
+    var ipaCandidates: [String] { DownloadMirrors.candidates(for: ipaUrl) }
+
     /// 从 IPA 资产名解析出的 iOS 版本（如 1.4.6）。iOS 检查更新必须以它为准，
     /// 不能拿 Release tag 比较——tag 跟随 Android 版本号（如 v1.2.7），与 iOS 版本不同步。
     let iosVersion: String?
@@ -73,6 +80,41 @@ struct UpdateInfo {
         let nums = first.split(separator: ".").map { $0.allSatisfy(\.isNumber) }
         guard nums.count >= 2, nums.allSatisfy({ $0 }) else { return nil }
         return (first, parts.count > 1 ? parts[1] : nil)
+    }
+}
+
+/// 国内下载加速镜像（v2.0.6）。
+///
+/// GitHub Release 直链在国内无代理环境下跨境链路慢、易超时；把 `browser_download_url`
+/// 前置镜像域名让请求走国内中转。只改下载链接，检查更新 API 仍走官方（请求体小）。
+/// 镜像站可能失效，因此提供多个候选 + 原直链兜底，UI 允许用户手动切换。
+enum DownloadMirrors {
+    /// 依次尝试的镜像前缀；拼接方式为 `前缀 + 原 GitHub 直链`。
+    static let prefixes: [String] = [
+        "https://ghfast.top/",
+        "https://gh-proxy.com/",
+        "https://ghproxy.net/",
+    ]
+
+    /// 把 GitHub 直链转成首选镜像链接；非 GitHub 链接原样返回。
+    static func primary(for url: String?) -> String? {
+        guard let url, !url.isEmpty else { return nil }
+        guard isGitHubReleaseAsset(url), let first = prefixes.first else { return url }
+        return first + url
+    }
+
+    /// 生成候选列表：各镜像 + 原直链兜底，去重保序。
+    static func candidates(for url: String?) -> [String] {
+        guard let url, !url.isEmpty else { return [] }
+        guard isGitHubReleaseAsset(url) else { return [url] }
+        var result = prefixes.map { $0 + url }
+        result.append(url)
+        return result
+    }
+
+    /// 只对 release 资产直链加速，api.github.com / Release 页面不动。
+    static func isGitHubReleaseAsset(_ url: String) -> Bool {
+        url.hasPrefix("https://github.com/") && url.contains("/releases/download/")
     }
 }
 

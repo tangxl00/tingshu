@@ -77,32 +77,83 @@ class _MineScreenState extends State<MineScreen> {
       _toast(context, '已是最新版本');
       return;
     }
-    final url = result.apkUrl ?? result.htmlUrl;
+    // v2.0.6：优先用国内镜像加速链接，镜像列表可在弹窗内切换（含原直链兜底）。
+    final candidates = result.apkCandidates;
+    int mirrorIndex = 0;
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('发现新版本'),
-        content: Text(
-          '当前 ${AppMeta.version} → ${result.latestVersion ?? ''}\n\n'
-          '${result.changelog ?? ''}',
-          maxLines: 12,
-          overflow: TextOverflow.ellipsis,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('发现新版本'),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '当前 ${AppMeta.version} → ${result.latestVersion ?? ''}\n\n'
+                  '${result.changelog ?? ''}',
+                  maxLines: 12,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (candidates.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  const Text('下载源（点选切换，镜像失败可换下一个）',
+                      style: TextStyle(fontSize: 12)),
+                  ...candidates.asMap().entries.map((e) {
+                    final idx = e.key;
+                    final isLast = idx == candidates.length - 1;
+                    final selected = mirrorIndex == idx;
+                    return InkWell(
+                      onTap: () => setDialogState(() => mirrorIndex = idx),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              selected ? Icons.check_circle : Icons.circle_outlined,
+                              size: 14,
+                              color: selected ? Colors.blue : Colors.grey,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                '${isLast ? '原直链' : '加速 ${idx + 1}'} · ${e.value}',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: selected
+                                      ? Colors.black87
+                                      : Colors.grey,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('稍后'),
+            ),
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                if (candidates.isEmpty) return;
+                final url = candidates[mirrorIndex];
+                final ok = await Browser.open(url);
+                if (!ok) await Share.share(url);
+              },
+              child: const Text('下载安装'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('稍后'),
-          ),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              if (url == null || url.isEmpty) return;
-              final ok = await Browser.open(url);
-              if (!ok) await Share.share(url);
-            },
-            child: const Text('下载安装'),
-          ),
-        ],
       ),
     );
   }

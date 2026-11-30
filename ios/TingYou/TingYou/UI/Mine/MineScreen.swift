@@ -8,6 +8,8 @@ struct MineScreen: View {
     @State private var updateInfo: UpdateInfo?
     @State private var showUpdateDialog = false
     @State private var showDownloadURL = false
+    // v2.0.6：下载镜像选择（0 = 首选镜像，最后一个 = 原直链）
+    @State private var mirrorIndex = 0
     @State private var showingMessage = false
     @State private var updateMessage = ""
     // v2.0.5：缓存清理模块
@@ -155,8 +157,11 @@ struct MineScreen: View {
     @MainActor
     private func openDownload(for info: UpdateInfo) {
         showUpdateDialog = false
-        // 优先跳 IPA 直链（浏览器下载后自签）；没有 IPA 时回退到 Release 页。
-        let target = info.ipaUrl ?? info.htmlUrl
+        // v2.0.6：优先跳镜像加速链接（浏览器下载后自签）；镜像失效可在地址区切换原直链。
+        let candidates = info.ipaCandidates
+        let target = candidates.indices.contains(mirrorIndex)
+            ? candidates[mirrorIndex]
+            : (info.ipaDownloadURL ?? info.ipaUrl ?? info.htmlUrl)
         guard let url = URL(string: target) else { return }
         UIApplication.shared.open(url)
     }
@@ -199,14 +204,33 @@ struct MineScreen: View {
 
                 if showDownloadURL {
                     VStack(alignment: .leading, spacing: 6) {
-                        if let ipaUrl = info.ipaUrl {
-                            Text("iOS 安装包（下载后需自签）")
+                        // v2.0.6：镜像加速链接列表，点选即切换下载源（含原直链兜底）。
+                        let candidates = info.ipaCandidates
+                        if !candidates.isEmpty {
+                            Text("iOS 安装包下载源（点选切换，下载后需自签）")
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(.secondary)
-                            Text(ipaUrl)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.tertiary)
-                                .textSelection(.enabled)
+                            ForEach(candidates.indices, id: \.self) { idx in
+                                Button {
+                                    mirrorIndex = idx
+                                } label: {
+                                    HStack(alignment: .top, spacing: 6) {
+                                        Image(systemName: mirrorIndex == idx
+                                              ? "checkmark.circle.fill" : "circle")
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(mirrorIndex == idx ? .blue : .secondary)
+                                        Text(idx == candidates.count - 1
+                                             ? "原直链 · \(candidates[idx])"
+                                             : "加速 \(idx + 1) · \(candidates[idx])")
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(mirrorIndex == idx ? .primary : .tertiary)
+                                            .textSelection(.enabled)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                         Text("Release 页面")
                             .font(.system(size: 11, weight: .medium))
@@ -216,7 +240,7 @@ struct MineScreen: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.tertiary)
                             .textSelection(.enabled)
-                        Text("提示：iOS 安装包未签名，下载后请用自签工具（AltStore / Sideloadly / 爱思助手等）签名安装，或用个人开发者证书重签名。")
+                        Text("提示：iOS 安装包未签名，下载后请用自签工具（AltStore / Sideloadly / 爱思助手等）签名安装，或用个人开发者证书重签名。某镜像下载失败时，可在上方切换到其它镜像或原直链。")
                             .font(.system(size: 11))
                             .foregroundStyle(.tertiary)
                             .padding(.top, 4)

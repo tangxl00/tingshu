@@ -70,12 +70,50 @@ final class AppUpdateTests: XCTestCase {
         XCTAssertTrue(src.contains("static func isNewer"), "必须有可测试的纯版本判断函数")
     }
 
-    /// 静态守卫：下载按钮优先跳 IPA 直链并说明需自签。
+    /// 静态守卫：下载按钮优先跳镜像加速链接、可切换原直链，并说明需自签。
     func testMineScreenOpensIPAAndMentionsSideload() throws {
         let src = try Self.source("TingYou/UI/Mine/MineScreen.swift")
-        XCTAssertTrue(src.contains("info.ipaUrl ?? info.htmlUrl"),
-                      "下载必须优先跳 IPA 直链")
+        XCTAssertTrue(src.contains("info.ipaCandidates"),
+                      "下载必须从镜像候选列表中取链接（首选镜像，可切换）")
+        XCTAssertTrue(src.contains("mirrorIndex"),
+                      "必须允许用户切换下载源（镜像失效时可改原直链）")
         XCTAssertTrue(src.contains("自签"), "弹窗必须提示用户需自签安装")
+    }
+
+    // MARK: - 下载镜像加速（v2.0.6）
+
+    func testMirrorPrimaryUsesFirstPrefix() {
+        let raw = "https://github.com/tangxl00/tingshu/releases/download/v2.0.6/TingYou-unsigned-2.0.6-70.ipa"
+        XCTAssertEqual(DownloadMirrors.primary(for: raw),
+                       "https://ghfast.top/" + raw)
+    }
+
+    func testMirrorCandidatesIncludeAllAndDirectFallback() {
+        let raw = "https://github.com/tangxl00/tingshu/releases/download/v2.0.6/app.apk"
+        let c = DownloadMirrors.candidates(for: raw)
+        XCTAssertEqual(c.count, 4, "3 个镜像 + 1 个原直链")
+        XCTAssertEqual(c[0], "https://ghfast.top/" + raw)
+        XCTAssertEqual(c[1], "https://gh-proxy.com/" + raw)
+        XCTAssertEqual(c[2], "https://ghproxy.net/" + raw)
+        XCTAssertEqual(c[3], raw, "最后必须是原直链兜底")
+    }
+
+    func testMirrorLeavesNonReleaseURLsUntouched() {
+        XCTAssertNil(DownloadMirrors.primary(for: nil))
+        XCTAssertEqual(DownloadMirrors.primary(for: "https://example.com/a.ipa"),
+                       "https://example.com/a.ipa")
+        XCTAssertEqual(DownloadMirrors.candidates(for: "https://api.github.com/repos/x"),
+                       ["https://api.github.com/repos/x"])
+    }
+
+    /// 双端同源守卫：镜像前缀列表必须完全一致，避免单端漏改。
+    func testMirrorsMatchAndroidSource() throws {
+        let iosSrc = try Self.source("TingYou/Services/AppUpdate.swift")
+        let andSrc = try Self.source("../../android_app/lib/services/app_update.dart")
+        for prefix in DownloadMirrors.prefixes {
+            XCTAssertTrue(iosSrc.contains(prefix), "iOS 须含镜像前缀 \(prefix)")
+            XCTAssertTrue(andSrc.contains(prefix), "Android 须含同样镜像前缀 \(prefix)")
+        }
     }
 
     // MARK: - Helpers
