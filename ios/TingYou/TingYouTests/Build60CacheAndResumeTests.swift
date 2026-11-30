@@ -45,12 +45,12 @@ final class Build60CacheAndResumeTests: XCTestCase {
         let andMine = try Self.loadSource("../../android_app/lib/ios_style/mine_screen.dart")
         XCTAssertTrue(iosMine.contains("Section(\"缓存\")"),
                       "iOS「我的」页须有缓存 Section")
-        XCTAssertTrue(andMine.contains("Text('缓存')"),
+        XCTAssertTrue(andMine.contains("Text('缓存',"),
                       "Android「我的」页须有缓存区块")
         // 顺序：音源 → 缓存 → 版本
         XCTAssertTrue(Self.order(iosMine, ["Section(\"音源\")", "Section(\"缓存\")", "Section(\"版本\")"]),
                       "iOS 缓存模块须位于音源与版本之间")
-        XCTAssertTrue(Self.order(andMine, ["Text('音源')", "Text('缓存')", "Text('版本')"]),
+        XCTAssertTrue(Self.order(andMine, ["Text('音源',", "Text('缓存',", "Text('版本',"]),
                       "Android 缓存模块须位于音源与版本之间")
         // 清理服务实现存在
         _ = try Self.loadSource("TingYou/Services/CacheCleaner.swift")
