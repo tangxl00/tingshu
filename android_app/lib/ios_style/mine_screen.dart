@@ -206,7 +206,9 @@ class _MineScreenState extends State<MineScreen> {
                       } catch (e) {
                         if (ctx.mounted) _toast(ctx, '发送失败：$e');
                       } finally {
-                        setDialogState(() => _sendingFeedback = false);
+                        if (ctx.mounted) {
+                          setDialogState(() => _sendingFeedback = false);
+                        }
                       }
                     },
               child: _sendingFeedback

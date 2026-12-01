@@ -25,6 +25,9 @@ final class FeedbackFeatureTests: XCTestCase {
     }
 
     func testAppNameRemainsTingshuOnBothPlatforms() throws {
+        let yml = try Self.source("project.yml")
+        XCTAssertTrue(yml.contains("CFBundleDisplayName: 听书"),
+                      "XcodeGen 配置必须固定显示名为听书")
         let plist = try Self.source("tingshu/Info.plist")
         XCTAssertTrue(plist.contains("<string>听书</string>"), "iOS 显示名必须固定为听书")
         let manifest = try Self.source("../../android_app/android/app/src/main/AndroidManifest.xml")

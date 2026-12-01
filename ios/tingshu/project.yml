@@ -27,6 +27,7 @@ targets:
     info:
       path: tingshu/Info.plist
       properties:
+        CFBundleDisplayName: 听书
         CFBundleShortVersionString: "2.0.7"
         CFBundleVersion: "71"
         CFBundleIconName: AppIcon
