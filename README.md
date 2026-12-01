@@ -1,1 +1,191 @@
-# tingshu
+# 听书（Tingshu）
+
+![平台](https://img.shields.io/badge/platform-iOS%20%7C%20Android-blue)
+![最新版本](https://img.shields.io/github/v/release/tangxl00/tingshu)
+![协议](https://img.shields.io/badge/license-MIT-blue)
+
+**自用听书软件**：iOS / Android 双端，免登录、无广告，聚合多个公开音源，专注长时间收听。
+
+> 非官方个人项目，与任何内容平台无官方关联或背书。应用本身不存储、不修改、不二次分发任何音源内容。
+
+---
+
+## 简介
+
+听书围绕「书架 / 发现 / 播放器」三块核心体验设计，双端功能对齐：
+
+- **多音源聚合**：听友 FM、B 站、悦听有声书统一检索，失败源单独透出，并行请求不互相拖累。
+- **专注收听**：倍速、睡眠定时、断点续播精确到秒、后台播放与锁屏控制、章节目录已听标记。
+- **本地化**：收听历史与续播进度全部保存在本机（云同步功能已移除），不依赖账号。
+- **持续迭代**：双端同版本发布，测试作为出包门禁，打 `v*` tag 自动生成 Release。
+
+当前版本：**v2.0.6**（iOS 2.0.6 build 70 / Android 2.0.6+19）。
+
+---
+
+## 功能特性
+
+### 发现与搜索
+
+- 分类浏览：热门推荐 / 广播剧 / 评书 / 相声 / 悬疑 / 玄幻仙侠 / 名著悦读。
+- 聚合搜索：多个启用音源并行检索，结果按固定顺序拼接，单个源失败不影响其余结果，失败源名在界面提示。
+- 搜索自动限定在「有声小说」范围，过滤解说、漫推、短视频等无关内容；Android 端分「听书 / UP 主」两个标签。
+- 搜索历史：聚焦搜索框时展示，点填即搜，支持单条删除与一键清空。
+- 上拉分页加载，失败可一键重试；分类结果本地缓存，减少重复请求。
+- 音源管理：「我的 → 音源」可独立启停各音源，至少保留一个启用源。
+
+### 播放器
+
+- 分 P 即章节：自动连播、上一章 / 下一章、章节面板（当前章居中、已听 ✓、时长展示）。
+- 倍速播放：0.5x ~ 3.0x 共 11 档预设，自动记住上次倍速。
+- 断点续播：退到后台、切章、退出应用均保存进度，历史精确到「第 N 章 MM:SS」。
+- 睡眠定时：预设 10/15/30/45/60 分钟与 2 小时，支持自定义 1~720 分钟。
+- 后台播放与锁屏控制：iOS 使用 `AVPlayer` + 系统媒体中心，Android 使用前台服务 + 系统媒体会话。
+- 音频焦点：来电或其它应用播放时自动暂停，打断结束后自动续播；拔耳机自动暂停。
+- 后续 5 章预缓存：播放当前章时后台预取，切章命中本地缓存；缓存上限 10 个文件 / 300 MB，超出淘汰最旧项。
+- 取流容错：B 站提供镜像候选链，取流停滞或 TLS / 连接级失败时自动换源重试（最多 3 次），耗尽后才报错。
+
+### 离线与缓存（Android）
+
+- 单集缓存与多集批量缓存，开始后可离开页面，下载在后台继续。
+- 通知栏实时显示正在缓存的集名与百分比，完成后自动消失。
+- 下载队列落盘，App 被系统回收或手动划掉后，重启自动续传未完成项。
+- 失败集单独列出原因并支持一键重试；缓存按作品原本的章节顺序展示。
+- 「我的」页提供缓存清理：仅清理临时缓存（音频预取 / 封面 / 发现缓存），不触碰离线下载与收听记录。
+
+### 其它
+
+- 书架收藏、继续收听、最近收听，均显示整本书的进度百分比。
+- 本地导入：m3u / 音频直链 / 本地文件路径（导入内容不参与搜索聚合）。
+- 外观模式：跟随系统 / 浅色 / 深色。
+- 检查更新：读取 GitHub Releases，弹窗列出全部下载源，可选镜像加速下载（ghfast.top / gh-proxy.com / ghproxy.net，原直链兜底）。
+- 独立免责声明页，双端文案一致。
+
+---
+
+## 音源
+
+| 音源 | 标识 | 说明 |
+| --- | --- | --- |
+| 听友 FM | `tingyou` | 主源，JSON API 提供搜索、分类、章节与播放 |
+| B 站 | `bili` | 以公开视频音频轨道为书源，支持镜像链取流与风控退避 |
+| 悦听有声书 | `ytysxs` | v2.0.2 接入；搜索 / 分类走本地索引，详情 / 章节走公开页面；命中验证页时需在内置页面人工完成验证，不做验证码绕过 |
+
+> 易听书（`yitingshu`）已于 v2.0.1 从双端完整移除；更早的 ting15 / ting08 / mekui / aikeu 等源亦已陆续下架。付费章节一律拦截并打标，不做任何绕过。
+
+---
+
+## 下载与安装
+
+前往 [Releases](https://github.com/tangxl00/tingshu/releases/latest) 下载最新版本。
+
+### Android
+
+- 安装包：`tingyou-android-release.apk`（arm64-v8a，约 25 MB）。
+- 要求：Android 7.0+；包名 `dev.pages.tingyou`；已签名，安装包之间可覆盖升级。
+- 应用内「我的 → 检查更新」可直接下载新版本，并可切换下载镜像解决国内直链慢或超时的问题。
+
+### iOS
+
+- 安装包：`TingYou-unsigned-<版本>-<build>.ipa`（未签名）。
+- 要求：iOS 17.0+（SwiftData 依赖）；Bundle ID `com.tingyou.app.ios`。
+- 未签名 IPA 无法直接安装，需自行用爱思助手 / AltStore / Sideloadly 等工具以**自己的 Apple ID** 签名；免费签名通常 7 天有效期，到期需重签（覆盖安装即可，无需卸载）。
+- 网络策略：全禁明文 HTTP（`NSAllowsArbitraryLoads = false`），出站请求受域名白名单约束。
+
+---
+
+## 从源码构建
+
+### Android（Flutter）
+
+环境要求：Flutter 3.38.10（Dart 3.10.8+）、JDK 17、Android SDK。
+
+```bash
+cd android_app
+flutter pub get
+flutter build apk --release --split-per-abi
+# 产物：build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+```
+
+签名说明：若配置 `android/key.properties` 则使用其中的证书签名，否则回退 debug 签名（仅用于本地验证）。
+
+```properties
+storePassword=你的密码
+keyPassword=你的密码
+keyAlias=你的别名
+storeFile=release.jks
+```
+
+### iOS（SwiftUI）
+
+环境要求：macOS 13+、Xcode 15.4+、`xcodegen`（`brew install xcodegen`）、iOS 17.0+ 真机或模拟器。
+
+```bash
+cd ios/TingYou
+xcodegen generate
+xcodebuild -project TingYou.xcodeproj \
+           -scheme TingYou \
+           -destination 'generic/platform=iOS' \
+           -configuration Release \
+           CODE_SIGNING_ALLOWED=NO \
+           build
+
+# 跑测试
+xcodebuild -project TingYou.xcodeproj \
+           -scheme TingYou \
+           -destination 'platform=iOS Simulator,name=iPhone 16' \
+           CODE_SIGNING_ALLOWED=NO \
+           test
+```
+
+---
+
+## 目录结构
+
+```text
+.
+├── .github/workflows/
+│   ├── android.yml          # Flutter 构建、单测、上传 APK、打 tag 发 Release
+│   └── ios.yml              # xcodegen、构建、XCTest/UITest 门禁、打包未签名 IPA
+├── android_app/             # Android 端（Flutter / Dart）
+│   ├── lib/                 # core / data / models / player / services / pages / widgets
+│   ├── android/             # 原生通道、签名配置
+│   ├── assets/              # 图标、悦听本地索引
+│   └── docs/                # 截图与文档
+├── ios/TingYou/             # iOS 端（SwiftUI / Swift）
+│   ├── TingYou/             # App / Models / Data / Network / Playback / Services / UI / Resources
+│   ├── TingYouTests/        # XCTest 单元测试与源码级守卫测试
+│   └── TingYouUITests/      # XCUITest 界面测试
+└── tools/                   # 辅助脚本（图标生成等）
+```
+
+子项目另有独立文档：[Android 端说明](android_app/README.md) · [iOS 端说明](ios/TingYou/README.md)。
+
+---
+
+## 自动化测试与发布
+
+- **iOS**：`xcodebuild test` 执行 XCTest 与 XCUITest，测试失败阻断 archive / package / artifact；归档后校验 Info.plist 关键键（后台音频、ATS、图标、启动屏、版本一致性），不满足即失败。
+- **Android**：`flutter analyze` + release APK 构建，使用 `split-per-abi` 仅发布 arm64-v8a 包以控制体积。
+- **发布**：推送 `v*` tag 触发双端工作流，自动创建 GitHub Release 并附上 APK 与未签名 IPA；App 内「检查更新」读取该 Release。
+
+---
+
+## 免责声明
+
+1. 本应用为第三方个人开发的播放工具，与相关平台官方无任何关联，不代表、也不受官方授权或认可。
+2. 应用内所有音频、封面、文字等内容均来自第三方平台的公开链接，版权归原作者及相关权利人所有。本应用不存储、不修改、不二次分发任何内容。
+3. 内容仅供个人学习、研究与试听交流使用，请勿用于任何商业用途；请勿下载、录制或传播相关内容。
+4. 请在试听后支持正版：如喜欢某部作品，建议前往官方平台购买、订阅或支持作者。
+5. 若权利人认为本应用侵犯其合法权益，请告知开发者，我们将在核实后及时处理（包括但不限于移除相关入口）。
+6. 因使用本应用产生的任何直接或间接后果，由使用者自行承担。
+
+---
+
+## 协议
+
+[MIT](android_app/LICENSE)
+
+## 致谢
+
+参考与借鉴了以下开源项目的思路：PiliPlus、biu、bbplayer、bili-music、BiliPai 等。
