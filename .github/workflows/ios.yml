@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 40
 
     env:
-      SCHEME: TingYou
+      SCHEME: tingshu
       CONFIGURATION: Release
       DERIVED_DATA: ${{ github.workspace }}/build
 
@@ -43,19 +43,19 @@ jobs:
         run: brew install xcodegen
 
       - name: Generate project
-        working-directory: ios/TingYou
+        working-directory: ios/tingshu
         run: xcodegen generate
 
       - name: List schemes
-        working-directory: ios/TingYou
-        run: xcodebuild -list -project TingYou.xcodeproj
+        working-directory: ios/tingshu
+        run: xcodebuild -list -project tingshu.xcodeproj
 
       - name: Build (unsigned)
-        working-directory: ios/TingYou
+        working-directory: ios/tingshu
         run: |
           set -o pipefail
           xcodebuild \
-            -project TingYou.xcodeproj \
+            -project tingshu.xcodeproj \
             -scheme "$SCHEME" \
             -configuration "$CONFIGURATION" \
             -destination "generic/platform=iOS" \
@@ -69,7 +69,7 @@ jobs:
       # 此前 continue-on-error: true 会让红灯构建照样产出未签名包，测试形同虚设。
       - name: Test (ad-hoc signed simulator)
         if: success()
-        working-directory: ios/TingYou
+        working-directory: ios/tingshu
         run: |
           set -o pipefail
           # Dynamically pick the first available iPhone simulator UDID
@@ -81,7 +81,7 @@ jobs:
           fi
           echo "Test destination: $DEST"
           xcodebuild \
-            -project TingYou.xcodeproj \
+            -project tingshu.xcodeproj \
             -scheme "$SCHEME" \
             -configuration Debug \
             -destination "$DEST" \
@@ -93,17 +93,17 @@ jobs:
 
       - name: Archive (unsigned .xcarchive)
         if: success()
-        working-directory: ios/TingYou
+        working-directory: ios/tingshu
         run: |
           set -o pipefail
           mkdir -p "$DERIVED_DATA/archive"
           xcodebuild \
-            -project TingYou.xcodeproj \
+            -project tingshu.xcodeproj \
             -scheme "$SCHEME" \
             -configuration "$CONFIGURATION" \
             -destination "generic/platform=iOS" \
             -derivedDataPath "$DERIVED_DATA" \
-            -archivePath "$DERIVED_DATA/archive/TingYou.xcarchive" \
+            -archivePath "$DERIVED_DATA/archive/tingshu.xcarchive" \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
@@ -111,13 +111,13 @@ jobs:
 
       - name: Package .ipa (unsigned, Payload structure)
         if: success()
-        working-directory: ios/TingYou
+        working-directory: ios/tingshu
         run: |
           set -euo pipefail
-          APP_PATH="$DERIVED_DATA/archive/TingYou.xcarchive/Products/Applications/TingYou.app"
+          APP_PATH="$DERIVED_DATA/archive/tingshu.xcarchive/Products/Applications/tingshu.app"
           if [ ! -d "$APP_PATH" ]; then
             echo "::error::App bundle not found at $APP_PATH"
-            ls -la "$DERIVED_DATA/archive/TingYou.xcarchive/Products/" || true
+            ls -la "$DERIVED_DATA/archive/tingshu.xcarchive/Products/" || true
             exit 1
           fi
           # 版本号从归档产物的 Info.plist 读取，唯一真源为 project.yml。
@@ -128,7 +128,7 @@ jobs:
           echo "IPA_NAME=$IPA_NAME" >> "$GITHUB_ENV"
           echo "Packaging as $IPA_NAME"
           mkdir -p artifact/Payload
-          cp -R "$APP_PATH" artifact/Payload/TingYou.app
+          cp -R "$APP_PATH" artifact/Payload/tingshu.app
           cd artifact
           zip -qr "$IPA_NAME" Payload
           ls -la
@@ -136,10 +136,10 @@ jobs:
 
       - name: Verify Info.plist keys in archive (anti-drift assertions)
         if: success()
-        working-directory: ios/TingYou
+        working-directory: ios/tingshu
         run: |
           set -euo pipefail
-          APP="$DERIVED_DATA/archive/TingYou.xcarchive/Products/Applications/TingYou.app"
+          APP="$DERIVED_DATA/archive/tingshu.xcarchive/Products/Applications/tingshu.app"
           PLIST="$APP/Info.plist"
           if [ ! -f "$PLIST" ]; then
             echo "::error::Archived Info.plist not found at $PLIST"
@@ -193,7 +193,7 @@ jobs:
         with:
           name: TingYou-unsigned-${{ github.sha }}
           # IPA_NAME 由打包步骤依据归档 Info.plist 动态写入 $GITHUB_ENV。
-          path: ios/TingYou/artifact/${{ env.IPA_NAME }}
+          path: ios/tingshu/artifact/${{ env.IPA_NAME }}
           if-no-files-found: error
           retention-days: 14
 
@@ -203,9 +203,9 @@ jobs:
         with:
           name: build-logs-${{ github.sha }}
           path: |
-            ios/TingYou/build.log
-            ios/TingYou/test.log
-            ios/TingYou/archive.log
+            ios/tingshu/build.log
+            ios/tingshu/test.log
+            ios/tingshu/archive.log
           if-no-files-found: warn
           retention-days: 7
 
@@ -219,6 +219,6 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: 听书 ${{ github.ref_name }}
           generate_release_notes: true
-          files: ios/TingYou/artifact/${{ env.IPA_NAME }}
+          files: ios/tingshu/artifact/${{ env.IPA_NAME }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

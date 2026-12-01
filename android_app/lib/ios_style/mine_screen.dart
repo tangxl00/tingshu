@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/app_meta.dart';
 import '../services/app_update.dart';
+import '../services/feedback_service.dart';
 import '../services/browser.dart';
 import 'cache_cleaner.dart';
 import 'disclaimer_screen.dart';
@@ -22,6 +23,7 @@ class MineScreen extends StatefulWidget {
 
 class _MineScreenState extends State<MineScreen> {
   bool _checking = false;
+  bool _sendingFeedback = false;
   int _cacheBytes = 0;
 
   @override
@@ -158,6 +160,73 @@ class _MineScreenState extends State<MineScreen> {
     );
   }
 
+  Future<void> _openFeedback(BuildContext context) async {
+    final controller = TextEditingController();
+    final sent = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('建议反馈'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('写下你的建议或问题，我们会通过 Telegram 收到。',
+                  style: TextStyle(fontSize: 12)),
+              const SizedBox(height: 10),
+              TextField(
+                controller: controller,
+                maxLines: 5,
+                minLines: 3,
+                decoration: const InputDecoration(
+                  hintText: '请输入建议或问题…',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: _sendingFeedback
+                  ? null
+                  : () async {
+                      final text = controller.text.trim();
+                      if (text.isEmpty) {
+                        _toast(ctx, '请先输入反馈内容');
+                        return;
+                      }
+                      setDialogState(() => _sendingFeedback = true);
+                      try {
+                        await FeedbackService.send(text);
+                        if (ctx.mounted) Navigator.pop(ctx, true);
+                      } catch (e) {
+                        if (ctx.mounted) _toast(ctx, '发送失败：$e');
+                      } finally {
+                        setDialogState(() => _sendingFeedback = false);
+                      }
+                    },
+              child: _sendingFeedback
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('发送'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    if (sent == true && context.mounted) {
+      _toast(context, '反馈已发送，感谢你的建议');
+    }
+  }
+
   void _toast(BuildContext context, String msg) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
@@ -229,6 +298,19 @@ class _MineScreenState extends State<MineScreen> {
             subtitle: Text('当前缓存 ${CacheCleaner.formatBytes(_cacheBytes)}'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _clearCache(context),
+          ),
+          const Divider(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child:
+                Text('反馈', style: Theme.of(context).textTheme.labelLarge),
+          ),
+          ListTile(
+            leading: const Icon(Icons.feedback),
+            title: const Text('建议反馈'),
+            subtitle: const Text('通过 Telegram 发送给开发者'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _openFeedback(context),
           ),
           const Divider(),
           Padding(

@@ -121,18 +121,18 @@ storeFile=release.jks
 环境要求：macOS 13+、Xcode 15.4+、`xcodegen`（`brew install xcodegen`）、iOS 17.0+ 真机或模拟器。
 
 ```bash
-cd ios/TingYou
+cd ios/tingshu
 xcodegen generate
-xcodebuild -project TingYou.xcodeproj \
-           -scheme TingYou \
+xcodebuild -project tingshu.xcodeproj \
+           -scheme tingshu \
            -destination 'generic/platform=iOS' \
            -configuration Release \
            CODE_SIGNING_ALLOWED=NO \
            build
 
 # 跑测试
-xcodebuild -project TingYou.xcodeproj \
-           -scheme TingYou \
+xcodebuild -project tingshu.xcodeproj \
+           -scheme tingshu \
            -destination 'platform=iOS Simulator,name=iPhone 16' \
            CODE_SIGNING_ALLOWED=NO \
            test
@@ -152,14 +152,14 @@ xcodebuild -project TingYou.xcodeproj \
 │   ├── android/             # 原生通道、签名配置
 │   ├── assets/              # 图标、悦听本地索引
 │   └── docs/                # 截图与文档
-├── ios/TingYou/             # iOS 端（SwiftUI / Swift）
-│   ├── TingYou/             # App / Models / Data / Network / Playback / Services / UI / Resources
-│   ├── TingYouTests/        # XCTest 单元测试与源码级守卫测试
-│   └── TingYouUITests/      # XCUITest 界面测试
+├── ios/tingshu/             # iOS 端（SwiftUI / Swift）
+│   ├── tingshu/             # App / Models / Data / Network / Playback / Services / UI / Resources
+│   ├── tingshuTests/        # XCTest 单元测试与源码级守卫测试
+│   └── tingshuUITests/      # XCUITest 界面测试
 └── tools/                   # 辅助脚本（图标生成等）
 ```
 
-子项目另有独立文档：[Android 端说明](android_app/README.md) · [iOS 端说明](ios/TingYou/README.md)。
+子项目另有独立文档：[Android 端说明](android_app/README.md) · [iOS 端说明](ios/tingshu/README.md)。
 
 ---
 

@@ -1,0 +1,436 @@
+import SwiftUI
+import UIKit
+
+struct MineScreen: View {
+    @Environment(\.appContainer) private var container
+    @State private var showSourceManage = false
+    @State private var checkingUpdate = false
+    @State private var updateInfo: UpdateInfo?
+    @State private var showUpdateDialog = false
+    @State private var showDownloadURL = false
+    // v2.0.6：下载镜像选择（0 = 首选镜像，最后一个 = 原直链）
+    @State private var mirrorIndex = 0
+    @State private var showingMessage = false
+    @State private var updateMessage = ""
+    // v2.0.5：缓存清理模块
+    @State private var cacheBytes: Int64 = 0
+    @State private var showClearCacheConfirm = false
+    @State private var cacheMessage = ""
+    @State private var showCacheMessage = false
+    // v2.0.7：建议反馈（Telegram Bot 接收）
+    @State private var showFeedbackComposer = false
+    @State private var feedbackDraft = ""
+    @State private var sendingFeedback = false
+    @State private var feedbackMessage = ""
+    @State private var showFeedbackMessage = false
+
+    /// 展示版本号：动态读 Bundle 的 CFBundleShortVersionString / CFBundleVersion，
+    /// 与 project.yml 构建设置永远同源，杜绝静态字面量漂移。
+    static var displayVersion: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let short = info["CFBundleShortVersionString"] as? String ?? "unknown"
+        let build = info["CFBundleVersion"] as? String ?? "unknown"
+        return "\(short) (\(build))"
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("听书数据") {
+                    HStack {
+                        Label("总时长", systemImage: "headphones")
+                        Spacer()
+                        Text(formatTime(container?.listeningTimeStore.totalMs ?? 0))
+                            .foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Label("今日时长", systemImage: "clock")
+                        Spacer()
+                        Text(formatTime(container?.listeningTimeStore.todayMs ?? 0))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Section("外观") {
+                    NavigationLink("外观模式") {
+                        ThemePickerScreen()
+                    }
+                }
+
+                Section("音源") {
+                    NavigationLink("音源管理") {
+                        SourceManageScreen()
+                    }
+                }
+
+                // v2.0.5：缓存清理（音源与版本之间）
+                Section("缓存") {
+                    Button {
+                        showClearCacheConfirm = true
+                    } label: {
+                        HStack {
+                            Label("清理缓存", systemImage: "trash.circle")
+                            Spacer()
+                            Text("当前 \(CacheCleaner.format(cacheBytes))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .buttonStyle(.pressable)
+                }
+
+                // v2.0.7：建议反馈入口
+                Section("反馈") {
+                    Button {
+                        showFeedbackComposer = true
+                    } label: {
+                        HStack {
+                            Label("建议反馈", systemImage: "envelope")
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .buttonStyle(.pressable)
+                }
+
+                Section("版本") {
+                    Button {
+                        Task { await checkUpdate() }
+                    } label: {
+                        HStack {
+                            Label("检查更新", systemImage: "arrow.triangle.2.circlepath")
+                            Spacer()
+                            if checkingUpdate {
+                                ProgressView()
+                            } else {
+                                Text("当前 v\(UpdateInfo.currentVersion) · 对比 GitHub Release")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .buttonStyle(.pressable)
+                    .disabled(checkingUpdate)
+                }
+
+                Section("免责声明") {
+                    NavigationLink("免责声明") {
+                        DisclaimerScreen()
+                    }
+                }
+            }
+            // v2.0.0：去掉顶部大标题，内容整体上移
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear { cacheBytes = CacheCleaner.cacheSizeBytes() }
+        }
+        .alert("检查更新", isPresented: $showingMessage) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(updateMessage)
+        }
+        // v2.0.7：建议反馈编辑面板 + 发送结果
+        .sheet(isPresented: $showFeedbackComposer) {
+            FeedbackComposerView(draft: $feedbackDraft,
+                                 isSending: $sendingFeedback,
+                                 onSend: { submitFeedback() })
+        }
+        .alert("建议反馈", isPresented: $showFeedbackMessage) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(feedbackMessage)
+        }
+        // v2.0.5：缓存清理确认 + 结果提示
+        .alert("清理缓存", isPresented: $showClearCacheConfirm) {
+            Button("取消", role: .cancel) {}
+            Button("清理", role: .destructive) {
+                let freed = CacheCleaner.clear()
+                cacheBytes = CacheCleaner.cacheSizeBytes()
+                cacheMessage = "已清理 \(CacheCleaner.format(freed)) 缓存"
+                showCacheMessage = true
+            }
+        } message: {
+            Text("将清理临时缓存（音频预取、封面图片、发现缓存），不影响已添加的离线下载与收听记录。")
+        }
+        .alert("清理缓存", isPresented: $showCacheMessage) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(cacheMessage)
+        }
+        .overlay {
+            if let info = updateInfo, showUpdateDialog {
+                updateDialog(info)
+            }
+        }
+    }
+
+    @MainActor
+    private func checkUpdate() async {
+        guard !checkingUpdate else { return }
+        checkingUpdate = true
+        defer { checkingUpdate = false }
+        do {
+            let info = try await AppUpdate.check()
+            updateInfo = info
+            if info.hasNewer {
+                showDownloadURL = false
+                showUpdateDialog = true
+            } else {
+                updateMessage = "已是最新版本"
+                showingMessage = true
+            }
+        } catch {
+            updateMessage = error.localizedDescription
+            showingMessage = true
+        }
+    }
+
+    @MainActor
+    private func submitFeedback() {
+        guard !sendingFeedback else { return }
+        let text = feedbackDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            feedbackMessage = "请先输入反馈内容"
+            showFeedbackMessage = true
+            return
+        }
+        sendingFeedback = true
+        Task {
+            defer { sendingFeedback = false }
+            do {
+                try await FeedbackService.send(text)
+                feedbackDraft = ""
+                showFeedbackComposer = false
+                feedbackMessage = "反馈已发送，感谢你的建议"
+            } catch {
+                feedbackMessage = "发送失败：\(error.localizedDescription)"
+            }
+            showFeedbackMessage = true
+        }
+    }
+
+    @MainActor
+    private func openDownload(for info: UpdateInfo) {
+        showUpdateDialog = false
+        // v2.0.6：优先跳镜像加速链接（浏览器下载后自签）；镜像失效可在地址区切换原直链。
+        let candidates = info.ipaCandidates
+        let target = candidates.indices.contains(mirrorIndex)
+            ? candidates[mirrorIndex]
+            : (info.ipaDownloadURL ?? info.ipaUrl ?? info.htmlUrl)
+        guard let url = URL(string: target) else { return }
+        UIApplication.shared.open(url)
+    }
+
+    private func updateDialog(_ info: UpdateInfo) -> some View {
+        ZStack {
+            Color.black.opacity(0.38).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 0) {
+                Text("发现新版本")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text(info.versionLine)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 4)
+
+                ScrollView {
+                    Text(info.changelog.isEmpty ? "暂无更新说明" : info.changelog)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                        .background(Color(uiColor: .secondarySystemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .frame(maxHeight: 220)
+                .padding(.top, 14)
+
+                Button {
+                    withAnimation { showDownloadURL.toggle() }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: showDownloadURL ? "chevron.down" : "chevron.right")
+                        Text("下载地址")
+                    }
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                }
+                .padding(.top, 10)
+
+                if showDownloadURL {
+                    VStack(alignment: .leading, spacing: 6) {
+                        // v2.0.6：镜像加速链接列表，点选即切换下载源（含原直链兜底）。
+                        let candidates = info.ipaCandidates
+                        if !candidates.isEmpty {
+                            Text("iOS 安装包下载源（点选切换，下载后需自签）")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            ForEach(candidates.indices, id: \.self) { idx in
+                                Button {
+                                    mirrorIndex = idx
+                                } label: {
+                                    HStack(alignment: .top, spacing: 6) {
+                                        Image(systemName: mirrorIndex == idx
+                                              ? "checkmark.circle.fill" : "circle")
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(mirrorIndex == idx ? .blue : .secondary)
+                                        Text(idx == candidates.count - 1
+                                             ? "原直链 · \(candidates[idx])"
+                                             : "加速 \(idx + 1) · \(candidates[idx])")
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(mirrorIndex == idx ? .primary : .tertiary)
+                                            .textSelection(.enabled)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        Text("Release 页面")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 2)
+                        Text(info.htmlUrl)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.tertiary)
+                            .textSelection(.enabled)
+                        Text("提示：iOS 安装包未签名，下载后请用自签工具（AltStore / Sideloadly / 爱思助手等）签名安装，或用个人开发者证书重签名。某镜像下载失败时，可在上方切换到其它镜像或原直链。")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.tertiary)
+                            .padding(.top, 4)
+                    }
+                    .padding(.top, 4)
+                }
+
+                HStack(spacing: 12) {
+                    Button {
+                        showUpdateDialog = false
+                    } label: {
+                        Text("稍后")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(Color(uiColor: .secondarySystemBackground))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    Button {
+                        openDownload(for: info)
+                    } label: {
+                        Text(info.ipaUrl == nil ? "前往下载" : "下载 iOS 安装包")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(Color.primary)
+                            .foregroundStyle(Color(uiColor: .systemBackground))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                }
+                .padding(.top, 18)
+            }
+            .padding(22)
+            .background(Color(uiColor: .systemBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 22))
+            .padding(.horizontal, 28)
+        }
+        .zIndex(100)
+    }
+
+    func formatTime(_ ms: Int64) -> String {
+        let sec = ms / 1000
+        let h = sec / 3600
+        let m = (sec % 3600) / 60
+        if h > 0 { return "\(h)小时\(m)分" }
+        return "\(m)分钟"
+    }
+}
+
+struct ThemePickerScreen: View {
+    @Environment(\.appContainer) private var container
+
+    private var themeMode: Int {
+        container?.themeStore.themeMode ?? ThemeStore.MODE_FOLLOW_SYSTEM
+    }
+
+    var body: some View {
+        List {
+            themeRow("浅色", mode: ThemeStore.MODE_LIGHT)
+            themeRow("深色", mode: ThemeStore.MODE_DARK)
+            themeRow("跟随系统", mode: ThemeStore.MODE_FOLLOW_SYSTEM)
+        }
+        .navigationTitle("外观模式")
+    }
+
+    /// 统一选择行：按压反馈（.pressable）+ 选中高亮底色，选中态与按压态可区分
+    private func themeRow(_ title: String, mode: Int) -> some View {
+        let selected = themeMode == mode
+        return Button {
+            container?.themeStore.setMode(mode)
+        } label: {
+            HStack {
+                Text(title)
+                    .foregroundStyle(selected ? Color.accentColor : Color.primary)
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .listRowBackground(
+            Group { if selected { Color.accentColor.opacity(0.12) } }
+        )
+    }
+}
+
+extension View {
+    func checkmark(_ show: Bool) -> some View {
+        HStack {
+            self
+            Spacer()
+            if show { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+        }
+    }
+}
+
+
+// v2.0.7：建议反馈编辑面板
+struct FeedbackComposerView: View {
+    @Binding var draft: String
+    @Binding var isSending: Bool
+    let onSend: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("写下你的建议或问题，我们会通过 Telegram 收到。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                TextEditor(text: $draft)
+                    .frame(minHeight: 180)
+                    .padding(8)
+                    .background(Color(uiColor: .secondarySystemBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                Spacer()
+            }
+            .padding(16)
+            .navigationTitle("建议反馈")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("发送") { onSend() }
+                        .disabled(isSending)
+                }
+            }
+            .overlay {
+                if isSending { ProgressView().scaleEffect(1.2) }
+            }
+        }
+    }
+}
