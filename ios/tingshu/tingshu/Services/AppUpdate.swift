@@ -138,6 +138,7 @@ enum AppUpdate {
     /// 官方优先，403 / 超时 / 解析失败自动切下一个源；实测 gh-proxy.com 的 API 代理
     /// 返回完整 JSON（约 1s）。ghfast.top / ghproxy.net 不支持 API 代理，故不列入。
     static let apiURLs: [String] = [
+        "https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/latest",
         "https://api.github.com/repos/tangxl00/tingshu/releases/latest",
         "https://gh-proxy.com/https://api.github.com/repos/tangxl00/tingshu/releases/latest",
     ]

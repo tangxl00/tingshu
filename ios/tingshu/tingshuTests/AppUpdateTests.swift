@@ -120,11 +120,13 @@ final class AppUpdateTests: XCTestCase {
 
     /// 官方源必须排第一，镜像代理兜底第二；404/403 时依次切换。
     func testApiURLsFallbackOrder() {
-        XCTAssertEqual(AppUpdate.apiURLs.count, 2)
-        XCTAssertTrue(AppUpdate.apiURLs[0].hasPrefix("https://api.github.com/"),
-                      "首选必须是官方 GitHub API")
-        XCTAssertTrue(AppUpdate.apiURLs[1].contains("gh-proxy.com/https://api.github.com"),
-                      "次选必须是 gh-proxy.com 的 API 代理")
+        XCTAssertEqual(AppUpdate.apiURLs.count, 3)
+        XCTAssertTrue(AppUpdate.apiURLs[0].contains("tencentscf.com/latest"),
+                      "首选必须是自有 API 代理（腾讯云函数）")
+        XCTAssertTrue(AppUpdate.apiURLs[1].hasPrefix("https://api.github.com/"),
+                      "次选必须是官方 GitHub API")
+        XCTAssertTrue(AppUpdate.apiURLs[2].contains("gh-proxy.com/https://api.github.com"),
+                      "末选必须是 gh-proxy.com 的 API 代理")
     }
 
     /// 双端同源守卫：API 候选列表必须一致，避免单端漏改导致 403 仍存在。
