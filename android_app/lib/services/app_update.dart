@@ -105,51 +105,64 @@ class AppUpdate {
 
   static bool get configured => githubOwner.isNotEmpty && githubRepo.isNotEmpty;
 
-  static String get _apiUrl =>
-      'https://api.github.com/repos/$githubOwner/$githubRepo/releases/latest';
+  /// 检查更新 API 候选（v2.0.8），与 iOS AppUpdate.apiURLs 同源。
+  ///
+  /// GitHub 匿名 API 限额 60 次/小时/IP；国内蜂窝/宽带共享 NAT 出口极易触发 HTTP 403。
+  /// 官方优先，403 / 超时 / 解析失败自动切下一个源；实测 gh-proxy.com 的 API 代理
+  /// 返回完整 JSON（约 1s）。ghfast.top / ghproxy.net 不支持 API 代理，故不列入。
+  static const List<String> apiUrls = <String>[
+    'https://api.github.com/repos/tangxl00/tingshu/releases/latest',
+    'https://gh-proxy.com/https://api.github.com/repos/tangxl00/tingshu/releases/latest',
+  ];
 
   static String get _downloadBase =>
       'https://github.com/$githubOwner/$githubRepo/releases/latest';
 
-  /// 检查最新版本。失败时返回带 error 的结果，不抛异常。
+  /// 检查最新版本：依次尝试各 API 源，首个成功即返回；全部失败返回带 error 结果。
   static Future<UpdateResult> check() async {
     if (!configured) {
       return const UpdateResult(configured: false);
     }
-    try {
-      final resp = await Dio().get(
-        _apiUrl,
-        options: Options(
-          headers: {'Accept': 'application/vnd.github+json'},
-          responseType: ResponseType.json,
-          connectTimeout: const Duration(seconds: 10),
-          receiveTimeout: const Duration(seconds: 10),
-        ),
-      );
-      final data = resp.data as Map? ?? {};
-      String? apkUrl;
-      final assets = data['assets'] as List? ?? const [];
-      for (final a in assets) {
-        final m = a as Map?;
-        final name = '${m?['name'] ?? ''}';
-        if (name.endsWith('.apk')) {
-          apkUrl = '${m?['browser_download_url'] ?? ''}';
-          break;
+    for (final apiUrl in apiUrls) {
+      try {
+        final resp = await Dio().get(
+          apiUrl,
+          options: Options(
+            headers: {
+              'Accept': 'application/vnd.github+json',
+              'User-Agent': 'TingYou/${AppMeta.version}',
+            },
+            responseType: ResponseType.json,
+            connectTimeout: const Duration(seconds: 10),
+            receiveTimeout: const Duration(seconds: 10),
+          ),
+        );
+        final data = resp.data as Map? ?? {};
+        String? apkUrl;
+        final assets = data['assets'] as List? ?? const [];
+        for (final a in assets) {
+          final m = a as Map?;
+          final name = '${m?['name'] ?? ''}';
+          if (name.endsWith('.apk')) {
+            apkUrl = '${m?['browser_download_url'] ?? ''}';
+            break;
+          }
         }
+        final tag = '${data['tag_name'] ?? ''}';
+        final published = '${data['published_at'] ?? ''}';
+        return UpdateResult(
+          configured: true,
+          latestVersion: tag.isEmpty ? null : tag.replaceFirst(RegExp(r'^v'), ''),
+          latestName: '${data['name'] ?? ''}',
+          changelog: '${data['body'] ?? ''}'.trim(),
+          htmlUrl: '${data['html_url'] ?? _downloadBase}',
+          apkUrl: apkUrl?.isEmpty == true ? null : apkUrl,
+          publishedAt: published.length >= 10 ? published.substring(0, 10) : null,
+        );
+      } catch (_) {
+        continue;
       }
-      final tag = '${data['tag_name'] ?? ''}';
-      final published = '${data['published_at'] ?? ''}';
-      return UpdateResult(
-        configured: true,
-        latestVersion: tag.isEmpty ? null : tag.replaceFirst(RegExp(r'^v'), ''),
-        latestName: '${data['name'] ?? ''}',
-        changelog: '${data['body'] ?? ''}'.trim(),
-        htmlUrl: '${data['html_url'] ?? _downloadBase}',
-        apkUrl: apkUrl?.isEmpty == true ? null : apkUrl,
-        publishedAt: published.length >= 10 ? published.substring(0, 10) : null,
-      );
-    } catch (_) {
-      return UpdateResult(configured: true, error: '检查更新失败，请稍后重试');
     }
+    return UpdateResult(configured: true, error: '检查更新失败，请稍后重试');
   }
 }

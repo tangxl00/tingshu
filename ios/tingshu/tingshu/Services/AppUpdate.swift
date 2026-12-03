@@ -132,13 +132,36 @@ private enum UpdateError: LocalizedError {
 
 /// 检查更新：读取 tangxl00/tingshu 的最新 Release
 enum AppUpdate {
-    private static let apiURL = "https://api.github.com/repos/tangxl00/tingshu/releases/latest"
+    /// 检查更新 API 候选（v2.0.8）。
+    ///
+    /// GitHub 匿名 API 限额 60 次/小时/IP；国内蜂窝/宽带共享 NAT 出口极易触发 HTTP 403。
+    /// 官方优先，403 / 超时 / 解析失败自动切下一个源；实测 gh-proxy.com 的 API 代理
+    /// 返回完整 JSON（约 1s）。ghfast.top / ghproxy.net 不支持 API 代理，故不列入。
+    static let apiURLs: [String] = [
+        "https://api.github.com/repos/tangxl00/tingshu/releases/latest",
+        "https://gh-proxy.com/https://api.github.com/repos/tangxl00/tingshu/releases/latest",
+    ]
     private static let fallbackURL = "https://github.com/tangxl00/tingshu/releases/latest"
 
+    /// 依次尝试各 API 源，首个成功即返回；全部失败抛最后一个错误。
     static func check() async throws -> UpdateInfo {
+        var lastError: Error = UpdateError.badJSON
+        for api in apiURLs {
+            do {
+                return try await fetch(from: api)
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
+    }
+
+    /// 单个源的检查更新请求与解析（原 check 逻辑，参数化 URL）。
+    private static func fetch(from apiURL: String) async throws -> UpdateInfo {
         guard let url = URL(string: apiURL) else { throw UpdateError.badJSON }
         var request = URLRequest(url: url)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("TingYou/\(UpdateInfo.currentVersion)", forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 10
 
         let (data, response) = try await URLSession.shared.data(for: request)

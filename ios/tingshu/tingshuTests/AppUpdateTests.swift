@@ -80,16 +80,16 @@ final class AppUpdateTests: XCTestCase {
         XCTAssertTrue(src.contains("自签"), "弹窗必须提示用户需自签安装")
     }
 
-    // MARK: - 下载镜像加速（v2.0.7）
+    // MARK: - 下载镜像加速（v2.0.8）
 
     func testMirrorPrimaryUsesFirstPrefix() {
-        let raw = "https://github.com/tangxl00/tingshu/releases/download/v2.0.7/TingYou-unsigned-2.0.7-71.ipa"
+        let raw = "https://github.com/tangxl00/tingshu/releases/download/v2.0.8/TingYou-unsigned-2.0.8-72.ipa"
         XCTAssertEqual(DownloadMirrors.primary(for: raw),
                        "https://ghfast.top/" + raw)
     }
 
     func testMirrorCandidatesIncludeAllAndDirectFallback() {
-        let raw = "https://github.com/tangxl00/tingshu/releases/download/v2.0.7/app.apk"
+        let raw = "https://github.com/tangxl00/tingshu/releases/download/v2.0.8/app.apk"
         let c = DownloadMirrors.candidates(for: raw)
         XCTAssertEqual(c.count, 4, "3 个镜像 + 1 个原直链")
         XCTAssertEqual(c[0], "https://ghfast.top/" + raw)
@@ -114,6 +114,34 @@ final class AppUpdateTests: XCTestCase {
             XCTAssertTrue(iosSrc.contains(prefix), "iOS 须含镜像前缀 \(prefix)")
             XCTAssertTrue(andSrc.contains(prefix), "Android 须含同样镜像前缀 \(prefix)")
         }
+    }
+
+    // MARK: - 检查更新 API 多源回退（v2.0.8）
+
+    /// 官方源必须排第一，镜像代理兜底第二；404/403 时依次切换。
+    func testApiURLsFallbackOrder() {
+        XCTAssertEqual(AppUpdate.apiURLs.count, 2)
+        XCTAssertTrue(AppUpdate.apiURLs[0].hasPrefix("https://api.github.com/"),
+                      "首选必须是官方 GitHub API")
+        XCTAssertTrue(AppUpdate.apiURLs[1].contains("gh-proxy.com/https://api.github.com"),
+                      "次选必须是 gh-proxy.com 的 API 代理")
+    }
+
+    /// 双端同源守卫：API 候选列表必须一致，避免单端漏改导致 403 仍存在。
+    func testApiURLsMatchAndroidSource() throws {
+        let iosSrc = try Self.source("tingshu/Services/AppUpdate.swift")
+        let andSrc = try Self.source("../../android_app/lib/services/app_update.dart")
+        for api in AppUpdate.apiURLs {
+            XCTAssertTrue(iosSrc.contains(api), "iOS 须含 API 源 \(api)")
+            XCTAssertTrue(andSrc.contains(api), "Android 须含同样 API 源 \(api)")
+        }
+    }
+
+    /// 源码守卫：check 必须遍历 apiURLs 而非固定单源，且带 User-Agent。
+    func testCheckIteratesSourcesWithUserAgent() throws {
+        let src = try Self.source("tingshu/Services/AppUpdate.swift")
+        XCTAssertTrue(src.contains("for api in apiURLs"), "check 必须遍历多源")
+        XCTAssertTrue(src.contains("User-Agent"), "必须显式设置 User-Agent，避免 GitHub 拒绝无 UA 请求")
     }
 
     // MARK: - Helpers
