@@ -49,7 +49,6 @@ class _HotScreenState extends State<HotScreen> {
                   title: a.title,
                   author: a.author,
                   teller: a.teller,
-                  category: a.category,
                   coverUrl: a.coverUrl,
                   playCount: a.playCount,
                 ))
