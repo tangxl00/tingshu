@@ -92,7 +92,7 @@ class PlaybackManager extends ChangeNotifier {
 
   /// v2.0.10：定时淡出——到期前 30 秒线性降音量到 0（与 iOS fadeVolume 对等）。
   static const int fadeOutSeconds = 30;
-  static double fadeVolume(double elapsed, {double duration = fadeOutSeconds}) {
+  static double fadeVolume(double elapsed, {double duration = 30.0}) {
     if (duration <= 0) return 0;
     final p = (elapsed / duration).clamp(0.0, 1.0);
     return 1 - p;
