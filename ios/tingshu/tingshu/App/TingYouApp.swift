@@ -26,12 +26,6 @@ struct TingYouApp: App {
                 )
         }
         .modelContainer(container.modelContainer)
-        // v2.0.10：快捷入口点击 → 广播动作，由 ContentView 切到对应页/恢复播放
-        .onOpenURL { url in
-            guard let action = HomeShortcuts.action(for: url) else { return }
-            NotificationCenter.default.post(
-                name: .homeShortcutAction, object: action)
-        }
     }
 }
 
