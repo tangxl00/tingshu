@@ -11,6 +11,8 @@ struct TingYouApp: App {
         // UIKit recognizer（cancelsTouchesInView=false 不吞事件，List 行导航
         // 照常激活），替代 b43/b44 的五处局部手势挂载。
         GlobalKeyboardDismiss.installOnce()
+        // v2.0.10：刷新主屏/锁屏快捷入口
+        HomeShortcuts.refresh(lastAlbumTitle: nil)
     }
 
     var body: some Scene {
@@ -24,5 +26,15 @@ struct TingYouApp: App {
                 )
         }
         .modelContainer(container.modelContainer)
+        // v2.0.10：快捷入口点击 → 广播动作，由 ContentView 切到对应页/恢复播放
+        .onOpenURL { url in
+            guard let action = HomeShortcuts.action(for: url) else { return }
+            NotificationCenter.default.post(
+                name: .homeShortcutAction, object: action)
+        }
     }
+}
+
+extension Notification.Name {
+    static let homeShortcutAction = Notification.Name("homeShortcutAction")
 }

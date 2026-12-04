@@ -23,6 +23,7 @@ final class AppContainer {
             HistoryModel.self,
             ImportedBookModel.self,
             ImportedChapterModel.self,
+            BookmarkModel.self,
         ])
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
         // build 56 · P1-B：启动关键路径不得裸 `try!`——CI 取证（b55/b56 test.log）

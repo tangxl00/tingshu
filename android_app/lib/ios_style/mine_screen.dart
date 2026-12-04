@@ -6,6 +6,7 @@ import '../core/app_meta.dart';
 import '../services/app_update.dart';
 import '../services/feedback_service.dart';
 import '../services/browser.dart';
+import 'bookmark_list_screen.dart';
 import 'cache_cleaner.dart';
 import 'disclaimer_screen.dart';
 import 'source_manage_screen.dart';
@@ -255,6 +256,26 @@ class _MineScreenState extends State<MineScreen> {
             leading: const Icon(Icons.schedule),
             title: const Text('今日时长'),
             trailing: Text(formatListeningTime(store.todayListeningMs)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.local_fire_department),
+            title: const Text('连续听书'),
+            trailing: Text('${store.streakDays} 天'),
+          ),
+          const Divider(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text('书签', style: Theme.of(context).textTheme.labelLarge),
+          ),
+          ListTile(
+            leading: const Icon(Icons.bookmark_border),
+            title: const Text('我的书签'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const BookmarkListScreen(),
+              ),
+            ),
           ),
           const Divider(),
           Padding(

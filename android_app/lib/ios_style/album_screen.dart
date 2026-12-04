@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'models.dart';
+import 'recommendation_service.dart';
 import 'source_registry.dart';
 import 'source_router.dart';
 import 'storage.dart';
@@ -140,6 +141,22 @@ class _AlbumScreenState extends State<AlbumScreen> {
   @override
   Widget build(BuildContext context) {
     final listened = _listenedBeforePosition ?? 0;
+    final store = context.watch<LocalStore>();
+    // v2.0.10：相关推荐（本地收藏 + 历史，按作者/播音/音源匹配）
+    final related = RecommendationService.related(
+      album: RecommendationService(
+        src: widget.album.source, albumId: widget.album.albumId,
+        title: widget.album.title, author: widget.album.author,
+        teller: widget.album.teller, playCount: widget.album.playCount),
+      candidates: [
+        for (final f in store.favorites)
+          RecommendationService(src: f.source, albumId: f.albumId,
+              title: f.title, author: f.author, teller: f.teller),
+        for (final h in store.histories)
+          RecommendationService(src: h.source, albumId: h.albumId,
+              title: h.albumTitle),
+      ],
+    );
     return Scaffold(
       appBar: AppBar(title: Text(widget.album.title)),
       body: ListView(
@@ -319,6 +336,29 @@ class _AlbumScreenState extends State<AlbumScreen> {
                   );
                 },
               ),
+          // v2.0.10：相关推荐（本地匹配，与 iOS 对等）
+          if (related.isNotEmpty) ...[
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text('相关推荐',
+                  style: TextStyle(fontWeight: FontWeight.w500)),
+            ),
+            for (final r in related)
+              ListTile(
+                leading: const Icon(Icons.book_outlined),
+                title: Text(r.title, maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
+                subtitle: r.author == null
+                    ? null
+                    : Text(r.author!, maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => AlbumScreen(album: r.toAlbum()),
+                  ),
+                ),
+              ),
+          ],
         ],
       ),
     );

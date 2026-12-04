@@ -32,6 +32,8 @@ struct SearchScreen: View {
             if results.isEmpty && !isSearching && errorMessage == nil {
                 if keyword.isEmpty {
                     historySection
+                    // v2.0.10：搜索发现——空态热搜词入口
+                    discoverySection
                 } else {
                     suggestionsSection
                 }
@@ -147,6 +149,27 @@ struct SearchScreen: View {
                         history = []
                     }
                     .font(.caption)
+                }
+            }
+        }
+    }
+
+    /// v2.0.10：搜索发现——空态热搜词（点击即填入并搜索）
+    private var discoverySection: some View {
+        Section("大家都在听") {
+            FlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
+                ForEach(RecommendationService.defaultDiscoveryKeywords, id: \.self) { kw in
+                    Button {
+                        keyword = kw
+                        Task { await search() }
+                    } label: {
+                        Text(kw).foregroundStyle(.primary).lineLimit(1)
+                    }
+                    .buttonStyle(.pressable)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(Color(.systemGray5)))
+                    .fixedSize()
                 }
             }
         }

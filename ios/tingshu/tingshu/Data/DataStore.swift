@@ -51,26 +51,46 @@ final class ListeningTimeStore {
     private let kTotal = "listening_total_ms"
     private let kToday = "listening_today_ms"
     private let kDay = "listening_day"
+    // v2.0.10：连续听书天数（纯本地，无账号、无云同步）
+    private let kStreak = "listening_streak_days"
+    private let kLastListenDay = "listening_last_day"
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     var totalMs: Int64 {
-        get { Int64(UserDefaults.standard.integer(forKey: kTotal)) }
-        set { UserDefaults.standard.set(Int(newValue), forKey: kTotal) }
+        get { Int64(defaults.integer(forKey: kTotal)) }
+        set { defaults.set(Int(newValue), forKey: kTotal) }
     }
 
     var todayMs: Int64 {
         get {
-            let storedDay = UserDefaults.standard.string(forKey: kDay) ?? ""
+            let storedDay = defaults.string(forKey: kDay) ?? ""
             let today = Self.todayKey()
             if storedDay != today {
-                UserDefaults.standard.set(today, forKey: kDay)
-                UserDefaults.standard.set(0, forKey: kToday)
+                defaults.set(today, forKey: kDay)
+                defaults.set(0, forKey: kToday)
                 return 0
             }
-            return Int64(UserDefaults.standard.integer(forKey: kToday))
+            return Int64(defaults.integer(forKey: kToday))
         }
         set {
-            UserDefaults.standard.set(Self.todayKey(), forKey: kDay)
-            UserDefaults.standard.set(Int(newValue), forKey: kToday)
+            defaults.set(Self.todayKey(), forKey: kDay)
+            defaults.set(Int(newValue), forKey: kToday)
+        }
+    }
+
+    /// 当前连续天数：上次收听日 = 今天或昨天则延续，否则重新计。
+    var streakDays: Int {
+        get {
+            let last = defaults.string(forKey: kLastListenDay) ?? ""
+            guard !last.isEmpty else { return 0 }
+            let today = Self.todayKey()
+            if last == today || last == Self.previousDayKey(after: today) {
+                // 昨天听过 → 延续；今天已听过 → 当前 streak 已含今天
+                return defaults.integer(forKey: kStreak)
+            }
+            return 0
         }
     }
 
@@ -79,9 +99,34 @@ final class ListeningTimeStore {
         return fmt.string(from: Date())
     }
 
+    /// 纯函数：给定某日 yyyy-MM-dd，返回前一日。供连续天数判定与单测共用。
+    static func previousDayKey(after day: String) -> String {
+        let fmt = DateFormatter(); fmt.dateFormat = "yyyy-MM-dd"
+        guard let d = fmt.date(from: day) else { return "" }
+        let prev = Calendar.current.date(byAdding: .day, value: -1, to: d) ?? d
+        return fmt.string(from: prev)
+    }
+
+    /// 纯函数：依据「上次收听日 / 本次收听日 / 既有连续天数」算出新连续天数。
+    /// - last == today：同一天，不变
+    /// - last == yesterday：+1
+    /// - 其它（首次、断签、无效日期）：重置为 1
+    static func nextStreak(lastDay: String, today: String, current: Int) -> Int {
+        if lastDay == today { return max(1, current) }
+        if lastDay == previousDayKey(after: today) { return current + 1 }
+        return 1
+    }
+
     func addSession(_ ms: Int64) {
+        guard ms > 0 else { return }
         totalMs += ms
         todayMs += ms
+        let today = Self.todayKey()
+        let last = defaults.string(forKey: kLastListenDay) ?? ""
+        let next = Self.nextStreak(lastDay: last, today: today,
+                                   current: defaults.integer(forKey: kStreak))
+        defaults.set(next, forKey: kStreak)
+        defaults.set(today, forKey: kLastListenDay)
     }
 }
 

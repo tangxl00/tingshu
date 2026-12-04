@@ -55,6 +55,20 @@ struct ContentView: View {
         .environment(\.openPlayer, { showPlayer = true })
         // build 21 · 反馈 3（增强 1）：打开 App 自动记忆上次播放——载入最新一条历史，
         // 重建完整章节队列并定位到上次进度，迷你条显示但不自动出声（用户点播放才播）。
+        // v2.0.10：快捷入口动作响应（继续收听/搜索/书签）
+        .onReceive(NotificationCenter.default.publisher(for: .homeShortcutAction)) { note in
+            guard let action = note.object as? String else { return }
+            switch action {
+            case HomeShortcuts.actionResume:
+                showPlayer = true
+            case HomeShortcuts.actionSearch:
+                selectedTab = 1
+            case HomeShortcuts.actionBookmarks:
+                selectedTab = 2
+            default:
+                break
+            }
+        }
         .task {
             guard !didRestoreOnLaunch else { return }
             didRestoreOnLaunch = true

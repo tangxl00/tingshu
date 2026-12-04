@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:provider/provider.dart';
 
 import '../core/network/bili_client.dart';
+import '../services/home_shortcuts.dart';
 import 'audio_handler.dart';
 import 'discover_screen.dart';
 import 'mine_screen.dart';
@@ -46,6 +47,14 @@ Future<void> bootstrap() async {
   } catch (e) {
     debugPrint('[bootstrap] audio service failed: $e');
   }
+
+  // v2.0.10：刷新桌面/锁屏快捷入口（失败静默降级）
+  unawaited(HomeShortcuts.refresh(
+    streakDays: LocalStore.instance.streakDays,
+    lastAlbumTitle: PlaybackManager.instance.currentAlbumTitle.isEmpty
+        ? null
+        : PlaybackManager.instance.currentAlbumTitle,
+  ));
 
   unawaited(PlaybackManager.instance.restoreLastSession());
   unawaited(SourceRouter(importedBooks: () => LocalStore.instance.importedBooks)

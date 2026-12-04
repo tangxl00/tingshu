@@ -86,8 +86,17 @@ class PlaybackManager extends ChangeNotifier {
 
   SleepConfig _sleepConfig = const SleepConfig(mode: SleepMode.off);
   Timer? _sleepTimer;
+  Timer? _fadeTimer;
   Timer? _prefetchTimer;
   bool _sleepStopAtChapterEnd = false;
+
+  /// v2.0.10：定时淡出——到期前 30 秒线性降音量到 0（与 iOS fadeVolume 对等）。
+  static const int fadeOutSeconds = 30;
+  static double fadeVolume(double elapsed, {double duration = fadeOutSeconds}) {
+    if (duration <= 0) return 0;
+    final p = (elapsed / duration).clamp(0.0, 1.0);
+    return 1 - p;
+  }
 
   int _lastHistoryWriteMs = 0;
   int _lastListeningTickMs = 0;
@@ -404,15 +413,45 @@ class PlaybackManager extends ChangeNotifier {
   void applySleepTimer(SleepConfig config) {
     _sleepTimer?.cancel();
     _sleepTimer = null;
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
+    unawaited(_player.setVolume(1.0));
     _sleepStopAtChapterEnd = config.mode == SleepMode.chapterEnd;
     _sleepConfig = config;
     if (config.minutes > 0) {
+      _scheduleFade(Duration(minutes: config.minutes).inSeconds.toDouble());
       _sleepTimer = Timer(Duration(minutes: config.minutes), () {
-        unawaited(pause());
-        _sleepConfig = const SleepConfig(mode: SleepMode.off);
-        notifyListeners();
+        unawaited(_finishSleepTimer());
       });
     }
+    notifyListeners();
+  }
+
+  void _scheduleFade(double totalSeconds) {
+    if (totalSeconds <= fadeOutSeconds) return;
+    final start = totalSeconds - fadeOutSeconds;
+    _fadeTimer = Timer(Duration(milliseconds: (start * 1000).toInt()), () {
+      const steps = 30;
+      var i = 0;
+      _fadeTimer = Timer.periodic(
+          Duration(milliseconds: (fadeOutSeconds * 1000 ~/ steps)), (t) {
+        i += 1;
+        unawaited(_player.setVolume(fadeVolume(
+            i * fadeOutSeconds / steps)));
+        if (i >= steps) {
+          t.cancel();
+          _fadeTimer = null;
+        }
+      });
+    });
+  }
+
+  Future<void> _finishSleepTimer() async {
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
+    await _player.setVolume(1.0);
+    await pause();
+    _sleepConfig = const SleepConfig(mode: SleepMode.off);
     notifyListeners();
   }
 

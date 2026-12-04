@@ -406,6 +406,32 @@ struct DiscoverScreen: View {
                 // 全局 window 级 recognizer 兜底（sim 删除后「重试」Button 照常）。
             } else {
                 List {
+                    // v2.0.10：热播榜——当前音源分类数据按播放量排序前 5（纯本地排序）
+                    if viewModel.albums.count >= 3 {
+                        let ranked = RecommendationService.hotRank(
+                            viewModel.albums.map { a in
+                                RecommendationService.Candidate(
+                                    src: a.source, albumId: a.albumId, title: a.title,
+                                    author: a.author, teller: a.teller,
+                                    category: a.category, coverUrl: a.coverUrl,
+                                    playCount: a.playCount.map { Int($0) })
+                            }, limit: 5)
+                        Section("热播榜") {
+                            ForEach(ranked, id: \.id) { c in
+                                NavigationLink {
+                                    AlbumScreen(album: c.toAlbum())
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Text("\( (ranked.firstIndex(where: { $0.id == c.id }) ?? 0) + 1 )")
+                                            .font(.caption.bold()).foregroundStyle(.orange)
+                                            .frame(width: 16)
+                                        CoverImage(url: c.coverUrl, size: 36, source: c.src)
+                                        Text(c.title).font(.subheadline).lineLimit(1)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     // build 42 · 任务一：行 identifier 供 DiscoverNavigationUITests
                     // 真实点击复现「点书不导航」——冷启动场景（用例 A）即点击
                     // discover_album_row_0，断言 AlbumScreen 推入。

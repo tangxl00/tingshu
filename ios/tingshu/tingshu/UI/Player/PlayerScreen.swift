@@ -9,12 +9,14 @@ struct PlayerScreen: View {
     /// SwiftUI 已知限制（只有最后挂载的可靠生效），真机表现为倍速/章节按钮点不出弹窗。
     /// 官方推荐形态：单枚举驱动 `.sheet(item:)`，同一时刻最多呈现一个弹窗，行为确定。
     enum PlayerSheet: Identifiable, Equatable {
-        case speed, chapters, sleepTimer, settings
+        case speed, chapters, sleepTimer, settings, bookmark
         var id: Self { self }
     }
 
     @State private var activeSheet: PlayerSheet?
     @State private var isFavorite = false
+    @State private var bookmarkNote = ""
+    @State private var bookmarkSaved = false
 
     private var pm: PlaybackManager? { container?.playbackManager }
 
@@ -144,6 +146,14 @@ struct PlayerScreen: View {
                             }
                         }
                         .buttonStyle(.pressable)
+                        // v2.0.10：时间戳书签
+                        Button { bookmarkNote = ""; activeSheet = .bookmark } label: {
+                            VStack(spacing: 2) {
+                                Image(systemName: "bookmark.badge.plus").font(.title2)
+                                Text("书签").font(.caption)
+                            }
+                        }
+                        .buttonStyle(.pressable)
                     }
                     .foregroundStyle(.secondary)
 
@@ -210,6 +220,28 @@ struct PlayerScreen: View {
                                 onIntroChange: { sec in pm.setIntroSkip(sec) },
                                 onOutroChange: { sec in pm.setOutroSkip(sec) }
                             )
+                        case .bookmark:
+                            BookmarkComposerSheet(
+                                note: $bookmarkNote,
+                                chapterTitle: pm.currentChapterTitle,
+                                positionText: formatMs(pm.currentPositionMs),
+                                saved: bookmarkSaved
+                            ) { text in
+                                guard let album = pm.currentAlbum,
+                                      let repo = container?.albumRepository else { return }
+                                Task {
+                                    await repo.addBookmark(
+                                        album: album,
+                                        chapterIdx: pm.currentChapterIdx,
+                                        chapterTitle: pm.currentChapterTitle,
+                                        positionMs: pm.currentPositionMs,
+                                        note: text.isEmpty ? nil : text)
+                                    await MainActor.run {
+                                        bookmarkSaved = true
+                                        activeSheet = nil
+                                    }
+                                }
+                            }
                         }
                     } else {
                         // build 26 诊断占位：真机上若出现此视图 = pm 在弹窗上下文为 nil

@@ -25,11 +25,39 @@ struct AlbumScreen: View {
     @Environment(\.appContainer) private var container
     @Environment(\.modelContext) private var modelContext
     @Environment(\.openPlayer) private var openPlayer
+    // v2.0.10：详情页相关推荐（本地收藏/历史，纯函数打分）
+    @Query private var allFavorites: [FavoriteModel]
+    @Query private var allHistory: [HistoryModel]
 
     /// UI 增强：章节展示顺序。倒序仅作用于本页 ForEach，playChapter 仍传原 chapters，
     /// 保证播放队列下标与 chapterIdx 口径不变（abts 同为纯展示层顺序切换）。
     private var displayedChapters: [Chapter] {
         chaptersReversed ? chapters.reversed() : chapters
+    }
+
+    /// v2.0.10：相关推荐候选 = 本地收藏 + 历史（去重），纯函数打分。
+    private var relatedAlbums: [RecommendationService.Candidate] {
+        var seen = Set<String>()
+        var candidates: [RecommendationService.Candidate] = []
+        for f in allFavorites {
+            let key = "\(f.src)_\(f.albumId)"
+            guard seen.insert(key).inserted else { continue }
+            candidates.append(.init(src: f.src, albumId: f.albumId, title: f.title,
+                                    author: f.author, teller: f.teller, category: nil,
+                                    coverUrl: f.coverUrl, playCount: nil))
+        }
+        for h in allHistory {
+            let key = "\(h.src)_\(h.albumId)"
+            guard seen.insert(key).inserted else { continue }
+            candidates.append(.init(src: h.src, albumId: h.albumId, title: h.albumTitle,
+                                    author: nil, teller: nil, category: nil,
+                                    coverUrl: h.coverUrl, playCount: nil))
+        }
+        let selfCandidate = RecommendationService.Candidate(
+            src: album.source, albumId: album.albumId, title: album.title,
+            author: album.author, teller: album.teller, category: album.category,
+            coverUrl: album.coverUrl, playCount: album.playCount.map { Int($0) })
+        return RecommendationService.related(to: selfCandidate, from: candidates)
     }
 
     /// UI 增强：已听章节的位置上界（数组 0 基，不含当前章）。
@@ -161,6 +189,33 @@ struct AlbumScreen: View {
                 }
             } header: {
                 Text("章节")
+            }
+
+            // v2.0.10：相关推荐（基于本地收藏/历史的作者/播音/音源匹配）
+            if !relatedAlbums.isEmpty {
+                Section("相关推荐") {
+                    ForEach(relatedAlbums, id: \.id) { c in
+                        NavigationLink {
+                            AlbumScreen(album: Album(
+                                albumId: c.albumId, title: c.title, author: c.author,
+                                teller: c.teller, coverUrl: c.coverUrl, intro: nil,
+                                category: c.category, categoryId: nil, type: nil,
+                                typeId: nil, status: nil, chapterCount: nil,
+                                updatedAt: nil, playCount: nil, available: nil,
+                                source: c.src, detailPath: nil))
+                        } label: {
+                            HStack {
+                                CoverImage(url: c.coverUrl, size: 40, source: c.src)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(c.title).font(.subheadline).lineLimit(1)
+                                    if let a = c.author, !a.isEmpty {
+                                        Text(a).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         .navigationTitle(album.title)

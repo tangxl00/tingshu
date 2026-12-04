@@ -36,6 +36,10 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         UIBackgroundModes:
           - audio
+        # v2.0.10：快捷入口 URL scheme（主屏长按 / 锁屏直达）
+        CFBundleURLTypes:
+          - CFBundleURLSchemes:
+              - tingshu
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: false
         UIRequiredDeviceCapabilities:

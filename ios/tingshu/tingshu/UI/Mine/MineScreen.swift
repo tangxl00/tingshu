@@ -49,6 +49,20 @@ struct MineScreen: View {
                         Text(formatTime(container?.listeningTimeStore.todayMs ?? 0))
                             .foregroundStyle(.secondary)
                     }
+                    // v2.0.10：连续听书天数
+                    HStack {
+                        Label("连续听书", systemImage: "flame")
+                        Spacer()
+                        Text("\(container?.listeningTimeStore.streakDays ?? 0) 天")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                // v2.0.10：时间戳书签
+                Section("书签") {
+                    NavigationLink("我的书签") {
+                        BookmarkListScreen()
+                    }
                 }
 
                 Section("外观") {

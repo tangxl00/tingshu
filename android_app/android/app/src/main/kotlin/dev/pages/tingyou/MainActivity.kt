@@ -286,6 +286,46 @@ class MainActivity : AudioServiceActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // v2.0.10：桌面/锁屏快捷入口（长按桌面图标显示动态快捷方式）
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "tingyou/shortcuts",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "setDynamicShortcuts" -> {
+                    try {
+                        val streak = call.argument<Int>("streakDays") ?: 0
+                        val lastTitle = call.argument<String>("lastAlbumTitle") ?: ""
+                        val sm = getSystemService(Context.SHORTCUT_SERVICE) as android.content.pm.ShortcutManager
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N_MR1) {
+                            val intent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+                                action = Intent.ACTION_MAIN
+                            }
+                            if (intent != null) {
+                                val resume = android.content.pm.ShortcutInfo.Builder(this, "resume")
+                                    .setShortLabel("继续收听")
+                                    .setLongLabel(if (lastTitle.isNotEmpty()) "继续收听：$lastTitle" else "继续收听")
+                                    .setIcon(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_play))
+                                    .setIntent(intent)
+                                    .build()
+                                val bookmarks = android.content.pm.ShortcutInfo.Builder(this, "bookmarks")
+                                    .setShortLabel("我的书签")
+                                    .setLongLabel("我的书签（连续听书 $streak 天）")
+                                    .setIcon(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_menu_myplaces))
+                                    .setIntent(intent)
+                                    .build()
+                                sm.setDynamicShortcuts(listOf(resume, bookmarks))
+                            }
+                        }
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     override fun onDestroy() {

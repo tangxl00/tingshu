@@ -456,6 +456,14 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     private var statusObserver: NSKeyValueObservation?
     private var _speed: Float = 1.0
     private var sleepTimer: Timer?
+    private var fadeTimer: Timer?
+    /// v2.0.10：定时淡出——到期前 30 秒线性降音量到 0（纯函数供单测）。
+    static let fadeOutSeconds: TimeInterval = 30
+    static func fadeVolume(elapsed: TimeInterval, duration: TimeInterval = fadeOutSeconds) -> Float {
+        guard duration > 0 else { return 0 }
+        let p = min(max(elapsed / duration, 0), 1)
+        return Float(1 - p)
+    }
     /// build 20 必修 4：定点睡眠接线单测断言用（对外只读）。
     private(set) var sleepConfig = SleepTimerConfig()
     /// build 57 · 复检 P2-1（deinit 注释与代码自相矛盾）：**收听计时起点**是纯内部
@@ -2018,27 +2026,54 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
 
     func applySleepTimer(config: SleepTimerConfig) {
         sleepTimer?.invalidate()
+        fadeTimer?.invalidate()
+        fadeTimer = nil
+        player.volume = 1.0
         sleepConfig = config
+        // v2.0.10：定时淡出——倒计时/定点模式在到期前 fadeOutSeconds 内线性降音量。
+        func scheduleFade(totalSeconds: TimeInterval) {
+            guard totalSeconds > Self.fadeOutSeconds else { return }
+            let start = totalSeconds - Self.fadeOutSeconds
+            fadeTimer = Timer.scheduledTimer(withTimeInterval: start, repeats: false) { [weak self] _ in
+                guard let self else { return }
+                let steps = 30
+                var i = 0
+                self.fadeTimer = Timer.scheduledTimer(withTimeInterval: Self.fadeOutSeconds / Double(steps), repeats: true) { [weak self] t in
+                    guard let self else { t.invalidate(); return }
+                    i += 1
+                    self.player.volume = Self.fadeVolume(elapsed: Double(i) * Self.fadeOutSeconds / Double(steps))
+                    if i >= steps { t.invalidate(); self.fadeTimer = nil }
+                }
+            }
+        }
         switch config.mode {
         case .off: break
         case .endOfChapter:
             // 章节播完即停：由章节结束回调处理，无需定时器
             break
         case .countdown:
-            sleepTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(config.minutes * 60), repeats: false) { [weak self] _ in
-                self?.pause()
-                self?.sleepConfig.mode = .off
+            let total = TimeInterval(config.minutes * 60)
+            scheduleFade(totalSeconds: total)
+            sleepTimer = Timer.scheduledTimer(withTimeInterval: total, repeats: false) { [weak self] _ in
+                self?.finishSleepTimer()
             }
         case .scheduledTime:
-            // build 20 必修 4：原 case 计算完 target 后空置（"next day" 分支为空注释），
-            // 睡眠定时定点模式完全不生效。现补全：算出目标时刻（已过则顺延明天），
-            // 按剩余时长起一次定时器，到点暂停播放并复位模式。
+            // build 20 必修 4 + v2.0.10：算出目标时刻（已过则顺延明天），到期前淡出。
             let target = Self.scheduledSleepTarget(minuteOfDay: config.minuteOfDay)
-            sleepTimer = Timer.scheduledTimer(withTimeInterval: max(0, target.timeIntervalSinceNow), repeats: false) { [weak self] _ in
-                self?.pause()
-                self?.sleepConfig.mode = .off
+            let total = max(0, target.timeIntervalSinceNow)
+            scheduleFade(totalSeconds: total)
+            sleepTimer = Timer.scheduledTimer(withTimeInterval: total, repeats: false) { [weak self] _ in
+                self?.finishSleepTimer()
             }
         }
+    }
+
+    /// v2.0.10：定时结束统一出口——暂停、复位音量与模式。
+    private func finishSleepTimer() {
+        fadeTimer?.invalidate(); fadeTimer = nil
+        player.volume = 1.0
+        pause()
+        sleepConfig.mode = .off
     }
 
     // build 25：原 setSkipSettings(intro:outro:src:albumId:) 无调用方（UI 从未接线），

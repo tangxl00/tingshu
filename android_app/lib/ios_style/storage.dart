@@ -21,6 +21,10 @@ class LocalStore extends ChangeNotifier {
   static const _kSearchHistory = 'search_history';
   static const _kPlaybackSpeed = 'playback_speed';
   static const _kSourcePrefix = 'source_enabled_';
+  // v2.0.10：连续听书天数 + 时间戳书签
+  static const _kBookmarks = 'ty_bookmarks';
+  static const _kStreak = 'listening_streak_days';
+  static const _kLastListenDay = 'listening_last_day';
 
   SharedPreferences? _prefs;
 
@@ -28,6 +32,7 @@ class LocalStore extends ChangeNotifier {
   List<HistoryRecord> _histories = [];
   List<ImportedBook> _imports = [];
   List<String> _searchHistory = [];
+  List<BookmarkRecord> _bookmarks = [];
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -45,6 +50,10 @@ class LocalStore extends ChangeNotifier {
         .toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     _searchHistory = prefs.getStringList(_kSearchHistory) ?? [];
+    _bookmarks = _decodeList(prefs.getString(_kBookmarks))
+        .map((e) => BookmarkRecord.fromJson(e))
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     _rolloverDay();
     notifyListeners();
   }
@@ -78,6 +87,10 @@ class LocalStore extends ChangeNotifier {
       prefs.setString(
         _kImports,
         jsonEncode(_imports.map((e) => e.toJson()).toList()),
+      ),
+      prefs.setString(
+        _kBookmarks,
+        jsonEncode(_bookmarks.map((e) => e.toJson()).toList()),
       ),
     ]);
   }
@@ -261,6 +274,57 @@ class LocalStore extends ChangeNotifier {
       prefs.setInt(_kListeningTotal, (prefs.getInt(_kListeningTotal) ?? 0) + ms),
       prefs.setInt(_kListeningToday, (prefs.getInt(_kListeningToday) ?? 0) + ms),
     ]);
+    // v2.0.10：连续天数（与 iOS nextStreak 同口径）
+    final today = _todayKey();
+    final last = prefs.getString(_kLastListenDay) ?? '';
+    final next = nextStreak(lastDay: last, today: today,
+        current: prefs.getInt(_kStreak) ?? 0);
+    await prefs.setInt(_kStreak, next);
+    await prefs.setString(_kLastListenDay, today);
+    notifyListeners();
+  }
+
+  /// 纯函数：与 iOS ListeningTimeStore.nextStreak / previousDayKey 对等。
+  static String previousDayKey(String day) {
+    final d = DateTime.tryParse(day);
+    if (d == null) return '';
+    final prev = d.subtract(const Duration(days: 1));
+    return '${prev.year}-${prev.month.toString().padLeft(2, '0')}-${prev.day.toString().padLeft(2, '0')}';
+  }
+
+  static int nextStreak({required String lastDay, required String today, required int current}) {
+    if (lastDay == today) return current < 1 ? 1 : current;
+    if (lastDay == previousDayKey(today)) return current + 1;
+    return 1;
+  }
+
+  int get streakDays {
+    final prefs = _prefs;
+    if (prefs == null) return 0;
+    final last = prefs.getString(_kLastListenDay) ?? '';
+    if (last.isEmpty) return 0;
+    final today = _todayKey();
+    if (last == today || last == previousDayKey(today)) {
+      return prefs.getInt(_kStreak) ?? 0;
+    }
+    return 0;
+  }
+
+  // ---------- v2.0.10 时间戳书签 ----------
+
+  List<BookmarkRecord> get bookmarks => List.unmodifiable(_bookmarks);
+
+  bool addBookmark(BookmarkRecord record) {
+    if (_bookmarks.any((b) => b.key == record.key)) return false;
+    _bookmarks.insert(0, record);
+    _save();
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> deleteBookmark(int createdAt) async {
+    _bookmarks.removeWhere((b) => b.createdAt == createdAt);
+    await _save();
     notifyListeners();
   }
 

@@ -139,6 +139,51 @@ actor AlbumRepository: PlaybackHistoryRecording {
         await removeFavorite(src: src, albumId: albumId, detailPath: detailPath)
     }
 
+    // MARK: - v2.0.10 时间戳书签（本地持久化）
+
+    /// 新增书签：同一 (src, albumId, chapterIdx, positionMs) 幂等。
+    func addBookmark(album: Album, chapterIdx: Int, chapterTitle: String,
+                     positionMs: Int64, note: String? = nil) async {
+        guard let ctx = modelContext else { return }
+        let src = album.source, albumId = album.albumId
+        let pos = max(0, positionMs)
+        await MainActor.run {
+            let fd = FetchDescriptor<BookmarkModel>(
+                predicate: #Predicate { $0.src == src && $0.albumId == albumId &&
+                                        $0.chapterIdx == chapterIdx && $0.positionMs == pos })
+            guard ((try? ctx.fetch(fd))?.first) == nil else { return }
+            ctx.insert(BookmarkModel(src: src, albumId: albumId,
+                                     albumTitle: album.title, chapterIdx: chapterIdx,
+                                     chapterTitle: chapterTitle, positionMs: pos, note: note))
+            do { try ctx.save() } catch {
+                print("addBookmark save failed [\(src)|\(albumId)]: \(error)")
+            }
+        }
+    }
+
+    /// 列出全部书签（时间倒序）。
+    func allBookmarks() async -> [BookmarkModel] {
+        guard let ctx = modelContext else { return [] }
+        return await MainActor.run {
+            var fd = FetchDescriptor<BookmarkModel>()
+            fd.sortBy = [SortDescriptor(\.createdAt, order: .reverse)]
+            return (try? ctx.fetch(fd)) ?? []
+        }
+    }
+
+    /// 删除指定书签（按 createdAt 精确定位，同位置重复书签不会误删多条）。
+    func deleteBookmark(createdAt: Int64) async {
+        guard let ctx = modelContext else { return }
+        await MainActor.run {
+            let fd = FetchDescriptor<BookmarkModel>(
+                predicate: #Predicate { $0.createdAt == createdAt })
+            for m in (try? ctx.fetch(fd)) ?? [] { ctx.delete(m) }
+            do { try ctx.save() } catch {
+                print("deleteBookmark save failed: \(error)")
+            }
+        }
+    }
+
     func rank(section: String, page: Int) async throws -> PagedResult<Album> {
         let resp: RankResponse = try await apiClient.get("rank", queries: ["section": section, "page": String(page)])
         let albums = resp.items.map { $0.toDomain() }
