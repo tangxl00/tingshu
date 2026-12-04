@@ -4,7 +4,6 @@ import Observation
 
 /// v2.0.10 · 七项新功能的逻辑守卫：
 /// 1. 连续听书天数（纯函数 nextStreak + 持久化）
-/// 2. 时间戳书签（模型字段 / 排序）
 /// 3. 详情页相关推荐（打分排序、排除自身）
 /// 4. 热播榜（按播放量排序）
 /// 5. 搜索发现词（双端同清单）
@@ -44,15 +43,6 @@ final class Build74FeatureTests: XCTestCase {
         store.addSession(2000)
         XCTAssertEqual(store.streakDays, 1, "同一天不重复累加")
         XCTAssertEqual(store.totalMs, 3000)
-    }
-
-    // MARK: - 2 时间戳书签
-
-    func testBookmarkPositionText() {
-        let bm = BookmarkModel(src: "tingyou", albumId: 1, albumTitle: "书",
-                               chapterIdx: 3, chapterTitle: "第3章", positionMs: 65_000)
-        XCTAssertEqual(bm.positionText, "01:05")
-        XCTAssertEqual(bm.albumKey, "tingyou_1")
     }
 
     // MARK: - 3 相关推荐

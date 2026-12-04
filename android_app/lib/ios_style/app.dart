@@ -10,6 +10,7 @@ import '../core/network/bili_client.dart';
 import '../services/home_shortcuts.dart';
 import 'audio_handler.dart';
 import 'discover_screen.dart';
+import 'hot_screen.dart';
 import 'mine_screen.dart';
 import 'playback_manager.dart';
 import 'player_screen.dart';
@@ -159,6 +160,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         children: [
           ShelfScreen(onOpenPlayer: _openPlayer),
           const DiscoverScreen(),
+          const HotScreen(),
           MineScreen(
             onOpenShelf: () => setState(() => _tab = 0),
           ),
@@ -180,6 +182,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   icon: Icon(Icons.explore_outlined),
                   selectedIcon: Icon(Icons.explore),
                   label: '发现'),
+              NavigationDestination(
+                  icon: Icon(Icons.local_fire_department_outlined),
+                  selectedIcon: Icon(Icons.local_fire_department),
+                  label: '热播'),
               NavigationDestination(
                   icon: Icon(Icons.person_outline),
                   selectedIcon: Icon(Icons.person),

@@ -82,33 +82,8 @@ final class HistoryModel {
 
 }
 
-/// v2.0.10：时间戳书签——专辑 + 章序号 + 章内毫秒位置，本地持久化（无云同步）。
-@Model
-final class BookmarkModel {
-    var src: String
-    var albumId: Int64
-    var albumTitle: String
-    var chapterIdx: Int
-    var chapterTitle: String
-    var positionMs: Int64
-    var note: String?
-    var createdAt: Int64
 
-    init(src: String, albumId: Int64, albumTitle: String, chapterIdx: Int,
-         chapterTitle: String, positionMs: Int64, note: String? = nil,
-         createdAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) {
-        self.src = src; self.albumId = albumId; self.albumTitle = albumTitle
-        self.chapterIdx = chapterIdx; self.chapterTitle = chapterTitle
-        self.positionMs = positionMs; self.note = note; self.createdAt = createdAt
-    }
 
-    var albumKey: String { "\(src)_\(albumId)" }
-
-    var positionText: String {
-        let sec = max(0, positionMs) / 1000
-        return String(format: "%02d:%02d", sec / 60, sec % 60)
-    }
-}
 
 @Model
 final class ImportedBookModel {

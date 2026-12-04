@@ -295,7 +295,6 @@ class MainActivity : AudioServiceActivity() {
             when (call.method) {
                 "setDynamicShortcuts" -> {
                     try {
-                        val streak = call.argument<Int>("streakDays") ?: 0
                         val lastTitle = call.argument<String>("lastAlbumTitle") ?: ""
                         val sm = getSystemService(Context.SHORTCUT_SERVICE) as android.content.pm.ShortcutManager
                         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N_MR1) {
@@ -309,13 +308,7 @@ class MainActivity : AudioServiceActivity() {
                                     .setIcon(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_play))
                                     .setIntent(intent)
                                     .build()
-                                val bookmarks = android.content.pm.ShortcutInfo.Builder(this, "bookmarks")
-                                    .setShortLabel("我的书签")
-                                    .setLongLabel("我的书签（连续听书 $streak 天）")
-                                    .setIcon(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_menu_myplaces))
-                                    .setIntent(intent)
-                                    .build()
-                                sm.setDynamicShortcuts(listOf(resume, bookmarks))
+                                sm.setDynamicShortcuts(listOf(resume))
                             }
                         }
                         result.success(true)

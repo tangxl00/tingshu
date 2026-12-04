@@ -30,12 +30,19 @@ struct ContentView: View {
                 }
                 .tag(1)
 
+                HotScreen()
+                .tabItem {
+                    Image(systemName: "flame")
+                    Text("热播")
+                }
+                .tag(2)
+
                 MineScreen()
                 .tabItem {
                     Image(systemName: "person.crop.circle")
                     Text("我的")
                 }
-                .tag(2)
+                .tag(3)
             }
 
             // Mini Player Bar overlay above Tab Bar
@@ -61,7 +68,7 @@ struct ContentView: View {
             NotificationCenter.default.post(
                 name: .homeShortcutAction, object: action)
         }
-        // v2.0.10：快捷入口动作响应（继续收听/搜索/书签）
+        // v2.0.10：快捷入口动作响应（继续收听/搜索）
         .onReceive(NotificationCenter.default.publisher(for: .homeShortcutAction)) { note in
             guard let action = note.object as? String else { return }
             switch action {
@@ -69,8 +76,6 @@ struct ContentView: View {
                 showPlayer = true
             case HomeShortcuts.actionSearch:
                 selectedTab = 1
-            case HomeShortcuts.actionBookmarks:
-                selectedTab = 2
             default:
                 break
             }

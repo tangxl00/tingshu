@@ -280,60 +280,6 @@ class HistoryRecord {
       );
 }
 
-/// v2.0.10：时间戳书签——专辑 + 章序号 + 章内毫秒位置，与 iOS BookmarkModel 对等。
-class BookmarkRecord {
-  final String source;
-  final int albumId;
-  final String albumTitle;
-  final int chapterIdx;
-  final String chapterTitle;
-  final int positionMs;
-  final String? note;
-  final int createdAt;
-
-  const BookmarkRecord({
-    required this.source,
-    required this.albumId,
-    required this.albumTitle,
-    required this.chapterIdx,
-    required this.chapterTitle,
-    required this.positionMs,
-    this.note,
-    required this.createdAt,
-  });
-
-  String get key => '$source:$albumId:$chapterIdx:$positionMs';
-
-  String get positionText {
-    final sec = positionMs > 0 ? positionMs ~/ 1000 : 0;
-    final m = sec ~/ 60;
-    final s = sec % 60;
-    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
-  }
-
-  Map<String, dynamic> toJson() => {
-        'source': source,
-        'albumId': albumId,
-        'albumTitle': albumTitle,
-        'chapterIdx': chapterIdx,
-        'chapterTitle': chapterTitle,
-        'positionMs': positionMs,
-        'note': note,
-        'createdAt': createdAt,
-      };
-
-  factory BookmarkRecord.fromJson(Map<String, dynamic> m) => BookmarkRecord(
-        source: '${m['source'] ?? ''}',
-        albumId: int.tryParse('${m['albumId'] ?? 0}') ?? 0,
-        albumTitle: '${m['albumTitle'] ?? ''}',
-        chapterIdx: int.tryParse('${m['chapterIdx'] ?? 0}') ?? 0,
-        chapterTitle: '${m['chapterTitle'] ?? ''}',
-        positionMs: int.tryParse('${m['positionMs'] ?? 0}') ?? 0,
-        note: m['note'] as String?,
-        createdAt: int.tryParse('${m['createdAt'] ?? 0}') ?? 0,
-      );
-}
-
 class ImportedBook {
   final int id;
   final String title;

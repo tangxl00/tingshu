@@ -21,8 +21,7 @@ class LocalStore extends ChangeNotifier {
   static const _kSearchHistory = 'search_history';
   static const _kPlaybackSpeed = 'playback_speed';
   static const _kSourcePrefix = 'source_enabled_';
-  // v2.0.10：连续听书天数 + 时间戳书签
-  static const _kBookmarks = 'ty_bookmarks';
+  // v2.0.10：连续听书天数
   static const _kStreak = 'listening_streak_days';
   static const _kLastListenDay = 'listening_last_day';
 
@@ -32,7 +31,6 @@ class LocalStore extends ChangeNotifier {
   List<HistoryRecord> _histories = [];
   List<ImportedBook> _imports = [];
   List<String> _searchHistory = [];
-  List<BookmarkRecord> _bookmarks = [];
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -50,10 +48,6 @@ class LocalStore extends ChangeNotifier {
         .toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     _searchHistory = prefs.getStringList(_kSearchHistory) ?? [];
-    _bookmarks = _decodeList(prefs.getString(_kBookmarks))
-        .map((e) => BookmarkRecord.fromJson(e))
-        .toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     _rolloverDay();
     notifyListeners();
   }
@@ -87,10 +81,6 @@ class LocalStore extends ChangeNotifier {
       prefs.setString(
         _kImports,
         jsonEncode(_imports.map((e) => e.toJson()).toList()),
-      ),
-      prefs.setString(
-        _kBookmarks,
-        jsonEncode(_bookmarks.map((e) => e.toJson()).toList()),
       ),
     ]);
   }
@@ -308,24 +298,6 @@ class LocalStore extends ChangeNotifier {
       return prefs.getInt(_kStreak) ?? 0;
     }
     return 0;
-  }
-
-  // ---------- v2.0.10 时间戳书签 ----------
-
-  List<BookmarkRecord> get bookmarks => List.unmodifiable(_bookmarks);
-
-  bool addBookmark(BookmarkRecord record) {
-    if (_bookmarks.any((b) => b.key == record.key)) return false;
-    _bookmarks.insert(0, record);
-    _save();
-    notifyListeners();
-    return true;
-  }
-
-  Future<void> deleteBookmark(int createdAt) async {
-    _bookmarks.removeWhere((b) => b.createdAt == createdAt);
-    await _save();
-    notifyListeners();
   }
 
   double get playbackSpeed {

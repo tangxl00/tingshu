@@ -21,7 +21,6 @@ final class PlayerSheetPresentationTests: XCTestCase {
         case .chapters: 2
         case .sleepTimer: 3
         case .settings: 4
-        case .bookmark: 5  // v2.0.10：时间戳书签弹窗
         }
     }
 
@@ -38,10 +37,9 @@ final class PlayerSheetPresentationTests: XCTestCase {
     func testPlayerSheetIdsAreMutuallyDistinct() {
         // 各 case 的 id 互异——sheet(item:) 靠 id 变化触发新呈现，
         // 若两个 case 的 id 相同则从 A 切到 B 不会重新呈现（这正是本次修复要杜绝的）
-        // v2.0.10：新增 .bookmark（时间戳书签），五个 case 各占唯一槽位。
-        let all: [PlayerScreen.PlayerSheet] = [.speed, .chapters, .sleepTimer, .settings, .bookmark]
-        XCTAssertEqual(Set(all.map { "\($0.id)" }).count, 5, "五个弹窗 case 的 id 必须互异")
-        XCTAssertEqual(all.map(slot), [1, 2, 3, 4, 5], "五 case 各占唯一 switch 槽位，不新增不遗漏")
+        let all: [PlayerScreen.PlayerSheet] = [.speed, .chapters, .sleepTimer, .settings]
+        XCTAssertEqual(Set(all.map { "\($0.id)" }).count, 4, "四个弹窗 case 的 id 必须互异")
+        XCTAssertEqual(all.map(slot), [1, 2, 3, 4], "四 case 各占唯一 switch 槽位，不新增不遗漏")
     }
 
     // MARK: - Equatable 契约（activeSheet 状态切换依赖）

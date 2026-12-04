@@ -418,11 +418,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         return false;
       },
       child: ListView.builder(
-        itemCount: _albums.length + 1 + (_albums.length >= 3 ? 1 : 0),
+        itemCount: _albums.length + 1,
         itemBuilder: (context, index) {
-          // v2.0.10：热播榜（当前分类数据按播放量排序前 5）
-          if (_albums.length >= 3 && index == 0) return _hotRankSection();
-          final adjusted = index - (_albums.length >= 3 ? 1 : 0);
+          final adjusted = index;
           if (adjusted == _albums.length) {
             if (_loading) {
               return const Padding(
@@ -435,44 +433,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           return _albumRow(_albums[adjusted], adjusted);
         },
       ),
-    );
-  }
-
-  /// v2.0.10：热播榜——本地按 playCount 排序前 5（与 iOS 对等）。
-  Widget _hotRankSection() {
-    final ranked = RecommendationService.hotRank(
-      _albums.map((a) => RecommendationService(
-            src: a.source, albumId: a.albumId, title: a.title,
-            author: a.author, teller: a.teller,
-            playCount: a.playCount)).toList(),
-      limit: 5,
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 12, 16, 6),
-          child: Text('热播榜', style: TextStyle(fontWeight: FontWeight.w500)),
-        ),
-        for (var i = 0; i < ranked.length; i++)
-          ListTile(
-            dense: true,
-            leading: SizedBox(
-              width: 20,
-              child: Text('${i + 1}',
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold, color: Colors.orange)),
-            ),
-            title: Text(ranked[i].title, maxLines: 1,
-                overflow: TextOverflow.ellipsis),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => AlbumScreen(album: ranked[i].toAlbum()),
-              ),
-            ),
-          ),
-        const Divider(),
-      ],
     );
   }
 

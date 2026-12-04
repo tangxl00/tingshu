@@ -11,8 +11,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tingyou.app.ios
-        MARKETING_VERSION: 2.0.10
-        CURRENT_PROJECT_VERSION: 74
+        MARKETING_VERSION: 2.0.11
+        CURRENT_PROJECT_VERSION: 75
         INFOPLIST_FILE: tingshu/Info.plist
         SWIFT_VERSION: "5.0"
         SWIFT_STRICT_CONCURRENCY: minimal
@@ -28,8 +28,8 @@ targets:
       path: tingshu/Info.plist
       properties:
         CFBundleDisplayName: 听书
-        CFBundleShortVersionString: "2.0.10"
-        CFBundleVersion: "74"
+        CFBundleShortVersionString: "2.0.11"
+        CFBundleVersion: "75"
         CFBundleIconName: AppIcon
         UILaunchScreen: {}
         UIApplicationSceneManifest:

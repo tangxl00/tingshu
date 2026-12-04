@@ -155,13 +155,6 @@ class PlayerScreen extends StatelessWidget {
                     '设置',
                     () => _showSettings(context),
                   ),
-                  // v2.0.10：时间戳书签
-                  _action(
-                    context,
-                    Icons.bookmark_add,
-                    '书签',
-                    () => _addBookmark(context),
-                  ),
                 ],
               ),
               const Spacer(flex: 1),
@@ -171,77 +164,6 @@ class PlayerScreen extends StatelessWidget {
           },
         ),
       ),
-    );
-  }
-
-  /// v2.0.10：在当前时间点添加书签（备注通过弹窗输入，可空）。
-  void _addBookmark(BuildContext context) {
-    final pm = context.read<PlaybackManager>();
-    final store = context.read<LocalStore>();
-    final album = pm.currentAlbum;
-    if (album == null) return;
-    final noteController = TextEditingController();
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('添加书签'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(pm.currentChapterTitle,
-                style: const TextStyle(fontSize: 13)),
-            const SizedBox(height: 4),
-            Text('位置 ${_fmtMs(pm.positionMs)}',
-                style: const TextStyle(fontSize: 12, color: Colors.grey)),
-            const SizedBox(height: 10),
-            TextField(
-              controller: noteController,
-              decoration: const InputDecoration(
-                hintText: '备注（可选）',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () {
-              final note = noteController.text.trim();
-              final ok = store.addBookmark(BookmarkRecord(
-                source: album.source,
-                albumId: album.albumId,
-                albumTitle: album.title,
-                chapterIdx: pm.currentChapterIdx,
-                chapterTitle: pm.currentChapterTitle,
-                positionMs: pm.positionMs,
-                note: note.isEmpty ? null : note,
-                createdAt: DateTime.now().millisecondsSinceEpoch,
-              ));
-              Navigator.pop(ctx);
-              if (context.mounted) {
-                _toast(context, ok ? '书签已保存' : '该位置已有书签');
-              }
-            },
-            child: const Text('保存'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _fmtMs(int ms) {
-    final sec = ms > 0 ? ms ~/ 1000 : 0;
-    return '${(sec ~/ 60).toString().padLeft(2, '0')}:${(sec % 60).toString().padLeft(2, '0')}';
-  }
-
-  void _toast(BuildContext context, String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), duration: const Duration(seconds: 2)),
     );
   }
 
