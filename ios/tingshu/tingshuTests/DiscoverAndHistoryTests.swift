@@ -173,7 +173,7 @@ final class DiscoverCategoryParseTests: XCTestCase {
        <a href="/jingdianpingshu/2111.html">
       <dl>
        <dt>
-        <img src="https://img-book-oss.guoguo.org.cn/Upload/ting/2023/656adaf3c89d8.jpg" alt="李元霸别传" width="75" height="100" />
+        <img src="https://img-book-oss.guoguo.org.cn/Upload/ting/2023/656adaf3c89d8.jpg" alt="李元霸别传" width="76" height="100" />
        </dt>
        <dd>
         <h3>李元霸别传</h3>
