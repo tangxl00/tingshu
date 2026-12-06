@@ -20,7 +20,7 @@ final class Build77FeatureTests: XCTestCase {
         XCTAssertEqual(SourceRegistry.QINGTING, "qingting")
         XCTAssertEqual(SourceRegistry.displayName(src: "qingting"), "蜻蜓FM")
         XCTAssertTrue(SourceRegistry.isKnown(src: "qingting"))
-        XCTAssertTrue(DataStore.searchSources.contains("qingting"))
+        XCTAssertTrue(SourceEnabledStore.searchSources.contains("qingting"))
         XCTAssertTrue(DiscoverCatalog.sourceOptions.map(\.id).contains("qingting"))
     }
 
