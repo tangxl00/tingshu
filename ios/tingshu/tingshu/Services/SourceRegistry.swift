@@ -7,6 +7,8 @@ enum SourceRegistry {
     /// v2.0.2：悦听有声书（ytysxs.com）重新接入——独立适配器（非 MSRC），
     /// 搜索/分类走随包本地索引（规避站内搜索滑块），详情/章节/播放走站点公开页面与 JSON。
     static let YTYSXS = "ytysxs"
+    /// v2.0.13：蜻蜓FM（webapi + SSR 分类页，付费内容只提示不绕过）。
+    static let QINGTING = "qingting"
 
     struct MsrcSourceConfig: Sendable {
         let id: String
@@ -48,12 +50,13 @@ enum SourceRegistry {
         case IMPORT: return "导入"
         case BILI: return "B站"
         case YTYSXS: return "悦听"
+        case QINGTING: return "蜻蜓FM"
         default: return msrcSources[src]?.name ?? src
         }
     }
 
     static func isKnown(src: String) -> Bool {
-        src == TINGYOU || msrcSources[src] != nil || src == BILI || src == YTYSXS
+        src == TINGYOU || msrcSources[src] != nil || src == BILI || src == YTYSXS || src == QINGTING
     }
 
     static func configOf(src: String) -> MsrcSourceConfig? { msrcSources[src] }

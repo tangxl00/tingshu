@@ -50,6 +50,9 @@ actor SourceRouter {
         case SourceRegistry.YTYSXS:
             // v2.0.2：本地索引搜索，零网络——彻底规避站内搜索滑块验证。
             return await ytysxsAdapter.search(keyword: keyword).map { Self.albumFromYtysxs($0) }
+        case SourceRegistry.QINGTING:
+            // v2.0.13：蜻蜓FM 搜索 API（仅 channel_ondemand 专辑）。
+            return try await QingtingAdapter.search(keyword: keyword)
         default:
             throw URLError(.unsupportedURL)
         }
@@ -73,6 +76,8 @@ actor SourceRouter {
                          status: nil, chapterCount: d.playlists.count, updatedAt: nil,
                          playCount: nil, available: true,
                          source: SourceRegistry.YTYSXS, detailPath: String(albumId))
+        case SourceRegistry.QINGTING:
+            return try await QingtingAdapter.detail(albumId: albumId)
         default:
             throw URLError(.unsupportedURL)
         }
@@ -107,6 +112,14 @@ actor SourceRouter {
             return tracks.enumerated().map { idx, t in
                 Chapter(chapterId: Int64(idx + 1), index: idx, title: t.title, durationSec: nil)
             }
+        case SourceRegistry.QINGTING:
+            // v2.0.13：站点节目列表；chapterId=programId，index 0 基。
+            // 收费章节照常展示，播放时由 PlaybackRepository 抛付费提示。
+            let programs = try await QingtingAdapter.chapters(albumId: albumId)
+            return programs.enumerated().map { idx, p in
+                Chapter(chapterId: p.programId, index: idx,
+                        title: p.title, durationSec: p.duration)
+            }
         default:
             throw URLError(.unsupportedURL)
         }
@@ -137,6 +150,10 @@ actor SourceRouter {
             // v2.0.2：本地索引按分类过滤（零网络，封面随索引携带）
             let out = await ytysxsAdapter.categoryRows(categoryId: categoryId, page: page)
             return (out.rows.map { Self.albumFromYtysxs($0) }, out.hasMore)
+        case SourceRegistry.QINGTING:
+            // v2.0.13：分类 ID 为站点 categories/{id}，SSR 页面含书籍卡片。
+            let albums = try await QingtingAdapter.categoryBooks(categoryId: categoryId)
+            return (albums, false)
         default:
             throw URLError(.unsupportedURL) // 该源暂不支持发现页
         }

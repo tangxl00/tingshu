@@ -20,6 +20,7 @@ enum DiscoverCatalog {
         (SourceRegistry.TINGYOU, "听友FM"),
         (SourceRegistry.BILI, "B站"),
         (SourceRegistry.YTYSXS, "悦听"),
+        (SourceRegistry.QINGTING, "蜻蜓FM"),
     ]
 
     /// 不支持发现页的源（UI 显示提示而非空列表）
@@ -53,6 +54,18 @@ enum DiscoverCatalog {
                 DiscoverCategory(id: "kehuan", name: "科幻"),
                 DiscoverCategory(id: "junshi", name: "军事"),
                 DiscoverCategory(id: "kbly", name: "恐怖灵异"),
+            ]
+        case SourceRegistry.QINGTING:
+            // v2.0.13 · 蜻蜓FM 站点原始分类（m.qtfm.cn 首页 SSR recSecList 实测 8 个）
+            return [
+                DiscoverCategory(id: "521", name: "小说"),
+                DiscoverCategory(id: "1599", name: "儿童故事"),
+                DiscoverCategory(id: "3613", name: "文化"),
+                DiscoverCategory(id: "529", name: "情感故事"),
+                DiscoverCategory(id: "537", name: "教育"),
+                DiscoverCategory(id: "531", name: "历史"),
+                DiscoverCategory(id: "3251", name: "脱口秀"),
+                DiscoverCategory(id: "3496", name: "评书"),
             ]
         default:
             return []

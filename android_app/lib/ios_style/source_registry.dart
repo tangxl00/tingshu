@@ -6,8 +6,10 @@ class SourceRegistry {
   static const String importSource = 'import';
   /// v2.0.2：悦听有声书（ytysxs.com）重新接入——独立适配器 + 本地索引。
   static const String ytysxs = 'ytysxs';
+  /// v2.0.13：蜻蜓FM（webapi + SSR 分类页，付费内容只提示不绕过）。
+  static const String qingting = 'qingting';
 
-  static const List<String> searchSources = [tingyou, bili, ytysxs];
+  static const List<String> searchSources = [tingyou, bili, ytysxs, qingting];
 
   static String displayName(String src) {
     switch (src) {
@@ -17,6 +19,8 @@ class SourceRegistry {
         return 'B站';
       case ytysxs:
         return '悦听';
+      case qingting:
+        return '蜻蜓FM';
       case importSource:
         return '导入';
       default:
@@ -63,6 +67,17 @@ class DiscoverCatalog {
       DiscoverCategory('kehuan', '科幻'),
       DiscoverCategory('junshi', '军事'),
       DiscoverCategory('kbly', '恐怖灵异'),
+    ],
+    // v2.0.13 · 蜻蜓FM 站点原始分类（m.qtfm.cn 首页 SSR recSecList 实测 8 个）
+    SourceRegistry.qingting: [
+      DiscoverCategory('521', '小说'),
+      DiscoverCategory('1599', '儿童故事'),
+      DiscoverCategory('3613', '文化'),
+      DiscoverCategory('529', '情感故事'),
+      DiscoverCategory('537', '教育'),
+      DiscoverCategory('531', '历史'),
+      DiscoverCategory('3251', '脱口秀'),
+      DiscoverCategory('3496', '评书'),
     ],
   };
 

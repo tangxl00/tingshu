@@ -19,9 +19,9 @@
     <key>CFBundlePackageType</key>
     <string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.0.12</string>
+    <string>2.0.13</string>
     <key>CFBundleVersion</key>
-	<string>76</string>
+	<string>77</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>CFBundleURLTypes</key>

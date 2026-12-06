@@ -5,6 +5,9 @@ struct MineScreen: View {
     @Environment(\.appContainer) private var container
     @State private var showSourceManage = false
     @State private var checkingUpdate = false
+    /// v2.0.13：检查更新发现新版本后记住目标版本，在「检查更新」行常驻「有更新」提示。
+    /// 值等于当前版本时提示自动消失（升级完成后无需手动清除）。
+    @AppStorage("updateAvailableVersion") private var updateAvailableVersion = ""
     @State private var updateInfo: UpdateInfo?
     @State private var showUpdateDialog = false
     @State private var showDownloadURL = false
@@ -23,6 +26,11 @@ struct MineScreen: View {
     @State private var sendingFeedback = false
     @State private var feedbackMessage = ""
     @State private var showFeedbackMessage = false
+
+    /// v2.0.13：记住的版本与当前版本不同即视为有更新（升级后自动消失）。
+    private var hasNewerVersion: Bool {
+        !updateAvailableVersion.isEmpty && updateAvailableVersion != UpdateInfo.currentVersion
+    }
 
     /// 展示版本号：动态读 Bundle 的 CFBundleShortVersionString / CFBundleVersion，
     /// 与 project.yml 构建设置永远同源，杜绝静态字面量漂移。
@@ -108,6 +116,16 @@ struct MineScreen: View {
                     } label: {
                         HStack {
                             Label("检查更新", systemImage: "arrow.triangle.2.circlepath")
+                            // v2.0.13：有更新时常驻提示
+                            if hasNewerVersion {
+                                Text("有更新")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Color.orange)
+                                    .clipShape(Capsule())
+                            }
                             Spacer()
                             if checkingUpdate {
                                 ProgressView()
@@ -184,7 +202,10 @@ struct MineScreen: View {
             if info.hasNewer {
                 showDownloadURL = false
                 showUpdateDialog = true
+                // v2.0.13：记住目标版本，「检查更新」行常驻「有更新」提示
+                updateAvailableVersion = info.displayVersion
             } else {
+                updateAvailableVersion = ""
                 updateMessage = "已是最新版本"
                 showingMessage = true
             }

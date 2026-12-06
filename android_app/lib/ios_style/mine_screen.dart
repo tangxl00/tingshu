@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/app_meta.dart';
 import '../services/app_update.dart';
@@ -25,12 +26,25 @@ class _MineScreenState extends State<MineScreen> {
   bool _checking = false;
   bool _sendingFeedback = false;
   int _cacheBytes = 0;
+  /// v2.0.13：检查更新发现新版本后记住目标版本，在「检查更新」行常驻「有更新」提示。
+  String _updateAvailableVersion = '';
 
   @override
   void initState() {
     super.initState();
     _refreshCacheSize();
+    _loadUpdateFlag();
   }
+
+  Future<void> _loadUpdateFlag() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() => _updateAvailableVersion = prefs.getString('updateAvailableVersion') ?? '');
+  }
+
+  bool get _hasNewerVersion =>
+      _updateAvailableVersion.isNotEmpty &&
+      _updateAvailableVersion != AppMeta.version;
 
   Future<void> _refreshCacheSize() async {
     final size = await CacheCleaner.instance.cacheSizeBytes();
@@ -75,10 +89,17 @@ class _MineScreenState extends State<MineScreen> {
       _toast(context, result.error!);
       return;
     }
+    final prefs = await SharedPreferences.getInstance();
     if (!result.hasNewer) {
+      await prefs.remove('updateAvailableVersion');
+      _updateAvailableVersion = '';
       _toast(context, '已是最新版本');
       return;
     }
+    // v2.0.13：记住目标版本，检查更新行常驻「有更新」提示（升级后自动消失）
+    final latest = result.latestVersion ?? '';
+    await prefs.setString('updateAvailableVersion', latest);
+    setState(() => _updateAvailableVersion = latest);
     // v2.0.6：优先用国内镜像加速链接，镜像列表可在弹窗内切换（含原直链兜底）。
     final candidates = result.apkCandidates;
     int mirrorIndex = 0;
@@ -328,7 +349,22 @@ class _MineScreenState extends State<MineScreen> {
           ListTile(
             leading: Icon(Icons.system_update_alt_rounded,
                 color: Theme.of(context).colorScheme.primary),
-            title: const Text('检查更新'),
+            title: Row(
+              children: [
+                const Text('检查更新'),
+                if (_hasNewerVersion)
+                  Container(
+                    margin: const EdgeInsets.only(left: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: Colors.orange,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text('有更新',
+                        style: TextStyle(color: Colors.white, fontSize: 11)),
+                  ),
+              ],
+            ),
             subtitle: Text(
               '当前 v${AppMeta.version} · 对比 GitHub Release',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(

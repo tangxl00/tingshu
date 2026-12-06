@@ -8,6 +8,7 @@ import '../models/audio_stream.dart';
 import '../models/book.dart';
 import '../services/bili_api.dart';
 import 'models.dart';
+import 'qingting_api.dart';
 import 'source_registry.dart';
 import 'tingyou_api.dart';
 import 'ytysxs_source.dart';
@@ -31,15 +32,18 @@ class SourceRouter {
     TingYouApi? tingyou,
     BiliApi? bili,
     YtysxsSource? ytysxs,
+    QingtingApi? qingting,
     List<ImportedBook> Function()? importedBooks,
   })  : _tingyou = tingyou ?? TingYouApi(),
         _bili = bili ?? BiliApi.instance,
         _ytysxs = ytysxs ?? YtysxsSource(),
+        _qingting = qingting ?? QingtingApi(),
         _importedBooks = importedBooks;
 
   final TingYouApi _tingyou;
   final BiliApi _bili;
   final YtysxsSource _ytysxs;
+  final QingtingApi _qingting;
   final List<ImportedBook> Function()? _importedBooks;
 
   AppAlbum _albumFromYtysxs(YtysxsIndexRow r) => AppAlbum(
@@ -87,6 +91,9 @@ class SourceRouter {
       case SourceRegistry.ytysxs:
         // v2.0.2：本地索引搜索，零网络——规避站内搜索滑块验证
         return (await _ytysxs.search(keyword)).map(_albumFromYtysxs).toList();
+      case SourceRegistry.qingting:
+        // v2.0.13：蜻蜓FM 搜索 API（仅 channel_ondemand 专辑）
+        return _qingting.search(keyword);
       case SourceRegistry.importSource:
         final kw = keyword.trim().toLowerCase();
         return (_importedBooks?.call() ?? const <ImportedBook>[])
@@ -152,6 +159,8 @@ class SourceRouter {
           coverUrl: d.cover ?? album.coverUrl,
           intro: d.intro ?? album.intro,
         );
+      case SourceRegistry.qingting:
+        return _qingting.detail(album.albumId);
       case SourceRegistry.importSource:
         final books = _importedBooks?.call() ?? const <ImportedBook>[];
         for (final b in books) {
@@ -192,6 +201,9 @@ class SourceRouter {
                   title: e.value.title,
                 ))
             .toList();
+      case SourceRegistry.qingting:
+        // v2.0.13：站点节目列表，chapterId=programId；收费章节正常展示，播放时提示。
+        return _qingting.chapters(album.albumId);
       case SourceRegistry.importSource:
         final books = _importedBooks?.call() ?? const <ImportedBook>[];
         for (final b in books) {
@@ -230,6 +242,10 @@ class SourceRouter {
           items: out.rows.map(_albumFromYtysxs).toList(),
           hasMore: out.hasMore,
         );
+      case SourceRegistry.qingting:
+        // v2.0.13：分类 ID 为站点 categories/{id}，SSR 页面含书籍卡片
+        final items = await _qingting.categoryBooks(categoryId);
+        return (items: items, hasMore: false);
       default:
         return (items: const <AppAlbum>[], hasMore: false);
     }
@@ -275,6 +291,14 @@ class SourceRouter {
         // v2.0.2：站点直链（白名单自检在适配器内完成），无额外请求头
         final url = await _ytysxs.playUrl(album.albumId, chapter.index);
         return ResolvedAudio(url: url);
+      case SourceRegistry.qingting:
+        // v2.0.13：付费章节直接提示到 App 内收听，不绕过付费墙
+        return ResolvedAudio(url: await _qingting.playUrl(
+          album.albumId,
+          chapter.chapterId,
+          chapter.title,
+          paid: chapter.paid,
+        ));
       case SourceRegistry.importSource:
         final uri = chapter.uri;
         if (uri == null || uri.isEmpty) throw ApiException('导入章节没有地址');

@@ -26,6 +26,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
     (id: SourceRegistry.tingyou, name: '听友FM', note: null),
     (id: SourceRegistry.bili, name: 'B站', note: null),
     (id: SourceRegistry.ytysxs, name: '悦听', note: '本地索引'),
+    (id: SourceRegistry.qingting, name: '蜻蜓FM', note: '付费内容提示'),
     (
       id: SourceRegistry.importSource,
       name: '导入',
@@ -72,6 +73,8 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
         return 'hot';
       case SourceRegistry.ytysxs:
         return 'yanqing'; // v2.0.2：本地索引分类，零网络——恒可用
+      case SourceRegistry.qingting:
+        return '521'; // v2.0.13：站点分类 SSR 探测（小说）
       default:
         return 'recommend';
     }

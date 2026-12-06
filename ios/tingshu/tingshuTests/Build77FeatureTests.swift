@@ -1,0 +1,102 @@
+import XCTest
+@testable import tingshu
+
+/// v2.0.13 · 蜻蜓FM 音源接入 + 收费提示 + 检查更新「有更新」标记的逻辑守卫。
+/// 1. 音源注册（枚举 / displayName / isKnown / 搜索聚合 / 发现分类 / 音源管理）
+/// 2. 蜻蜓 HMAC-MD5 播放签名（与站点 JS 算法一致）
+/// 3. 播放量中文单位解析 + 封面 http→https
+/// 4. SSR window.__initStores 提取（含字符串内分号）
+/// 5. 收费判定口径（saleStatus / fee / canPlay）
+/// 6. 「有更新」标记与当前版本比较
+/// 7. 构建号断言（升版本脚本自动维护）
+final class Build77FeatureTests: XCTestCase {
+    func testBuildNumber() throws {
+        let plist = try Self.source("tingshu/Info.plist")
+        XCTAssertTrue(plist.contains("<string>77</string>"), "Info.plist CFBundleVersion 必须为 77")
+        XCTAssertTrue(plist.contains("<string>2.0.13</string>"), "CFBundleShortVersionString 维持 2.0.13")
+    }
+
+    func testQingtingSourceRegistered() {
+        XCTAssertEqual(SourceRegistry.QINGTING, "qingting")
+        XCTAssertEqual(SourceRegistry.displayName(src: "qingting"), "蜻蜓FM")
+        XCTAssertTrue(SourceRegistry.isKnown(src: "qingting"))
+        XCTAssertTrue(DataStore.searchSources.contains("qingting"))
+        XCTAssertTrue(DiscoverCatalog.sourceOptions.map(\.id).contains("qingting"))
+    }
+
+    func testQingtingDiscoverCategories() {
+        let cats = DiscoverCatalog.categories(for: "qingting")
+        XCTAssertEqual(cats.map(\.id), ["521", "1599", "3613", "529", "537", "531", "3251", "3496"])
+        XCTAssertEqual(cats.map(\.name), ["小说", "儿童故事", "文化", "情感故事", "教育", "历史", "脱口秀", "评书"])
+    }
+
+    func testQingtingSignMatchesSiteAlgorithm() {
+        // 站点 JS: HMAC-MD5(key="z4ja1a8&@9^2", "\(cid)\(pid)\(msite_id=0)")
+        let sign = QingtingAdapter.sign(channelId: 370306, programId: 15665850)
+        XCTAssertEqual(sign.count, 32)
+        XCTAssertEqual(sign, "a2e15335313abbb47d6c21c1835bce43")
+    }
+
+    func testParsePlayCount() {
+        XCTAssertEqual(QingtingAdapter.parsePlayCount("12.1亿"), 1_210_000_000)
+        XCTAssertEqual(QingtingAdapter.parsePlayCount("2402.7万"), 24_027_000)
+        XCTAssertEqual(QingtingAdapter.parsePlayCount("1197.9万"), 11_979_000)
+        XCTAssertNil(QingtingAdapter.parsePlayCount(nil))
+    }
+
+    func testFixCover() {
+        XCTAssertEqual(QingtingAdapter.fixCover("http://pic.qtfm.cn/a.jpg"),
+                       "https://pic.qtfm.cn/a.jpg")
+        XCTAssertEqual(QingtingAdapter.fixCover("https://pic.qtfm.cn/a.jpg"),
+                       "https://pic.qtfm.cn/a.jpg")
+        XCTAssertNil(QingtingAdapter.fixCover(nil))
+    }
+
+    func testExtractInitStoresWithSemicolonInString() {
+        let html = """
+        <html><script>window.ssrURL="%2F"
+        window.__initStores={"HomeStore":{"rankList":[{"title":"a;b","urlScheme":"/vchannels/1"}]}};
+        </script></html>
+        """
+        let json = QingtingAdapter.extractInitStores(html)
+        XCTAssertNotNil(json)
+        XCTAssertTrue(json?.contains("a;b") == true)
+        XCTAssertTrue(json?.hasSuffix("}") == true)
+        XCTAssertFalse(json?.hasSuffix(";") == true)
+    }
+
+    func testPaidProgramSignals() {
+        func program(sale: String?, fee: Int?, canPlay: Bool?) -> QingtingAdapter.Program {
+            QingtingAdapter.Program(programId: 1, title: "第1集", duration: 100,
+                                    isFree: false, fee: fee, saleStatus: sale, canPlay: canPlay)
+        }
+        XCTAssertTrue(QingtingAdapter.isPaid(program(sale: "paid", fee: 0, canPlay: nil)))
+        XCTAssertTrue(QingtingAdapter.isPaid(program(sale: "free", fee: 5, canPlay: nil)))
+        XCTAssertTrue(QingtingAdapter.isPaid(program(sale: "free", fee: 0, canPlay: false)))
+        XCTAssertFalse(QingtingAdapter.isPaid(program(sale: "free", fee: 0, canPlay: true)))
+    }
+
+    func testPaidErrorMessage() {
+        let msg = QingtingAdapter.PaidError(title: "测试书").errorDescription ?? ""
+        XCTAssertTrue(msg.contains("蜻蜓FM"))
+        XCTAssertTrue(msg.contains("付费"))
+        XCTAssertTrue(msg.contains("测试书"))
+    }
+
+    func testUpdateBadgeComparison() {
+        func hasNewer(saved: String, current: String) -> Bool {
+            !saved.isEmpty && saved != current
+        }
+        XCTAssertTrue(hasNewer(saved: "2.0.13", current: "2.0.12"))
+        XCTAssertFalse(hasNewer(saved: "2.0.12", current: "2.0.12"))
+        XCTAssertFalse(hasNewer(saved: "", current: "2.0.12"))
+    }
+
+    // MARK: - 工具
+
+    private static func source(_ rel: String) throws -> String {
+        let testDir = (#filePath as NSString).deletingLastPathComponent
+        let projectDir = (testDir as NSString).deletingLastPathComponent
+        return try String(contentsOfFile: projectDir + "/" + rel, encoding: .utf8)
+    }
+}

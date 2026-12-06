@@ -103,6 +103,8 @@ class AppChapter {
   final int? durationSec;
   /// 导入源的资源地址（本地文件_uri / https 直链）。
   final String? uri;
+  /// v2.0.13：蜻蜓FM 章节收费标记（true = 需到 App 内收听）。
+  final bool paid;
 
   const AppChapter({
     required this.chapterId,
@@ -110,7 +112,17 @@ class AppChapter {
     required this.title,
     this.durationSec,
     this.uri,
+    this.paid = false,
   });
+
+  AppChapter copyWith({bool? paid}) => AppChapter(
+        chapterId: chapterId,
+        index: index,
+        title: title,
+        durationSec: durationSec,
+        uri: uri,
+        paid: paid ?? this.paid,
+      );
 
   Map<String, dynamic> toJson() => {
         'chapterId': chapterId,
@@ -118,6 +130,7 @@ class AppChapter {
         'title': title,
         'durationSec': durationSec,
         'uri': uri,
+        'paid': paid,
       };
 
   factory AppChapter.fromJson(Map<String, dynamic> m) => AppChapter(
@@ -126,6 +139,7 @@ class AppChapter {
         title: '${m['title'] ?? ''}',
         durationSec: m['durationSec'] as int?,
         uri: m['uri'] as String?,
+        paid: m['paid'] as bool? ?? false,
       );
 }
 
