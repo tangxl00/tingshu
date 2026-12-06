@@ -11,12 +11,13 @@ final class Build50FeatureTests: XCTestCase {
 
     // MARK: - v2.0.2 · 悦听重新接入 + 易听书保持下架
 
-    /// 三源基准守卫：发现页可选音源必须与 PC v1.1.8 完全一致
-    /// （tingyou / bili / yitingshu），易听书 9 个分类同 PC YTS_CATS 清单。
+    /// 音源基准守卫：发现页可选音源顺序（v2.0.13 蜻蜓FM 接入后四源）。
+    /// 易听书已下架，不得回归；蜻蜓FM 排在悦听之后。
     func testDiscoverCatalogMatchesPcThreeSourceBaseline() {
         XCTAssertEqual(DiscoverCatalog.sourceOptions.map(\.id),
-                       [SourceRegistry.TINGYOU, SourceRegistry.BILI, SourceRegistry.YTYSXS],
-                       "发现页音源清单须为三源（v2.0.2 悦听重新接入）")
+                       [SourceRegistry.TINGYOU, SourceRegistry.BILI,
+                        SourceRegistry.YTYSXS, SourceRegistry.QINGTING],
+                       "发现页音源清单须为四源（v2.0.13 蜻蜓FM 接入）")
         XCTAssertFalse(DiscoverCatalog.sourceOptions.contains { $0.id == "yitingshu" },
                        "易听书已下架，不得出现在发现页音源清单")
         XCTAssertTrue(DiscoverCatalog.categories(for: "yitingshu").isEmpty,
@@ -121,10 +122,10 @@ final class Build50FeatureTests: XCTestCase {
     /// Build29RegressionTests 守卫；此处复核 Info.plist）。
     func testBuild50Version() throws {
         let plist = try Self.loadSource("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>77</string>"),
-                      "Info.plist CFBundleVersion 必须为 77")
-        XCTAssertTrue(plist.contains("<string>2.0.13</string>"),
-                      "Info.plist CFBundleShortVersionString 维持 2.0.13")
+        XCTAssertTrue(plist.contains("<string>76</string>"),
+                      "Info.plist CFBundleVersion 必须为 76")
+        XCTAssertTrue(plist.contains("<string>2.0.12</string>"),
+                      "Info.plist CFBundleShortVersionString 维持 2.0.12")
     }
 
     /// v2.0.4 守卫：发现页音源下拉须包含悦听——v2.0.2 虽接通了

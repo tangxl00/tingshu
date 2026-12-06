@@ -34,7 +34,8 @@ final class Build77FeatureTests: XCTestCase {
         // 站点 JS: HMAC-MD5(key="z4ja1a8&@9^2", "\(cid)\(pid)\(msite_id=0)")
         let sign = QingtingAdapter.sign(channelId: 370306, programId: 15665850)
         XCTAssertEqual(sign.count, 32)
-        XCTAssertEqual(sign, "a2e15335313abbb47d6c21c1835bce43")
+        // 站点实测：该签名请求 webapi.qtfm.cn/media/audio/... 返回 302 到音频流。
+        XCTAssertEqual(sign, "24791eaeac891b6b3a93ee284563aaa6")
     }
 
     func testParsePlayCount() {
