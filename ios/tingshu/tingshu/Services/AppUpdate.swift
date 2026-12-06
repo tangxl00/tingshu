@@ -203,3 +203,45 @@ enum AppUpdate {
         )
     }
 }
+
+// MARK: - v2.1.1：打开软件自动检测更新（静默）
+extension AppUpdate {
+    /// 自动检测节流窗口：6 小时（避免频繁冷启动反复打 GitHub API）。
+    static let autoCheckInterval: TimeInterval = 6 * 60 * 60
+
+    /// 「有更新」标记 key——与 MineScreen 的 @AppStorage 同源。
+    static let availableVersionKey = "updateAvailableVersion"
+    /// 上次自动检测时间戳 key。
+    static let lastAutoCheckKey = "lastAutoUpdateCheckAt"
+
+    /// 纯函数：是否应执行本次自动检测（lastCheckAt <= 0 表示从未检测过）。
+    static func shouldRunAutoCheck(
+        now: TimeInterval,
+        lastCheckAt: TimeInterval,
+        interval: TimeInterval
+    ) -> Bool {
+        guard lastCheckAt > 0 else { return true }
+        return now - lastCheckAt >= interval
+    }
+
+    /// 启动自动检测：静默，不弹窗、不提示失败。
+    /// - 有新版本：写「有更新」标记，「我的」页检查更新行显示徽标；
+    /// - 无新版本：清除标记（升级完成后自动消失）；
+    /// - 网络失败：不动标记，静默降级。
+    @MainActor
+    static func autoCheckOnLaunch(defaults: UserDefaults = .standard) async {
+        let now = Date().timeIntervalSince1970
+        let last = defaults.double(forKey: lastAutoCheckKey)
+        guard shouldRunAutoCheck(
+            now: now, lastCheckAt: last, interval: AppUpdate.autoCheckInterval
+        ) else { return }
+        // 先写时间戳再请求：即便失败也节流 6h，避免每次冷启动都发失败请求。
+        defaults.set(now, forKey: lastAutoCheckKey)
+        guard let info = try? await check() else { return }
+        if info.hasNewer {
+            defaults.set(info.displayVersion, forKey: availableVersionKey)
+        } else {
+            defaults.removeObject(forKey: availableVersionKey)
+        }
+    }
+}

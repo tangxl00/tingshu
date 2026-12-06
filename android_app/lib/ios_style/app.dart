@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:provider/provider.dart';
 
 import '../core/network/bili_client.dart';
+import '../services/auto_update_checker.dart';
 import '../services/home_shortcuts.dart';
 import 'audio_handler.dart';
 import 'discover_screen.dart';
@@ -60,6 +61,11 @@ Future<void> bootstrap() async {
   unawaited(PlaybackManager.instance.restoreLastSession());
   unawaited(SourceRouter(importedBooks: () => LocalStore.instance.importedBooks)
       .warmupBili());
+
+  // v2.1.1：打开软件自动检测更新（静默、6h 节流、失败降级）。
+  // 与 iOS ContentView.task 内的 AppUpdate.autoCheckOnLaunch 双端对称。
+  // 不 await，避免网络检查阻塞冷启动；结果经 ValueNotifier 广播给「我的」页徽标。
+  unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch());
 }
 
 class TingYouApp extends StatelessWidget {

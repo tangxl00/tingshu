@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/app_meta.dart';
 import '../services/app_update.dart';
+import '../services/auto_update_checker.dart';
 import '../services/feedback_service.dart';
 import '../services/browser.dart';
 import 'cache_cleaner.dart';
@@ -34,12 +34,26 @@ class _MineScreenState extends State<MineScreen> {
     super.initState();
     _refreshCacheSize();
     _loadUpdateFlag();
+    // v2.1.1：监听启动自动检测结果，检测完成时即时刷新「有更新」徽标。
+    AutoUpdateChecker.instance.availableVersion.addListener(_onAutoUpdateChanged);
+  }
+
+  @override
+  void dispose() {
+    AutoUpdateChecker.instance.availableVersion.removeListener(_onAutoUpdateChanged);
+    super.dispose();
+  }
+
+  void _onAutoUpdateChanged() {
+    if (!mounted) return;
+    setState(() => _updateAvailableVersion = AutoUpdateChecker.instance.availableVersion.value);
   }
 
   Future<void> _loadUpdateFlag() async {
-    final prefs = await SharedPreferences.getInstance();
+    // v2.1.1：统一经 AutoUpdateChecker 读取（含 bootstrap 自动检测写入的标记）。
+    await AutoUpdateChecker.instance.loadFlag();
     if (!mounted) return;
-    setState(() => _updateAvailableVersion = prefs.getString('updateAvailableVersion') ?? '');
+    setState(() => _updateAvailableVersion = AutoUpdateChecker.instance.availableVersion.value);
   }
 
   bool get _hasNewerVersion =>
@@ -89,16 +103,16 @@ class _MineScreenState extends State<MineScreen> {
       _toast(context, result.error!);
       return;
     }
-    final prefs = await SharedPreferences.getInstance();
     if (!result.hasNewer) {
-      await prefs.remove('updateAvailableVersion');
+      await AutoUpdateChecker.instance.clear();
       _updateAvailableVersion = '';
       _toast(context, '已是最新版本');
       return;
     }
     // v2.0.13：记住目标版本，检查更新行常驻「有更新」提示（升级后自动消失）
+    // v2.1.1：统一经 AutoUpdateChecker 写入，prefs + 广播同步。
     final latest = result.latestVersion ?? '';
-    await prefs.setString('updateAvailableVersion', latest);
+    await AutoUpdateChecker.instance.markFromManualCheck(latest);
     setState(() => _updateAvailableVersion = latest);
     // v2.0.6：优先用国内镜像加速链接，镜像列表可在弹窗内切换（含原直链兜底）。
     final candidates = result.apkCandidates;

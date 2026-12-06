@@ -94,6 +94,9 @@ struct ContentView: View {
             guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
                 else { return }
             await restoreLastSession()
+            // v2.1.1：打开软件自动检测更新（静默，6h 节流，失败降级）。
+            // 复用本 task 的「只跑一次 + 测试宿主跳过」守卫：XCTest 不发真网络请求。
+            await AppUpdate.autoCheckOnLaunch()
         }
     }
 
