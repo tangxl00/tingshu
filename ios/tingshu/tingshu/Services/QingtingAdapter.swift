@@ -264,7 +264,11 @@ enum QingtingAdapter {
     // MARK: - 章节
 
     static func chapters(albumId: Int64, version: String? = nil, page: Int = 1) async throws -> [Program] {
-        let v = (version ?? (try? await channelVersion(albumId: albumId))) ?? "0"
+        // 不能在 ?? 右侧直接写 try? await（Swift 判定默认值表达式不支持并发），先显式解析。
+        let resolvedVersion: String
+        if let version { resolvedVersion = version }
+        else { resolvedVersion = (try? await channelVersion(albumId: albumId)) ?? "0" }
+        let v = resolvedVersion
         let encoded = v.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? v
         let url = "https://webapi.qtfm.cn/api/mobile/channels/\(albumId)/programs?version=\(encoded)&page_index=\(page)"
         let data = try await requestData(url)

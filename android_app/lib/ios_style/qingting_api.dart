@@ -84,7 +84,7 @@ class QingtingApi {
       },
     );
     final root = res.data ?? {};
-    if ((root['errcode'] as int?) ?? 0 != 0) return const [];
+    if (((root['errcode'] as int?) ?? 0) != 0) return const [];
     final data = (root['data'] as Map?)?['data'] as Map?;
     final docs = (data?['docs'] as List?) ?? const [];
     return docs
@@ -126,8 +126,8 @@ class QingtingApi {
     for (final mod in modules) {
       final md = (mod as Map?)?['data'] as Map?;
       final books = (md?['data'] as List?) ?? const [];
-      for (final b in books) {
-        final link = (b as Map?)?['link'] as Map?;
+      for (final b in books.whereType<Map>()) {
+        final link = b['link'] as Map?;
         final id = int.tryParse('${link?['content'] ?? ''}');
         if (id == null || !seen.add(id)) continue;
         final title = '${b['title'] ?? ''}';
