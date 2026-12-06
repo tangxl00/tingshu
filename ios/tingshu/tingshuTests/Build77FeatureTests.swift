@@ -1,7 +1,7 @@
 import XCTest
 @testable import tingshu
 
-/// v2.0.13 · 蜻蜓FM 音源接入 + 收费提示 + 检查更新「有更新」标记的逻辑守卫。
+/// v2.1.0 · 蜻蜓FM 音源接入 + 收费提示 + 检查更新「有更新」标记的逻辑守卫。
 /// 1. 音源注册（枚举 / displayName / isKnown / 搜索聚合 / 发现分类 / 音源管理）
 /// 2. 蜻蜓 HMAC-MD5 播放签名（与站点 JS 算法一致）
 /// 3. 播放量中文单位解析 + 封面 http→https
@@ -12,8 +12,8 @@ import XCTest
 final class Build77FeatureTests: XCTestCase {
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>77</string>"), "Info.plist CFBundleVersion 必须为 77")
-        XCTAssertTrue(plist.contains("<string>2.0.13</string>"), "CFBundleShortVersionString 维持 2.0.13")
+        XCTAssertTrue(plist.contains("<string>78</string>"), "Info.plist CFBundleVersion 必须为 78")
+        XCTAssertTrue(plist.contains("<string>2.1.0</string>"), "CFBundleShortVersionString 维持 2.1.0")
     }
 
     func testQingtingSourceRegistered() {
@@ -88,7 +88,7 @@ final class Build77FeatureTests: XCTestCase {
         func hasNewer(saved: String, current: String) -> Bool {
             !saved.isEmpty && saved != current
         }
-        XCTAssertTrue(hasNewer(saved: "2.0.13", current: "2.0.12"))
+        XCTAssertTrue(hasNewer(saved: "2.1.0", current: "2.0.12"))
         XCTAssertFalse(hasNewer(saved: "2.0.12", current: "2.0.12"))
         XCTAssertFalse(hasNewer(saved: "", current: "2.0.12"))
     }
