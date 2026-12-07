@@ -75,13 +75,21 @@ final class Build79FeatureTests: XCTestCase {
                       "自动检测必须 unawaited，避免阻塞冷启动")
     }
 
-    /// 静默降级守卫：失败只写时间戳后 return，不动标记、不弹窗。
+    /// 静默降级守卫（v2.1.5 语义）：失败返回 nil、不写时间戳、不动标记、不直接弹窗。
+    /// 时间戳只在请求成功后写，避免一次网络失败静默 6 小时。
     func testAutoCheckSilentFallback() throws {
         let src = try Self.source("tingshu/Services/AppUpdate.swift")
-        XCTAssertTrue(src.contains("guard let info = try? await check() else { return }"),
-                      "网络失败必须静默 return，不弹窗、不提示")
+        XCTAssertTrue(src.contains("guard let info = try? await check() else { return nil }"),
+                      "网络失败必须静默返回 nil，交由调用方决定是否弹窗")
         XCTAssertTrue(src.contains("defaults.set(now, forKey: lastAutoCheckKey)"),
-                      "请求前须先写时间戳，失败也节流")
+                      "请求成功后须写时间戳，供 6 小时节流")
+        let guardIdx = src.range(of: "guard let info = try? await check()")?.lowerBound
+        let stampIdx = src.range(of: "defaults.set(now, forKey: lastAutoCheckKey)")?.lowerBound
+        XCTAssertNotNil(guardIdx)
+        XCTAssertNotNil(stampIdx)
+        if let g = guardIdx, let s = stampIdx {
+            XCTAssertLessThan(g, s, "时间戳写入必须在请求成功之后")
+        }
         XCTAssertTrue(src.contains("defaults.removeObject(forKey: availableVersionKey)"),
                       "无新版本须清除标记，升级后徽标自动消失")
         XCTAssertFalse(src.contains("showUpdateDialog"),

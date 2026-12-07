@@ -45,7 +45,7 @@ final class Build83FeatureTests: XCTestCase {
         let android = try Self.source("../../android_app/lib/ios_style/qingting_api.dart")
         for id in ["521", "1599", "3613", "529", "537", "531", "3251", "3496"] {
             XCTAssertTrue(ios.contains("\"\(id)\":"), "iOS 分类映射缺 \(id)")
-            XCTAssertTrue(android.contains("'$id':"), "Android 分类映射缺 \(id)")
+            XCTAssertTrue(android.contains("'\(id)':"), "Android 分类映射缺 \(id)")
         }
     }
 
