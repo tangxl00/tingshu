@@ -494,6 +494,25 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// 「这是过期直链自愈，不是网络故障」）。
     private var selfHealNote: String?
 
+    /// v2.1.7 · 蜻蜓FM付费章节：PaidError 若直接交给 AVPlayer，会被改写成
+    /// AVFoundationErrorDomain -11800（"unknown error"），叠加通用「B站取证」
+    /// 标签后用户看到误导性播放失败。解析层识别付费后把人话提示写此槽，
+    /// statusObserver .failed 优先消费，不再拼装 AVFoundation 诊断。
+    private let paidErrorLock = NSLock()
+    private var paidErrorNotice: String?
+    private func recordPaidError(_ message: String) {
+        paidErrorLock.lock()
+        paidErrorNotice = message
+        paidErrorLock.unlock()
+    }
+    private func takePaidErrorNotice() -> String? {
+        paidErrorLock.lock()
+        defer { paidErrorLock.unlock() }
+        let notice = paidErrorNotice
+        paidErrorNotice = nil
+        return notice
+    }
+
     /// build 45 · 反馈 1a（错误透传）：loader 层失败原文写入（NSLock 保护）。
     /// 供 ProxyStreamSessionDelegate 的 recorder 闭包调用（loader 队列）。
     private func recordLoaderFailure(_ message: String) {
@@ -519,6 +538,10 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         loaderFailureRecord = nil
         loaderMetaRecord = nil
         failureRecordLock.unlock()
+        // v2.1.7：付费提示槽同点位清空，防上一章的付费提示误报进新章。
+        paidErrorLock.lock()
+        paidErrorNotice = nil
+        paidErrorLock.unlock()
     }
 
     /// build 46 · 反馈 1 增强：loader 层元信息槽（HTTP 状态 + Content-Type +
@@ -1210,6 +1233,18 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                 // 新条目就绪时按当前 speed 与播放态重放（暂停态不起播）。
                 self?.applyRate()
             } else if item.status == .failed {
+                // v2.1.7 · 付费章节优先：loader catch 已识别 PaidError 并置人话提示，
+                // 此处直接消费专用槽返回，不让 AVPlayer 的 -11800 诊断（含通用
+                // 「B站取证」标签）覆盖。清理看门狗与 loading 中间态后退出。
+                if let paidNotice = self?.takePaidErrorNotice() {
+                    self?.playbackWatchdog?.cancel()
+                    self?.playbackWatchdog = nil
+                    self?.isChapterLoading = false
+                    Task { @MainActor [weak self] in
+                        self?.playbackError = paidNotice
+                    }
+                    return
+                }
                 // v1.4.3 · P0（取证 D）：此前 .failed 完全静默——点章失败用户无感知。
                 // 现透出人话错误（URLError 常见项映射 + ting59 站点失效特化文案），
                 // Task { @MainActor } 包裹（观察回调线程不定，UI 状态须主线程更新）。
@@ -1611,6 +1646,17 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                 if !resolvedSelf.serveResolved(box, playUrl: playUrl, ownerKey: cacheKey) {
                     box.request.finishLoading(with: URLError(.badURL))
                 }
+            } catch let paid as QingtingAdapter.PaidError {
+                // v2.1.7 · 付费章节提示修正：PaidError 不交给 AVPlayer——它会被
+                // 改写为 AVFoundationErrorDomain -11800，用户看到误导性「播放失败」
+                // 而非「请在蜻蜓FM App 内收听」。直接置人话提示，并记录专用槽供
+                // statusObserver 优先消费；cancelled 结束 loadingRequest 避免二次报错。
+                let notice = paid.localizedDescription
+                self?.recordPaidError(notice)
+                Task { @MainActor [weak self] in
+                    self?.playbackError = notice
+                }
+                box.request.finishLoading(with: URLError(.cancelled))
             } catch {
                 // build 45 · 反馈 1a（错误透传）：resolve 阶段失败原文先入记录槽
                 //（HTTP 状态/NSURLError 原文 + 阶段标记），供 statusObserver .failed
