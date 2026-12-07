@@ -11,6 +11,13 @@ class SourceRegistry {
 
   static const List<String> searchSources = [tingyou, bili, ytysxs, qingting];
 
+  /// v2.1.3：发现页可选音源唯一真源（用户要求「加入音源后，要在发现页可以
+  /// 进行音源的选择」，写在代码里长期执行）。接入新音源时只改这一处 +
+  /// DiscoverCatalog 补分类，双端下拉自动可选；禁止在 discover_screen.dart 的
+  /// _browseSources 里逐源手写 if（蜻蜓FM v2.0.13 接入时漏掉下拉项的教训）。
+  /// 与 iOS SourceRegistry.discoverSources 必须逐项一致（守卫测试校验）。
+  static const List<String> discoverSources = [tingyou, bili, ytysxs, qingting];
+
   static String displayName(String src) {
     switch (src) {
       case tingyou:

@@ -10,6 +10,14 @@ enum SourceRegistry {
     /// v2.0.13：蜻蜓FM（webapi + SSR 分类页，付费内容只提示不绕过）。
     static let QINGTING = "qingting"
 
+    /// v2.1.3：发现页可选音源唯一真源（用户要求「加入音源后，要在发现页可以
+    /// 进行音源的选择」，并写在代码里长期执行）。
+    /// 接入新音源时只改这一处 + DiscoverCatalog 补分类，双端下拉自动可选；
+    /// 禁止在 DiscoverScreen.browseSources 里逐源手写 if 分支（v2.0.13 蜻蜓
+    /// FM 接入时漏掉下拉项，直到 v2.1.3 用户反馈才发现）。
+    /// 与 Android SourceRegistry.discoverSources 必须逐项一致（守卫测试校验）。
+    static let discoverSources: [String] = [TINGYOU, BILI, YTYSXS, QINGTING]
+
     struct MsrcSourceConfig: Sendable {
         let id: String
         let name: String

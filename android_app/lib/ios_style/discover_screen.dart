@@ -52,21 +52,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   List<String> get _browseSources {
     final store = context.read<LocalStore>();
-    final result = <String>[SourceRegistry.tingyou];
-    if (store.isSourceEnabled(SourceRegistry.bili)) {
-      result.add(SourceRegistry.bili);
-    }
-    // v2.0.4：补入悦听——v2.0.2 已接通分类/搜索/播放链路，
-    // 但本下拉列表长期遗漏该源，导致发现页无法切换到悦听分类。
-    if (store.isSourceEnabled(SourceRegistry.ytysxs)) {
-      result.add(SourceRegistry.ytysxs);
-    }
-    // v2.1.3：蜻蜓FM 已接通分类/搜索/播放链路与 8 个原始分类，
-    // 但本下拉列表自 v2.0.13 接入起长期遗漏——发现页无法切换到该源。
-    if (store.isSourceEnabled(SourceRegistry.qingting)) {
-      result.add(SourceRegistry.qingting);
-    }
-    return result;
+    // v2.1.3：从 SourceRegistry.discoverSources 统一派生——新增音源只需
+    // 在注册表登记一次，发现页下拉自动可选，杜绝逐源手写遗漏（蜻蜓FM 教训）。
+    // 主源听友FM 始终在列；其余受音源管理开关控制。
+    return SourceRegistry.discoverSources
+        .where((s) => s == SourceRegistry.tingyou || store.isSourceEnabled(s))
+        .toList();
   }
 
   /// v2.1.2：仅连接级瞬时故障可自动重试；业务错误（未知音源/解析失败）直达 UI。

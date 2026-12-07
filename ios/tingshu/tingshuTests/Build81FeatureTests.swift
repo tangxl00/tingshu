@@ -12,20 +12,38 @@ final class Build81FeatureTests: XCTestCase {
 
     // MARK: - 需求 1：发现页蜻蜓FM 音源选项
 
-    func testIOSDiscoverOffersQingting() throws {
+    func testIOSDiscoverDerivesFromRegistry() throws {
+        let reg = try Self.source("tingshu/Services/SourceRegistry.swift")
+        XCTAssertTrue(reg.contains("static let discoverSources: [String] = [TINGYOU, BILI, YTYSXS, QINGTING]"),
+                      "注册表须有发现页音源唯一真源，且包含全部四源")
         let src = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
-        XCTAssertTrue(src.contains("SourceRegistry.QINGTING"),
-                      "发现页音源列表须包含蜻蜓FM")
-        XCTAssertTrue(src.contains("isEnabled(SourceRegistry.QINGTING)"),
-                      "蜻蜓FM 须受音源管理开关控制，与其他源一致")
+        XCTAssertTrue(src.contains("SourceRegistry.discoverSources.compactMap"),
+                      "下拉须从注册表派生，禁止逐源手写 if 分支（蜻蜓FM 遗漏教训）")
+        XCTAssertFalse(src.contains("isEnabled(SourceRegistry.QINGTING)"),
+                       "不得在下拉里硬编码单个音源分支")
     }
 
-    func testAndroidDiscoverOffersQingting() throws {
+    func testAndroidDiscoverDerivesFromRegistry() throws {
+        let reg = try Self.source("../../android_app/lib/ios_style/source_registry.dart")
+        XCTAssertTrue(reg.contains("static const List<String> discoverSources = [tingyou, bili, ytysxs, qingting]"),
+                      "安卓注册表须有发现页音源唯一真源，且包含全部四源")
         let src = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
-        XCTAssertTrue(src.contains("SourceRegistry.qingting"),
-                      "安卓发现页音源列表须包含蜻蜓FM")
-        XCTAssertTrue(src.contains("isSourceEnabled(SourceRegistry.qingting)"),
-                      "蜻蜓FM 须受音源管理开关控制")
+        XCTAssertTrue(src.contains("SourceRegistry.discoverSources"),
+                      "下拉须从注册表派生，禁止逐源手写 if 分支")
+        XCTAssertFalse(src.contains("isSourceEnabled(SourceRegistry.qingting)"),
+                       "不得在下拉里硬编码单个音源分支")
+    }
+
+    /// 双端清单逐项一致——新音源接入必须双端同步登记（用户要求长期执行）。
+    func testDiscoverSourceListsMatchBothPlatforms() throws {
+        let ios = try Self.source("tingshu/Services/SourceRegistry.swift")
+        let android = try Self.source("../../android_app/lib/ios_style/source_registry.dart")
+        for src in ["TINGYOU", "BILI", "YTYSXS", "QINGTING"] {
+            XCTAssertTrue(ios.contains(src), "iOS 发现页清单缺 \(src)")
+        }
+        for src in ["tingyou", "bili", "ytysxs", "qingting"] {
+            XCTAssertTrue(android.contains(src), "Android 发现页清单缺 \(src)")
+        }
     }
 
     func testQingtingCategoriesExistBothPlatforms() throws {

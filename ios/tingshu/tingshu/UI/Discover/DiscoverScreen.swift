@@ -56,21 +56,15 @@ struct DiscoverScreen: View {
     /// v2.0.4：补入悦听——v2.0.2 已接通其分类/搜索/播放链路，但本下拉列表
     /// 长期遗漏该源，导致发现页无法切换到悦听分类。
     private var browseSources: [(id: String, name: String)] {
-        var result: [(id: String, name: String)] = [
-            (SourceRegistry.TINGYOU, SourceRegistry.displayName(src: SourceRegistry.TINGYOU))
-        ]
-        if appContainer?.sourceEnabledStore.isEnabled(SourceRegistry.BILI) ?? true {
-            result.append((SourceRegistry.BILI, SourceRegistry.displayName(src: SourceRegistry.BILI)))
+        // v2.1.3：从 SourceRegistry.discoverSources 统一派生——新增音源只需
+        // 在注册表登记一次，发现页下拉自动可选，杜绝逐源手写遗漏（蜻蜓FM 教训）。
+        // 主源听友FM 始终在列；其余受「我的→音源管理」开关控制。
+        SourceRegistry.discoverSources.compactMap { src in
+            let enabled = src == SourceRegistry.TINGYOU ||
+                (appContainer?.sourceEnabledStore.isEnabled(src) ?? true)
+            guard enabled else { return nil }
+            return (src, SourceRegistry.displayName(src: src))
         }
-        if appContainer?.sourceEnabledStore.isEnabled(SourceRegistry.YTYSXS) ?? true {
-            result.append((SourceRegistry.YTYSXS, SourceRegistry.displayName(src: SourceRegistry.YTYSXS)))
-        }
-        // v2.1.3：蜻蜓FM 已接通分类/搜索/播放链路与 8 个原始分类，
-        // 但本下拉列表自 v2.0.13 接入起长期遗漏——发现页无法切换到该源。
-        if appContainer?.sourceEnabledStore.isEnabled(SourceRegistry.QINGTING) ?? true {
-            result.append((SourceRegistry.QINGTING, SourceRegistry.displayName(src: SourceRegistry.QINGTING)))
-        }
-        return result
     }
 
     /// 当前浏览音源显示名（源被开关下线后仍能显示原名，回落由 onAppear 处理）
