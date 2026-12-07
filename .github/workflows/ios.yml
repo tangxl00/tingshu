@@ -30,20 +30,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Xcode 16
+      - name: Select newest Xcode
         run: |
           ls -d /Applications/Xcode*.app || true
-          # v2.1.7：固定 Xcode 16——macos-15 镜像新增 Xcode 26 后，
-          # sort -V | tail -1 会选中 26.3，导致基于 #filePath 源码扫描的
-          # 守卫测试（Build49/57/58/59 等 8 项）在 26.3 下失败。
-          # 16.0.0 与 v2.1.6 全绿环境一致，显式优先选用，缺失时回退最新。
-          if [ -d /Applications/Xcode_16.0.0.app ]; then
-            XC=/Applications/Xcode_16.0.0.app
-          elif [ -d /Applications/Xcode_16.app ]; then
-            XC=/Applications/Xcode_16.app
-          else
-            XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          fi
+          XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
           echo "Using $XC"
           sudo xcode-select -s "$XC"
           xcodebuild -version
