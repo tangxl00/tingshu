@@ -48,46 +48,82 @@ class TingYouApi {
 
   final Dio _dio;
 
+  /// v2.1.2：连接级瞬时故障退避阶梯（对齐 iOS RetryConfig.transportBackoffSecs
+  /// 前两档 0.5s / 1s）。冷启动恰逢 TLS 握手 / DNS / 连接复用抖动时，
+  /// 重发请求会重建 TCP/TLS 连接，可显式覆盖该窗口。
+  static const List<Duration> _retryBackoffs = [
+    Duration(milliseconds: 500),
+    Duration(milliseconds: 1000),
+  ];
+
+  /// 仅连接层瞬时故障重试；HTTP 4xx/5xx（badResponse）与取消不重试，
+  /// 与 iOS ApiClient.execute 的「状态码判定在 catch 之外」口径一致。
+  static bool _isRetryableDioError(DioException e) {
+    switch (e.type) {
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.sendTimeout:
+      case DioExceptionType.receiveTimeout:
+      case DioExceptionType.connectionError:
+      case DioExceptionType.unknown:
+        return true;
+      case DioExceptionType.badResponse:
+        // 网关类 502/503/504 与 iOS HttpRetryPolicy.retryableStatuses 同源。
+        final code = e.response?.statusCode;
+        return code == 502 || code == 503 || code == 504;
+      default:
+        return false;
+    }
+  }
+
+  /// 统一重试出口：最多 2 次重试（共 3 次尝试），退避 0.5s / 1s。
+  Future<T> _requestWithRetry<T>(Future<T> Function() request) async {
+    for (var attempt = 0; attempt <= _retryBackoffs.length; attempt++) {
+      try {
+        return await request();
+      } on DioException catch (e) {
+        final canRetry = _isRetryableDioError(e);
+        if (!canRetry || attempt >= _retryBackoffs.length) {
+          throw ApiException('听友FM 请求失败：${e.message ?? e.type.name}');
+        }
+        await Future<void>.delayed(_retryBackoffs[attempt]);
+      }
+    }
+    throw ApiException('听友FM 请求失败：重试耗尽');
+  }
+
   Future<Map<String, dynamic>> _get(
     String path, {
     Map<String, dynamic>? query,
   }) async {
-    try {
-      final res = await _dio.get<dynamic>(path, queryParameters: query);
-      // 听友FM 所有正常响应都带 detail:"成功"（与 chapters/items/data 并存）。
-      // 与 iOS APIClient 语义一致：仅以 HTTP 状态码判断成败，Dio 对非 2xx 会抛 DioException。
-      return asMap(res.data);
-    } on DioException catch (e) {
-      throw ApiException('听友FM 请求失败：${e.message ?? e.type.name}');
-    }
+    // 听友FM 正常响应都带 detail:"成功"；与 iOS 一致仅以 HTTP 状态码判断成败。
+    final res = await _requestWithRetry(
+      () => _dio.get<dynamic>(path, queryParameters: query),
+    );
+    return asMap(res.data);
   }
 
   Future<Map<String, dynamic>> _postJson(
     String path, {
     Map<String, dynamic>? body,
   }) async {
-    try {
-      final res = await _dio.post<dynamic>(path, data: body);
-      return asMap(res.data);
-    } on DioException catch (e) {
-      throw ApiException('听友FM 请求失败：${e.message ?? e.type.name}');
-    }
+    final res = await _requestWithRetry(
+      () => _dio.post<dynamic>(path, data: body),
+    );
+    return asMap(res.data);
   }
 
   Future<Map<String, dynamic>> _postForm(
     String path, {
     Map<String, String>? fields,
   }) async {
-    try {
-      final res = await _dio.post<dynamic>(
+    final res = await _requestWithRetry(
+      () => _dio.post<dynamic>(
         path,
         data: fields,
         options: Options(contentType: Headers.formUrlEncodedContentType),
-      );
-      return asMap(res.data);
-    } on DioException catch (e) {
-      throw ApiException('听友FM 请求失败：${e.message ?? e.type.name}');
-    }
+      ),
+    );
+    return asMap(res.data);
   }
 
   AppAlbum _albumFromDto(Map<String, dynamic> m) => AppAlbum(

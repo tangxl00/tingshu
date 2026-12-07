@@ -31,6 +31,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   List<AppAlbum> _results = [];
   List<String> _failedSources = [];
   bool _searching = false;
+  /// v2.1.2：首屏失败自动重试标记——每轮用户触发的加载只自动重发一次。
+  bool _autoRetried = false;
 
   @override
   void initState() {
@@ -62,7 +64,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     return result;
   }
 
-  Future<void> _load({bool refresh = true}) async {
+  /// v2.1.2：仅连接级瞬时故障可自动重试；业务错误（未知音源/解析失败）直达 UI。
+  static bool _retryable(Object e) {
+    final text = e.toString().toLowerCase();
+    return text.contains('timeout') ||
+        text.contains('socket') ||
+        text.contains('connection') ||
+        text.contains('tls') ||
+        text.contains('handshake') ||
+        text.contains('network');
+  }
+
+  Future<void> _load({bool refresh = true, bool autoRetry = false}) async {
     if (_loading) return;
     if (refresh) {
       setState(() {
@@ -86,9 +99,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         _albums = refresh ? result.items : [..._albums, ...result.items];
         _hasMore = result.hasMore;
         _loading = false;
+        _autoRetried = false; // 成功后清除，下一轮加载仍可自动重试
       });
     } catch (e) {
       if (!mounted) return;
+      // 首屏加载且未重试过、且是连接级故障：自动重发一次（对齐 iOS 应用层重试）。
+      if (refresh && !_autoRetried && !autoRetry && _retryable(e)) {
+        _autoRetried = true;
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        if (!mounted) return;
+        await _load(autoRetry: true);
+        return;
+      }
       setState(() {
         _error = '$e';
         _loading = false;

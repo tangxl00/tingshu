@@ -43,6 +43,9 @@ final class DiscoverViewModel {
     private var isLoading = false
     private var repo: (any DiscoverDataLoading)?
     private var cache: (any DiscoverCacheStore)?
+    /// v2.1.2：冷启动竞态暂存目标。repo 未注入 / 已有加载在跑时不静默丢弃，
+    /// 当前加载结束后补跑最后一次目标——消除「打开后空白、再点一次才有数据」。
+    private var pendingTarget: LoadTarget?
 
     /// 加载目标（build 21）：tingyou 榜单 section 或某源某分类。
     enum LoadTarget: Equatable {
@@ -65,6 +68,11 @@ final class DiscoverViewModel {
         guard repo == nil else { return }
         repo = loader
         self.cache = cache
+        // v2.1.2：注入完成后补跑「onAppear 早于 .task」期间暂存的目标。
+        if let queued = pendingTarget {
+            pendingTarget = nil
+            Task { await self.load(target: queued) }
+        }
     }
 
     /// 缓存键：按「音源|分类」分区（旧版只有 section 一个维度， tingyou 沿用旧键兼容历史缓存）。
@@ -78,7 +86,33 @@ final class DiscoverViewModel {
     /// 统一加载入口（第 1 页）。源不支持（已下架源抛 unsupportedURL）时置 loadError。
     /// build 24：整页重载时同步清除加载更多的失败态。
     func load(target: LoadTarget) async {
-        guard let repo = repo, !isLoading else { return }
+        // v2.1.2 · 冷启动修复：repo 尚未注入时不再静默丢弃，暂存目标并在注入后补跑。
+        // 原实现 `guard let repo = repo ... else { return }` 会让 onAppear 早于 .task 的
+        // loadCurrent() 直接返回——列表空、loadError 也空，用户须再点一次才加载。
+        guard let repo else {
+            pendingTarget = target
+            return
+        }
+        // 已有加载在跑（切分类 / onAppear 与 .task 重入）：暂存最新目标，
+        // 待当前结束后补跑，避免用户操作被静默吞掉。
+        if isLoading {
+            pendingTarget = target
+            return
+        }
+        await performLoad(target: target, repo: repo)
+        // 补跑排队的最新目标（与刚完成目标相同则跳过，避免重复请求）
+        if let queued = pendingTarget, queued != target {
+            pendingTarget = nil
+            await load(target: queued)
+        } else {
+            pendingTarget = nil
+        }
+    }
+
+    /// 单次加载：失败时按网络层口径判定是否瞬时故障，是则再自动重试一次。
+    /// v2.1.2：听友FM 冷启动偶发 TLS 握手/连接抖动，APIClient 已有传输层重试，
+    /// 这里补一次应用层重试覆盖「首次请求恰在重试预算耗尽窗口」的场景。
+    private func performLoad(target: LoadTarget, repo: any DiscoverDataLoading) async {
         isLoading = true
         currentTarget = target
         currentCacheKey = Self.cacheKey(for: target)
@@ -92,7 +126,15 @@ final class DiscoverViewModel {
         }
 
         do {
-            let result = try await fetch(page: 1)
+            let result: PagedResult<Album>
+            do {
+                result = try await fetch(page: 1)
+            } catch {
+                // 仅对连接级瞬时故障重试一次；业务错误（不支持的源/解析失败）直达 UI。
+                guard Self.isTransientLoadFailure(error) else { throw error }
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                result = try await fetch(page: 1)
+            }
             // 等待期间目标若已变化则丢弃过期结果（防御性保护）
             guard currentTarget == target else {
                 isLoading = false
@@ -109,6 +151,14 @@ final class DiscoverViewModel {
             print("Discover load error: \(error)")
         }
         isLoading = false
+    }
+
+    /// 瞬时故障判定：连接级 URLError 与 APIClient 传输层重试耗尽错误。
+    /// 与 RetryConfig.connectionErrorCodes + ConnectionRetryExhaustedError 同源。
+    private static func isTransientLoadFailure(_ error: Error) -> Bool {
+        if error is ConnectionRetryExhaustedError { return true }
+        if let urlError = error as? URLError { return RetryConfig.isConnectionError(urlError) }
+        return false
     }
 
     /// 兼容入口：tingyou 榜单（旧调用方 DiscoverScreen.task 之外的书架等处）。

@@ -445,7 +445,9 @@ struct DiscoverScreen: View {
                 viewModel.attach(apiClient: container.apiClient,
                                  sourceRouter: container.sourceRouter)
             }
-            if viewModel.albums.isEmpty {
+            // v2.1.2：上次加载失败后 albums 可能仍是缓存非空（load 失败保留缓存渲染），
+            // 仅看 albums.isEmpty 会跳过首屏重试——失败态也必须触发加载。
+            if viewModel.albums.isEmpty || viewModel.loadError != nil {
                 await loadCurrent()
             }
         }
