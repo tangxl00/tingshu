@@ -10,7 +10,8 @@ import 'source_registry.dart';
 ///
 /// 实测链路（2026-12-06）：
 /// - 搜索 search.qtfm.cn/v3/search?include=channel&k=…&page=1&pagesize=20
-/// - 分类 m.qtfm.cn/categories/{id}/ 页面 SSR window.__initStores
+/// - 分类 webapi.qtfm.cn/api/mobile/categories/new/{id}?sex=female（v2.1.4）
+///   原移动端 SSR 分类页被华为云 WAF 拦截，改走站点同源 JSON 接口
 /// - 详情/章节 webapi.qtfm.cn/api/mobile/channels/{id}[/programs?version=…&page_index=…]
 /// - 播放 webapi.qtfm.cn/media/audio/{cid}/{pid}/{sign}?msite_id=0
 ///   sign = HMAC-MD5("z4ja1a8&@9^2", "$cid$pid$msiteId") → 302 真实音频流
@@ -109,18 +110,16 @@ class QingtingApi {
 
   // MARK: - 分类
 
-  /// SSR window.__initStores → CatStore.recommend[*].data.data[*] 书籍卡片。
+  /// 官方 JSON 接口 recommend[*].data.data[*] 书籍卡片（v2.1.4）。
+  /// 原移动端 SSR 分类页已被华为云 WAF 拦截，字段结构一致。
   Future<List<AppAlbum>> categoryBooks(String categoryId) async {
     if (categoryId.isEmpty || !RegExp(r'^\d+$').hasMatch(categoryId)) {
       return const [];
     }
-    final res = await _htmlDio.get<String>(
-        'https://m.qtfm.cn/categories/$categoryId/');
-    final json = extractInitStores(res.data ?? '');
-    if (json == null) return const [];
-    final decoded = jsonDecode(json) as Map<String, dynamic>;
-    final cat = decoded['CatStore'] as Map?;
-    final modules = (cat?['recommend'] as List?) ?? const [];
+    final res = await _dio.get<Map<String, dynamic>>(
+        '/api/mobile/categories/new/$categoryId?sex=female');
+    final decoded = res.data ?? {};
+    final modules = (decoded['recommend'] as List?) ?? const [];
     final out = <AppAlbum>[];
     final seen = <int>{};
     for (final mod in modules) {

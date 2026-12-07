@@ -6,8 +6,10 @@ import CryptoKit
 /// 实测可用链路（2026-12-06）：
 /// - 搜索：GET search.qtfm.cn/v3/search?include=channel&k=关键词&page=1&pagesize=20
 ///   → data.data.docs[]，type=channel_ondemand 为专辑（program_ondemand 是单集，过滤）。
-/// - 分类：GET m.qtfm.cn/categories/{id}/ 页面 SSR 的 window.__initStores=JSON，
-///   CatStore.recommend[] 每块 data.data[] 为书，link.content 为频道 ID。
+/// - 分类：GET webapi.qtfm.cn/api/mobile/categories/new/{id}?sex=female（v2.1.4）
+///   recommend[] 每块 data.data[] 为书，link.content 为频道 ID。
+///   原移动端 SSR 分类页（m.qtfm.cn 的 categories 路径）已被华为云 WAF 拦截
+///   （HTTP 200 但返回 Access Verification，无 window.__initStores），故改用同源 JSON 接口。
 /// - 详情：GET webapi.qtfm.cn/api/mobile/channels/{id} → channel（title/cover/description/
 ///   program_count/playcount/channelType/purchase/finished）。
 /// - 章节：GET webapi.qtfm.cn/api/mobile/channels/{id}/programs?version={v}&page_index={n}
@@ -202,12 +204,12 @@ enum QingtingAdapter {
         guard !categoryId.isEmpty, categoryId.allSatisfy({ $0.isNumber }) else {
             throw URLError(.badURL)
         }
-        let html = try await requestString("https://m.qtfm.cn/categories/\(categoryId)/")
-        guard let json = extractInitStores(html),
-              let data = json.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let cat = obj["CatStore"] as? [String: Any],
-              let modules = cat["recommend"] as? [[String: Any]] else {
+        // v2.1.4：SSR 页被 WAF 拦截后改走官方 JSON 接口，字段与 SSR 的
+        // CatStore.recommend[*].data.data[*] 完全对应，只是少一层 CatStore。
+        let data = try await requestData(
+            "https://webapi.qtfm.cn/api/mobile/categories/new/\(categoryId)?sex=female")
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let modules = obj["recommend"] as? [[String: Any]] else {
             throw URLError(.badServerResponse)
         }
         var out: [Album] = []
