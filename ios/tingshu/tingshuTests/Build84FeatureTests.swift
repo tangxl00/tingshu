@@ -78,6 +78,22 @@ final class Build84FeatureTests: XCTestCase {
         XCTAssertTrue(pubspec.contains("version: 2.1.7+34"))
     }
 
+    // MARK: - 诊断（Xcode 26 源码断言失败定位，临时）
+
+    func testDiagnosticSourceParsing() throws {
+        let src = try Self.source("tingshu/Playback/PlaybackManager.swift")
+        let code = src.split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.hasPrefix("//") }
+            .joined(separator: "\n")
+        print("DIAG srcLen=\(src.count) codeLen=\(code.count) hasCR=\(src.contains("\r"))")
+        print("DIAG listenMs=\(code.contains("@ObservationIgnored private var listenStartMs"))")
+        print("DIAG gate=\(code.components(separatedBy: "guard !historyWriteSuppressed").count - 1)")
+        print("DIAG rebuildCall=\(code.contains("self?.rebuildForMirrorRetry()"))")
+        print("DIAG itemGuard=\(code.contains("item === self?.player.currentItem {"))")
+        print("DIAG finishedGuard=\(code.contains("finished === self?.player.currentItem"))")
+    }
+
     // MARK: - Helper
 
     private static func source(_ rel: String) throws -> String {
