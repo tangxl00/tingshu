@@ -61,18 +61,27 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (store.isSourceEnabled(SourceRegistry.ytysxs)) {
       result.add(SourceRegistry.ytysxs);
     }
+    // v2.1.3：蜻蜓FM 已接通分类/搜索/播放链路与 8 个原始分类，
+    // 但本下拉列表自 v2.0.13 接入起长期遗漏——发现页无法切换到该源。
+    if (store.isSourceEnabled(SourceRegistry.qingting)) {
+      result.add(SourceRegistry.qingting);
+    }
     return result;
   }
 
   /// v2.1.2：仅连接级瞬时故障可自动重试；业务错误（未知音源/解析失败）直达 UI。
   static bool _retryable(Object e) {
     final text = e.toString().toLowerCase();
+    // v2.1.3：冷启动首屏请求被页面重建/切 Tab 取消时抛 canceled/cancelled，
+    // 与 iOS URLError.cancelled(-999) 同源，重发即可恢复，纳入自动重试口径。
     return text.contains('timeout') ||
         text.contains('socket') ||
         text.contains('connection') ||
         text.contains('tls') ||
         text.contains('handshake') ||
-        text.contains('network');
+        text.contains('network') ||
+        text.contains('cancel') ||
+        text.contains('dioexception');
   }
 
   Future<void> _load({bool refresh = true, bool autoRetry = false}) async {

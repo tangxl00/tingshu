@@ -153,11 +153,18 @@ final class DiscoverViewModel {
         isLoading = false
     }
 
-    /// 瞬时故障判定：连接级 URLError 与 APIClient 传输层重试耗尽错误。
-    /// 与 RetryConfig.connectionErrorCodes + ConnectionRetryExhaustedError 同源。
+    /// 瞬时故障判定：连接级 URLError、APIClient 传输层重试耗尽错误，
+    /// 以及 v2.1.3 的 URLError.cancelled(-999)。
+    /// - cancelled 是 SwiftUI `.task` 在冷启动视图重渲染/切 Tab 时取消网络请求
+    ///   的典型报错（真机截图「加载失败：cancelled」）。该错误本身不代表业务失败，
+    ///   重发请求即可恢复；Screen 层已改用非结构化 Task 避免取消传播，此处为兜底。
+    ///   与 RetryConfig.connectionErrorCodes + ConnectionRetryExhaustedError 同源。
     private static func isTransientLoadFailure(_ error: Error) -> Bool {
         if error is ConnectionRetryExhaustedError { return true }
-        if let urlError = error as? URLError { return RetryConfig.isConnectionError(urlError) }
+        if let urlError = error as? URLError {
+            if urlError.code == .cancelled { return true }
+            return RetryConfig.isConnectionError(urlError)
+        }
         return false
     }
 
@@ -205,6 +212,11 @@ final class DiscoverViewModel {
         // 映射成人话 + 规避建议（换音源），避免用户误以为 App 故障。
         if let urlError = error as? URLError, urlError.code == .secureConnectionFailed {
             return "安全连接失败：该音源服务器暂时无法建立加密连接，请稍后重试或切换其他音源"
+        }
+        // v2.1.3：cancelled 原文案是英文，用户只见「加载失败：cancelled」无法理解。
+        // 该错误为视图/任务取消导致的请求中断，映射到可操作中文提示。
+        if let urlError = error as? URLError, urlError.code == .cancelled {
+            return "加载被中断，请重试"
         }
         return "加载失败：\(error.localizedDescription)"
     }

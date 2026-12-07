@@ -25,6 +25,12 @@ Future<void> bootstrap() async {
   MediaKit.ensureInitialized();
   await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
 
+  // v2.1.3：启动自动更新检测前置到最前面——原实现在 bootstrap 尾部，被
+  // AudioService.init 的 6s 超时、本地存储加载等串行阻塞，冷启动进入「我的」
+  // 页时检测尚未发起（用户反馈未触发）。unawaited 不阻塞启动，6h 节流在
+  // AutoUpdateChecker 内部，结果经 ValueNotifier 广播给徽标。
+  unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch());
+
   await Future.wait([
     LocalStore.instance.load(),
     BiliClient.instance.initLocal(),
@@ -62,10 +68,7 @@ Future<void> bootstrap() async {
   unawaited(SourceRouter(importedBooks: () => LocalStore.instance.importedBooks)
       .warmupBili());
 
-  // v2.1.1：打开软件自动检测更新（静默、6h 节流、失败降级）。
-  // 与 iOS ContentView.task 内的 AppUpdate.autoCheckOnLaunch 双端对称。
-  // 不 await，避免网络检查阻塞冷启动；结果经 ValueNotifier 广播给「我的」页徽标。
-  unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch());
+  // v2.1.3：自动检测已前置到 bootstrap 开头（见上方），此处不再重复发起。
 }
 
 class TingYouApp extends StatelessWidget {

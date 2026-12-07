@@ -7,6 +7,9 @@ struct ContentView: View {
     @Environment(\.appContainer) private var container
     /// build 21 · 反馈 3（增强 1）：启动恢复只跑一次
     @State private var didRestoreOnLaunch = false
+    /// v2.1.3：自动更新检测独立守卫——与原启动恢复守卫分离，避免恢复流程卡住
+    /// 或 .task 被取消时连带丢失更新检测。
+    @State private var didAutoCheckOnLaunch = false
 
     var body: some View {
         ZStack {
@@ -81,6 +84,17 @@ struct ContentView: View {
             }
         }
         .task {
+            // v2.1.3：自动更新检测独立发起——原实现排在启动恢复调用之后，
+            // 且共用 didRestoreOnLaunch 守卫：冷启动恢复要真网络拉章节，
+            // 一旦卡住/失败，或 `.task` 被视图重渲染取消，检测即永久丢失（用户反馈
+            // 「打开软件后并未触发自动检测更新」）。改为进入 .task 即用非结构化
+            // Task 发出，不受恢复流程阻塞，也不继承 .task 的取消传播。
+            // 6h 节流在 AppUpdate 内部，重复触发无副作用；测试宿主跳过真网络。
+            if !didAutoCheckOnLaunch,
+               ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+                didAutoCheckOnLaunch = true
+                Task { await AppUpdate.autoCheckOnLaunch() }
+            }
             guard !didRestoreOnLaunch else { return }
             didRestoreOnLaunch = true
             // build 56 · P1-B：单测宿主（test host）就是 App 本体，冷启动同样
@@ -94,9 +108,6 @@ struct ContentView: View {
             guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
                 else { return }
             await restoreLastSession()
-            // v2.1.1：打开软件自动检测更新（静默，6h 节流，失败降级）。
-            // 复用本 task 的「只跑一次 + 测试宿主跳过」守卫：XCTest 不发真网络请求。
-            await AppUpdate.autoCheckOnLaunch()
         }
     }
 

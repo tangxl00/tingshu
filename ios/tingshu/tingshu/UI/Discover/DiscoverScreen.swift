@@ -65,6 +65,11 @@ struct DiscoverScreen: View {
         if appContainer?.sourceEnabledStore.isEnabled(SourceRegistry.YTYSXS) ?? true {
             result.append((SourceRegistry.YTYSXS, SourceRegistry.displayName(src: SourceRegistry.YTYSXS)))
         }
+        // v2.1.3：蜻蜓FM 已接通分类/搜索/播放链路与 8 个原始分类，
+        // 但本下拉列表自 v2.0.13 接入起长期遗漏——发现页无法切换到该源。
+        if appContainer?.sourceEnabledStore.isEnabled(SourceRegistry.QINGTING) ?? true {
+            result.append((SourceRegistry.QINGTING, SourceRegistry.displayName(src: SourceRegistry.QINGTING)))
+        }
         return result
     }
 
@@ -445,10 +450,12 @@ struct DiscoverScreen: View {
                 viewModel.attach(apiClient: container.apiClient,
                                  sourceRouter: container.sourceRouter)
             }
-            // v2.1.2：上次加载失败后 albums 可能仍是缓存非空（load 失败保留缓存渲染），
-            // 仅看 albums.isEmpty 会跳过首屏重试——失败态也必须触发加载。
+            // v2.1.3：改用非结构化 Task 发起首屏加载——SwiftUI `.task` 在冷启动
+            // 视图重渲染/切 Tab 时会取消其结构化 Task，连带 URLSession 请求抛
+            // URLError.cancelled(-999)，UI 显示「加载失败：cancelled」须手动重试。
+            // 非结构化 Task 不继承父取消，配合 ViewModel 的 cancelled 重试兜底。
             if viewModel.albums.isEmpty || viewModel.loadError != nil {
-                await loadCurrent()
+                Task { await loadCurrent() }
             }
         }
     }
