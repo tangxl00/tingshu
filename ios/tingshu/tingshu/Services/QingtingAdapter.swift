@@ -229,7 +229,7 @@ enum QingtingAdapter {
             "https://webapi.qingting.fm/api/mobile/categories/new/\(categoryId)?sex=female",
         ]
         for source in jsonSources {
-            if let albums = try? await categoryBooksFromJSON(source), !albums.isEmpty {
+            if let albums = try? await categoryBooksFromJSON(source, categoryId: categoryId), !albums.isEmpty {
                 return albums
             }
         }
@@ -249,7 +249,7 @@ enum QingtingAdapter {
     }
 
     /// 单个 JSON 源解析。WAF 验证页、非 JSON、字段缺失均视为该源失败。
-    private static func categoryBooksFromJSON(_ urlString: String) async throws -> [Album] {
+    private static func categoryBooksFromJSON(_ urlString: String, categoryId: String) async throws -> [Album] {
         let data = try await requestData(urlString)
         let text = String(data: data, encoding: .utf8)
             ?? String(decoding: data, as: UTF8.self)
