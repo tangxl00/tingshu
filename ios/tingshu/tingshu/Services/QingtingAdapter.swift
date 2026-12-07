@@ -98,6 +98,16 @@ enum QingtingAdapter {
         let version: String?
     }
 
+    /// v2.1.5：分类接口被 WAF 拦截时返回的验证页特征。
+    /// 这类响应 HTTP 200 但正文不是 JSON，必须识别为「可切换下一数据源」，
+    /// 不能再直接抛 URLError(.badServerResponse)（-1011）给用户。
+    static func isVerificationPage(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        return lower.contains("access verification")
+            || lower.contains("huaweicloudwaf")
+            || lower.contains("captcha")
+    }
+
     private static func requestData(_ urlString: String) async throws -> Data {
         guard let url = URL(string: urlString) else { throw URLError(.badURL) }
         var req = URLRequest(url: url)
@@ -198,16 +208,52 @@ enum QingtingAdapter {
 
     // MARK: - 发现分类
 
+    /// 分类 ID → 搜索兜底关键词（v2.1.5）。
+    /// 两个 JSON 域名都被 WAF 拦截时，用搜索接口按站点原始分类名取专辑，
+    /// 保证发现页不空白；语义从「分类榜单」退化为「分类关键词搜索」，UI 无感。
+    static let categoryFallbackKeywords: [String: String] = [
+        "521": "小说", "1599": "儿童故事", "3613": "文化", "529": "情感故事",
+        "537": "教育", "531": "历史", "3251": "脱口秀", "3496": "评书",
+    ]
+
     /// 分类 ID 即站点 categories/{id}，取自首页 SSR 的 recSecList。
     static func categoryBooks(categoryId: String) async throws -> [Album] {
         // 只允许数字分类 ID，杜绝路径注入
         guard !categoryId.isEmpty, categoryId.allSatisfy({ $0.isNumber }) else {
             throw URLError(.badURL)
         }
-        // v2.1.4：SSR 页被 WAF 拦截后改走官方 JSON 接口，字段与 SSR 的
-        // CatStore.recommend[*].data.data[*] 完全对应，只是少一层 CatStore。
-        let data = try await requestData(
-            "https://webapi.qtfm.cn/api/mobile/categories/new/\(categoryId)?sex=female")
+        // v2.1.5：三级回退。WAF 会按设备/地区拦截单一域名，单源必失败。
+        // 1) qtfm.cn JSON → 2) qingting.fm JSON → 3) 分类名搜索接口。
+        let jsonSources = [
+            "https://webapi.qtfm.cn/api/mobile/categories/new/\(categoryId)?sex=female",
+            "https://webapi.qingting.fm/api/mobile/categories/new/\(categoryId)?sex=female",
+        ]
+        for source in jsonSources {
+            if let albums = try? await categoryBooksFromJSON(source), !albums.isEmpty {
+                return albums
+            }
+        }
+        if let keyword = categoryFallbackKeywords[categoryId],
+           let albums = try? await search(keyword: keyword), !albums.isEmpty {
+            return albums
+        }
+        // 全部数据源失败：抛出可读中文，不再透出 NSURLErrorDomain -1011。
+        throw QingtingCategoryUnavailableError(categoryId: categoryId)
+    }
+
+    struct QingtingCategoryUnavailableError: LocalizedError {
+        let categoryId: String
+        var errorDescription: String? {
+            "蜻蜓FM分类暂时无法加载（站点访问受限），请稍后重试或切换其他音源"
+        }
+    }
+
+    /// 单个 JSON 源解析。WAF 验证页、非 JSON、字段缺失均视为该源失败。
+    private static func categoryBooksFromJSON(_ urlString: String) async throws -> [Album] {
+        let data = try await requestData(urlString)
+        let text = String(data: data, encoding: .utf8)
+            ?? String(decoding: data, as: UTF8.self)
+        if isVerificationPage(text) { throw URLError(.badServerResponse) }
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let modules = obj["recommend"] as? [[String: Any]] else {
             throw URLError(.badServerResponse)

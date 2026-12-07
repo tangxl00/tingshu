@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct ContentView: View {
     @State private var selectedTab = 1
@@ -10,6 +11,13 @@ struct ContentView: View {
     /// v2.1.3：自动更新检测独立守卫——与原启动恢复守卫分离，避免恢复流程卡住
     /// 或 .task 被取消时连带丢失更新检测。
     @State private var didAutoCheckOnLaunch = false
+    /// v2.1.5：启动检测到新版本时主动弹窗提示（此前只写标记，用户感知不到）。
+    @State private var launchUpdateInfo: UpdateInfo?
+    /// v2.1.5：「我的」Tab 红点——与 MineScreen 同源的更新标记。
+    @AppStorage("updateAvailableVersion") private var updateAvailableVersion = ""
+    private var hasUpdateBadge: Bool {
+        !updateAvailableVersion.isEmpty && updateAvailableVersion != UpdateInfo.currentVersion
+    }
 
     var body: some View {
         ZStack {
@@ -42,7 +50,16 @@ struct ContentView: View {
 
                 MineScreen()
                 .tabItem {
+                    // v2.1.5：有新版本时「我的」Tab 显示红点（与「检查更新」行徽标同源）。
                     Image(systemName: "person.crop.circle")
+                        .overlay(alignment: .topTrailing) {
+                            if hasUpdateBadge {
+                                Circle()
+                                    .fill(Color.red)
+                                    .frame(width: 8, height: 8)
+                                    .offset(x: 5, y: -4)
+                            }
+                        }
                     Text("我的")
                 }
                 .tag(3)
@@ -60,6 +77,21 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showPlayer) {
             PlayerScreen()
+        }
+        // v2.1.5：启动自动检测到新版本 → 主动弹窗提示（简洁版，下载跳 Release）。
+        .alert("发现新版本", isPresented: Binding(
+            get: { launchUpdateInfo != nil },
+            set: { if !$0 { launchUpdateInfo = nil } }
+        )) {
+            Button("稍后") { launchUpdateInfo = nil }
+            Button("去下载") {
+                if let url = URL(string: launchUpdateInfo?.htmlUrl ?? "") {
+                    UIApplication.shared.open(url)
+                }
+                launchUpdateInfo = nil
+            }
+        } message: {
+            Text(launchUpdateInfo?.versionLine ?? "")
         }
         // 点章节后由子页面直接唤起播放器，无需逐层透传闭包。
         .environment(\.openPlayer, { showPlayer = true })
@@ -93,7 +125,12 @@ struct ContentView: View {
             if !didAutoCheckOnLaunch,
                ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
                 didAutoCheckOnLaunch = true
-                Task { await AppUpdate.autoCheckOnLaunch() }
+                Task {
+                    // v2.1.5：拿到更新结果即主动弹窗；此前返回值被丢弃，用户看不到提示。
+                    if let info = await AppUpdate.autoCheckOnLaunch() {
+                        launchUpdateInfo = info
+                    }
+                }
             }
             guard !didRestoreOnLaunch else { return }
             didRestoreOnLaunch = true

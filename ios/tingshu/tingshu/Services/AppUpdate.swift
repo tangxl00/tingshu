@@ -224,24 +224,29 @@ extension AppUpdate {
         return now - lastCheckAt >= interval
     }
 
-    /// 启动自动检测：静默，不弹窗、不提示失败。
-    /// - 有新版本：写「有更新」标记，「我的」页检查更新行显示徽标；
-    /// - 无新版本：清除标记（升级完成后自动消失）；
-    /// - 网络失败：不动标记，静默降级。
+    /// 启动自动检测（v2.1.5：返回更新结果，供启动主动弹窗提示）。
+    /// - 有新版本：写「有更新」标记 + 返回 UpdateInfo 触发主动提示；
+    /// - 无新版本：清除标记（升级完成后自动消失），返回 nil；
+    /// - 网络失败：不动标记、不写节流时间戳（下次冷启动可立即重试），静默降级。
+    ///
+    /// v2.1.4 坑：先写时间戳再请求，一次网络失败会静默 6 小时——正是用户
+    /// 反馈「自动检测未实装」的主因。改为成功后才写时间戳。
     @MainActor
-    static func autoCheckOnLaunch(defaults: UserDefaults = .standard) async {
+    @discardableResult
+    static func autoCheckOnLaunch(defaults: UserDefaults = .standard) async -> UpdateInfo? {
         let now = Date().timeIntervalSince1970
         let last = defaults.double(forKey: lastAutoCheckKey)
         guard shouldRunAutoCheck(
             now: now, lastCheckAt: last, interval: AppUpdate.autoCheckInterval
-        ) else { return }
-        // 先写时间戳再请求：即便失败也节流 6h，避免每次冷启动都发失败请求。
+        ) else { return nil }
+        guard let info = try? await check() else { return nil }
+        // 仅在请求成功后写时间戳：失败不惩罚下一次冷启动。
         defaults.set(now, forKey: lastAutoCheckKey)
-        guard let info = try? await check() else { return }
         if info.hasNewer {
             defaults.set(info.displayVersion, forKey: availableVersionKey)
-        } else {
-            defaults.removeObject(forKey: availableVersionKey)
+            return info
         }
+        defaults.removeObject(forKey: availableVersionKey)
+        return nil
     }
 }

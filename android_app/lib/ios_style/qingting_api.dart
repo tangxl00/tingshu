@@ -110,15 +110,53 @@ class QingtingApi {
 
   // MARK: - 分类
 
+  /// v2.1.5：WAF 验证页特征。HTTP 200 但正文不是 JSON 时必须切换下一数据源。
+  static bool isVerificationPage(String text) {
+    final lower = text.toLowerCase();
+    return lower.contains('access verification') ||
+        lower.contains('huaweicloudwaf') ||
+        lower.contains('captcha');
+  }
+
+  /// 分类 ID → 搜索兜底关键词（v2.1.5），与 iOS categoryFallbackKeywords 同源。
+  static const Map<String, String> categoryFallbackKeywords = <String, String>{
+    '521': '小说', '1599': '儿童故事', '3613': '文化', '529': '情感故事',
+    '537': '教育', '531': '历史', '3251': '脱口秀', '3496': '评书',
+  };
+
   /// 官方 JSON 接口 recommend[*].data.data[*] 书籍卡片（v2.1.4）。
-  /// 原移动端 SSR 分类页已被华为云 WAF 拦截，字段结构一致。
+  /// v2.1.5：三级回退 qtfm.cn → qingting.fm → 分类名搜索，避免单点 WAF 拦截。
   Future<List<AppAlbum>> categoryBooks(String categoryId) async {
     if (categoryId.isEmpty || !RegExp(r'^\d+$').hasMatch(categoryId)) {
       return const [];
     }
-    final res = await _dio.get<Map<String, dynamic>>(
-        '/api/mobile/categories/new/$categoryId?sex=female');
-    final decoded = res.data ?? {};
+    final sources = <String>[
+      'https://webapi.qtfm.cn/api/mobile/categories/new/$categoryId?sex=female',
+      'https://webapi.qingting.fm/api/mobile/categories/new/$categoryId?sex=female',
+    ];
+    for (final url in sources) {
+      try {
+        final albums = await _categoryBooksFromJson(url);
+        if (albums.isNotEmpty) return albums;
+      } catch (_) {}
+    }
+    final keyword = categoryFallbackKeywords[categoryId];
+    if (keyword != null) {
+      try {
+        final albums = await search(keyword);
+        if (albums.isNotEmpty) return albums;
+      } catch (_) {}
+    }
+    return const [];
+  }
+
+  Future<List<AppAlbum>> _categoryBooksFromJson(String url) async {
+    final res = await _htmlDio.get<String>(url);
+    final text = res.data ?? '';
+    if (isVerificationPage(text)) {
+      throw const FormatException('qingting verification page');
+    }
+    final decoded = jsonDecode(text) as Map<String, dynamic>;
     final modules = (decoded['recommend'] as List?) ?? const [];
     final out = <AppAlbum>[];
     final seen = <int>{};

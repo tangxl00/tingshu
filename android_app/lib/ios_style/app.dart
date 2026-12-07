@@ -6,8 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:provider/provider.dart';
 
+import '../core/app_meta.dart';
 import '../core/network/bili_client.dart';
 import '../services/auto_update_checker.dart';
+import '../services/browser.dart';
 import '../services/home_shortcuts.dart';
 import 'audio_handler.dart';
 import 'discover_screen.dart';
@@ -29,7 +31,12 @@ Future<void> bootstrap() async {
   // AudioService.init 的 6s 超时、本地存储加载等串行阻塞，冷启动进入「我的」
   // 页时检测尚未发起（用户反馈未触发）。unawaited 不阻塞启动，6h 节流在
   // AutoUpdateChecker 内部，结果经 ValueNotifier 广播给徽标。
-  unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch());
+  // v2.1.5：结果同时写入 launchUpdateResult，HomeShell 监听后主动弹窗提示。
+  unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch().then((result) {
+    if (result != null) {
+      AutoUpdateChecker.instance.launchUpdateResult.value = result;
+    }
+  }));
 
   await Future.wait([
     LocalStore.instance.load(),
@@ -129,17 +136,61 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tab = 1;
+  /// v2.1.5：启动自动检测到更新 → 主动弹窗提示；「我的」Tab 红点。
+  String _availableVersion = '';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final checker = AutoUpdateChecker.instance;
+    checker.availableVersion.addListener(_onUpdateChanged);
+    checker.launchUpdateResult.addListener(_onLaunchUpdate);
+    _availableVersion = checker.availableVersion.value;
+    if (checker.launchUpdateResult.value != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onLaunchUpdate());
+    }
   }
 
   @override
   void dispose() {
+    final checker = AutoUpdateChecker.instance;
+    checker.availableVersion.removeListener(_onUpdateChanged);
+    checker.launchUpdateResult.removeListener(_onLaunchUpdate);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _onUpdateChanged() {
+    if (mounted) setState(() => _availableVersion = AutoUpdateChecker.instance.availableVersion.value);
+  }
+
+  bool get _hasUpdateBadge =>
+      _availableVersion.isNotEmpty && _availableVersion != AppMeta.version;
+
+  void _onLaunchUpdate() {
+    final result = AutoUpdateChecker.instance.launchUpdateResult.value;
+    if (!mounted || result == null) return;
+    AutoUpdateChecker.instance.launchUpdateResult.value = null;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('发现新版本'),
+        content: Text('v${AppMeta.version} → v${result.latestVersion ?? ''}\n'
+            '${result.changelog ?? ''}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('稍后')),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              final url = result.apkDownloadUrl;
+              if (url != null) Browser.open(url);
+            },
+            child: const Text('去下载'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -182,7 +233,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           NavigationBar(
             selectedIndex: _tab,
             onDestinationSelected: (i) => setState(() => _tab = i),
-            destinations: const [
+            destinations: [
               NavigationDestination(
                   icon: Icon(Icons.menu_book_outlined),
                   selectedIcon: Icon(Icons.menu_book),
@@ -196,8 +247,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   selectedIcon: Icon(Icons.local_fire_department),
                   label: '热播'),
               NavigationDestination(
-                  icon: Icon(Icons.person_outline),
-                  selectedIcon: Icon(Icons.person),
+                  icon: _hasUpdateBadge
+                      ? const Badge(child: Icon(Icons.person_outline))
+                      : const Icon(Icons.person_outline),
+                  selectedIcon: _hasUpdateBadge
+                      ? const Badge(child: Icon(Icons.person))
+                      : const Icon(Icons.person),
                   label: '我的'),
             ],
           ),
