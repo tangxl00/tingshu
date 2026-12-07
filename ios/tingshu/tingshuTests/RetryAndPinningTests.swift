@@ -329,6 +329,11 @@ final class RetryAndPinningTests: XCTestCase {
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("www.ytysxs.com"), "悦听站点域须放行")
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("mp3.ytysxs.top"), "悦听音频域须放行")
         XCTAssertFalse(PinnedDomainAllowlist.isAllowed("ytysxs.com.evil.com"), "仿冒域不得放行")
+        // v2.1.6 蜻蜓FM 封面修复：封面图床与官方 JSON 接口须在白名单内，
+        // 否则 CoverImageCache 的 fail-closed 会话 cancel 请求后静默显示占位图。
+        XCTAssertTrue(PinnedDomainAllowlist.isAllowed("pic.qtfm.cn"), "蜻蜓FM 封面图床须放行")
+        XCTAssertTrue(PinnedDomainAllowlist.isAllowed("webapi.qtfm.cn"), "蜻蜓FM JSON 接口须放行")
+        XCTAssertFalse(PinnedDomainAllowlist.isAllowed("qtfm.cn.evil.com"), "仿冒域不得放行")
     }
 
     func testAllowlistCaseInsensitive() {

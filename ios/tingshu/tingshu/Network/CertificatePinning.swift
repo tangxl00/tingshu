@@ -20,6 +20,7 @@ enum PinnedDomainAllowlist {
         "hdslb.com",      // B站自建 CDN
         "ytysxs.com",     // v2.0.2 悦听：站点页 / 详情 / playlist JSON / 封面
         "ytysxs.top",     // v2.0.2 悦听：音频直链 mp3.ytysxs.top 与封面图床
+        "qtfm.cn",        // v2.1.6 蜻蜓FM：封面图床 pic.qtfm.cn + 官方 JSON 接口 webapi.qtfm.cn
     ]
 
     /// includeSubdomains = false（精确域）
