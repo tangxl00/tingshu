@@ -85,7 +85,7 @@ final class Build80FeatureTests: XCTestCase {
         XCTAssertTrue(plist.contains("<string>2.1.3</string>"))
         XCTAssertTrue(plist.contains("<string>81</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.1.2+29"))
+        XCTAssertTrue(pubspec.contains("version: 2.1.3+30"))
     }
 
     // MARK: - Helpers
