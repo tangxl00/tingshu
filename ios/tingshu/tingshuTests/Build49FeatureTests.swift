@@ -250,9 +250,11 @@ final class Build49FeatureTests: XCTestCase {
     /// 「0.000s 失败 + 无断言消息 + pid 变更」，正是此前把真因误判成
     /// 「用例体问题」的形态。改为 `XCTFail` + throw，让失败带明确消息。
     private static func source(_ rel: String) throws -> String {
-        let testDir = (#filePath as NSString).deletingLastPathComponent
-        let projectDir = (testDir as NSString).deletingLastPathComponent
-        let path = projectDir + "/" + rel
+        let fileURL = URL(fileURLWithPath: #filePath)
+        let projectDir = fileURL
+            .deletingLastPathComponent()   // tingshuTests
+            .deletingLastPathComponent()   // tingshu (project dir)
+        let path = projectDir.appendingPathComponent(rel).path
         guard FileManager.default.fileExists(atPath: path) else {
             XCTFail("\(rel) 不存在：\(path)——路径布局变化时请同步修正本测试")
             throw NSError(domain: "Build49FeatureTests", code: 1,

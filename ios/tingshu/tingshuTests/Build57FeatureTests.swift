@@ -343,9 +343,11 @@ final class Build57FeatureTests: XCTestCase {
     // MARK: - 工具：源码读取 / 剔注释 / 截函数体
 
     private static func source(_ rel: String) throws -> String {
-        let testDir = (#filePath as NSString).deletingLastPathComponent
-        let projectDir = (testDir as NSString).deletingLastPathComponent
-        let path = projectDir + "/" + rel
+        let fileURL = URL(fileURLWithPath: #filePath)
+        let projectDir = fileURL
+            .deletingLastPathComponent()   // tingshuTests
+            .deletingLastPathComponent()   // tingshu (project dir)
+        let path = projectDir.appendingPathComponent(rel).path
         guard FileManager.default.fileExists(atPath: path) else {
             XCTFail("\(rel) 不存在：\(path)——路径布局变化时请同步修正本测试")
             throw NSError(domain: "Build57FeatureTests", code: 1,
