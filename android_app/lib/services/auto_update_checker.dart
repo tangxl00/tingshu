@@ -22,8 +22,12 @@ class AutoUpdateChecker {
   static const String availableVersionKey = 'updateAvailableVersion';
   /// 上次自动检测时间戳 key。
   static const String lastCheckKey = 'lastAutoUpdateCheckAt';
-  /// 节流窗口：6 小时。
+  /// 节流窗口：6 小时（保留供历史守卫与纯函数使用；冷启动不再受此约束）。
+  /// v2.1.9：冷启动无条件检测——此前 6h 节流把「新版本发布后首次冷启动」
+  /// 直接跳过，正是用户反馈 2.1.7 打开没提示、手动检查才弹 2.1.8 的根因。
   static const int intervalMs = 6 * 60 * 60 * 1000;
+  /// v2.1.9：前台恢复检测的短节流窗口（30 分钟）。
+  static const int foregroundIntervalMs = 30 * 60 * 1000;
 
   /// 有新版本时的版本号；MineScreen 监听此值刷新徽标。
   final ValueNotifier<String> availableVersion = ValueNotifier<String>('');
@@ -49,14 +53,30 @@ class AutoUpdateChecker {
     availableVersion.value = prefs.getString(availableVersionKey) ?? '';
   }
 
-  /// 启动自动检测（v2.1.5：返回更新结果供启动主动弹窗提示）。
+  /// 启动自动检测（v2.1.9：冷启动无条件检测；v2.1.5 起返回结果供主动弹窗）。
   /// 失败时不写节流时间戳——v2.1.4 先写时间戳导致一次网络失败静默 6h，
   /// 正是用户反馈「自动检测未实装」的主因。
+  /// v2.1.9：冷启动不再受 6h 节流约束（云函数自有服务、无 GitHub 限流），
+  /// 节流仅用于前台恢复场景，避免「新版本发布后首次冷启动被跳过」。
   Future<UpdateResult?> autoCheckOnLaunch() async {
+    return _performAutoCheck(enforceThrottle: false);
+  }
+
+  /// v2.1.9：从后台恢复前台时触发的检测（30 分钟短节流）。
+  Future<UpdateResult?> autoCheckOnForeground() async {
+    return _performAutoCheck(enforceThrottle: true);
+  }
+
+  /// 自动检测统一实现。
+  Future<UpdateResult?> _performAutoCheck({required bool enforceThrottle}) async {
     final prefs = await SharedPreferences.getInstance();
     final now = DateTime.now().millisecondsSinceEpoch;
     final last = prefs.getInt(lastCheckKey) ?? 0;
-    if (!shouldRunAutoCheck(nowMs: now, lastCheckMs: last)) return null;
+    if (enforceThrottle &&
+        !shouldRunAutoCheck(
+            nowMs: now, lastCheckMs: last, interval: foregroundIntervalMs)) {
+      return null;
+    }
     final result = await AppUpdate.check();
     if (result.error != null) return null; // 静默降级，不写时间戳
     // 仅在请求成功后写时间戳：失败不惩罚下一次冷启动。

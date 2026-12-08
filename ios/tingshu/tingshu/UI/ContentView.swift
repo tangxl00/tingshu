@@ -6,6 +6,8 @@ struct ContentView: View {
     @State private var selectedTab = 1
     @State private var showPlayer = false
     @Environment(\.appContainer) private var container
+    /// v2.1.9：从后台恢复前台时触发短节流更新检测（冷启动走 .task 无条件检测）。
+    @Environment(\.scenePhase) private var scenePhase
     /// build 21 · 反馈 3（增强 1）：启动恢复只跑一次
     @State private var didRestoreOnLaunch = false
     /// v2.1.3：自动更新检测独立守卫——与原启动恢复守卫分离，避免恢复流程卡住
@@ -145,6 +147,19 @@ struct ContentView: View {
             guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
                 else { return }
             await restoreLastSession()
+        }
+        // v2.1.9：从后台恢复前台时补一次更新检测（30 分钟短节流，AppUpdate 内部）。
+        // 冷启动已由上面的 .task 无条件检测；这里覆盖「App 常驻后台、新版本发布后
+        // 用户从后台切回」的场景。测试宿主跳过真网络。
+        .onChange(of: scenePhase) { _, newPhase in
+            guard newPhase == .active,
+                  ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+            else { return }
+            Task {
+                if let info = await AppUpdate.autoCheckOnForeground() {
+                    launchUpdateInfo = info
+                }
+            }
         }
     }
 

@@ -11,8 +11,8 @@ final class Build76FeatureTests: XCTestCase {
         // 沿用 Build51 的源码断言写法：测试 bundle 的 CFBundleVersion 与主 app 独立，
         // 必须读工程 Info.plist 源文件（升版本脚本会同步替换这里的 76 / 2.0.12）。
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>86</string>"), "Info.plist CFBundleVersion 必须为 86")
-        XCTAssertTrue(plist.contains("<string>2.1.8</string>"), "CFBundleShortVersionString 维持 2.1.8")
+        XCTAssertTrue(plist.contains("<string>87</string>"), "Info.plist CFBundleVersion 必须为 87")
+        XCTAssertTrue(plist.contains("<string>2.1.9</string>"), "CFBundleShortVersionString 维持 2.1.9")
     }
 
     func testRankTabOrderAndTitles() {

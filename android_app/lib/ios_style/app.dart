@@ -200,6 +200,16 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         state == AppLifecycleState.hidden) {
       PlaybackManager.instance.flushProgress();
     }
+    // v2.1.9：从后台恢复前台时补一次更新检测（30 分钟短节流，checker 内部）。
+    // 冷启动已由 bootstrap 无条件检测；这里覆盖「App 常驻后台、新版本发布后
+    // 用户从后台切回」的场景。结果复用 launchUpdateResult 广播主动弹窗。
+    if (state == AppLifecycleState.resumed) {
+      unawaited(AutoUpdateChecker.instance.autoCheckOnForeground().then((result) {
+        if (result != null) {
+          AutoUpdateChecker.instance.launchUpdateResult.value = result;
+        }
+      }));
+    }
   }
 
   void _openPlayer() {

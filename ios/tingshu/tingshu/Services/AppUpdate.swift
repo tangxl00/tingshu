@@ -206,8 +206,13 @@ enum AppUpdate {
 
 // MARK: - v2.1.1：打开软件自动检测更新（静默）
 extension AppUpdate {
-    /// 自动检测节流窗口：6 小时（避免频繁冷启动反复打 GitHub API）。
+    /// 自动检测节流窗口：6 小时（保留供 shouldRunAutoCheck 纯函数与历史守卫使用）。
+    /// v2.1.9：冷启动不再受此约束——此前 6h 节流会把「新版本发布后首次冷启动」
+    /// 直接跳过，正是用户反馈 2.1.7 打开没提示、手动检查才弹 2.1.8 的根因。
     static let autoCheckInterval: TimeInterval = 6 * 60 * 60
+
+    /// v2.1.9：前台恢复检测的短节流窗口（30 分钟），避免频繁切后台反复请求。
+    static let foregroundCheckInterval: TimeInterval = 30 * 60
 
     /// 「有更新」标记 key——与 MineScreen 的 @AppStorage 同源。
     static let availableVersionKey = "updateAvailableVersion"
@@ -224,21 +229,45 @@ extension AppUpdate {
         return now - lastCheckAt >= interval
     }
 
-    /// 启动自动检测（v2.1.5：返回更新结果，供启动主动弹窗提示）。
+    /// 启动自动检测（v2.1.9：冷启动无条件检测，v2.1.5 起返回更新结果供主动弹窗）。
     /// - 有新版本：写「有更新」标记 + 返回 UpdateInfo 触发主动提示；
     /// - 无新版本：清除标记（升级完成后自动消失），返回 nil；
     /// - 网络失败：不动标记、不写节流时间戳（下次冷启动可立即重试），静默降级。
     ///
     /// v2.1.4 坑：先写时间戳再请求，一次网络失败会静默 6 小时——正是用户
     /// 反馈「自动检测未实装」的主因。改为成功后才写时间戳。
+    /// v2.1.9 坑：6h 节流让「新版本发布后首次冷启动」被跳过——用户反馈
+    /// 2.1.7 打开没提示、手动检查才弹 2.1.8。冷启动改为无条件请求云函数
+    /// （自有服务、0.3s、无 GitHub 限流），节流仅用于前台恢复场景。
     @MainActor
     @discardableResult
     static func autoCheckOnLaunch(defaults: UserDefaults = .standard) async -> UpdateInfo? {
+        return await performAutoCheck(defaults: defaults, enforceThrottle: false)
+    }
+
+    /// v2.1.9：从后台恢复前台时触发的检测（30 分钟短节流）。
+    /// 冷启动走 autoCheckOnLaunch（无条件）；前台恢复走这里，避免频繁切后台反复请求。
+    @MainActor
+    @discardableResult
+    static func autoCheckOnForeground(defaults: UserDefaults = .standard) async -> UpdateInfo? {
+        return await performAutoCheck(defaults: defaults, enforceThrottle: true)
+    }
+
+    /// 自动检测统一实现。
+    /// - enforceThrottle=false（冷启动）：跳过节流，直接请求；
+    /// - enforceThrottle=true（前台恢复）：30 分钟窗口内跳过。
+    @MainActor
+    private static func performAutoCheck(
+        defaults: UserDefaults,
+        enforceThrottle: Bool
+    ) async -> UpdateInfo? {
         let now = Date().timeIntervalSince1970
         let last = defaults.double(forKey: lastAutoCheckKey)
-        guard shouldRunAutoCheck(
-            now: now, lastCheckAt: last, interval: AppUpdate.autoCheckInterval
-        ) else { return nil }
+        if enforceThrottle {
+            guard shouldRunAutoCheck(
+                now: now, lastCheckAt: last, interval: foregroundCheckInterval
+            ) else { return nil }
+        }
         guard let info = try? await check() else { return nil }
         // 仅在请求成功后写时间戳：失败不惩罚下一次冷启动。
         defaults.set(now, forKey: lastAutoCheckKey)
