@@ -6,7 +6,7 @@ import XCTest
 /// 并叠加对所有音源通用的「B站取证」标签，用户看到误导性「播放失败」。
 /// 新行为：loader 层识别 PaidError 后直接置人话提示，statusObserver 优先消费，
 /// 不再拼装 AVFoundation 诊断。Android 端付费提示已正确，源码不变。
-/// 版本号 2.1.7 / build 85 / Android build 34。
+/// 版本号 2.1.8 / build 86 / Android build 35（守卫语义自 v2.1.7 起保持不变）。
 final class Build84FeatureTests: XCTestCase {
 
     // MARK: - iOS 付费错误拦截
@@ -72,26 +72,10 @@ final class Build84FeatureTests: XCTestCase {
 
     func testVersionLanding() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.1.7</string>"))
-        XCTAssertTrue(plist.contains("<string>85</string>"))
+        XCTAssertTrue(plist.contains("<string>2.1.8</string>"))
+        XCTAssertTrue(plist.contains("<string>86</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.1.7+34"))
-    }
-
-    // MARK: - 诊断（Xcode 26 源码断言失败定位，临时）
-
-    func testDiagnosticSourceParsing() throws {
-        let src = try Self.source("tingshu/Playback/PlaybackManager.swift")
-        let code = src.split(separator: "\n")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.hasPrefix("//") }
-            .joined(separator: "\n")
-        print("DIAG srcLen=\(src.count) codeLen=\(code.count) hasCR=\(src.contains("\r"))")
-        print("DIAG listenMs=\(code.contains("@ObservationIgnored private var listenStartMs"))")
-        print("DIAG gate=\(code.components(separatedBy: "guard !historyWriteSuppressed").count - 1)")
-        print("DIAG rebuildCall=\(code.contains("self?.rebuildForMirrorRetry()"))")
-        print("DIAG itemGuard=\(code.contains("item === self?.player.currentItem {"))")
-        print("DIAG finishedGuard=\(code.contains("finished === self?.player.currentItem"))")
+        XCTAssertTrue(pubspec.contains("version: 2.1.8+35"))
     }
 
     // MARK: - Helper

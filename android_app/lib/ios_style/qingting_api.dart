@@ -249,24 +249,56 @@ class QingtingApi {
     return '${c['v'] ?? '0'}';
   }
 
-  /// 章节：programId 作为 chapterId，index 0 基。
-  Future<List<AppChapter>> chapters(int albumId, {String? version, int page = 1}) async {
-    final v = version ?? await _version(albumId);
+  /// 站点每页固定 30 条；章节列表必须按 total 翻页拉全，不能只取第 1 页。
+  /// v2.1.8：此前只请求 page_index=1，431 集专辑仅显示前 30 章。
+  static const int chaptersPageSize = 30;
+  /// 站方 total 异常时最多翻 100 页（3000 章），防御性上限，避免无限请求。
+  static const int chaptersMaxPages = 100;
+
+  /// 单页原语：返回 (programs, total)，供全量分页与测试使用。
+  Future<Map<String, dynamic>> chaptersPage(int albumId, {
+    required String version,
+    required int page,
+  }) async {
     final res = await _dio.get<Map<String, dynamic>>(
       '/api/mobile/channels/$albumId/programs',
-      queryParameters: {'version': v, 'page_index': page},
+      queryParameters: {'version': version, 'page_index': page},
     );
-    final programs = (res.data?['programs'] as List?) ?? const [];
-    return programs.whereType<Map>().map((p) {
-      final pid = _asInt(p['programId']);
-      return AppChapter(
-        chapterId: pid,
-        index: 0,
-        title: '${p['title'] ?? ''}',
-        durationSec: p['duration'] as int?,
-        paid: isPaid(Map<String, dynamic>.from(p)),
-      );
-    }).toList();
+    return {
+      'programs': (res.data?['programs'] as List?) ?? const [],
+      'total': res.data?['total'],
+    };
+  }
+
+  /// 章节全量：按 total 循环翻页，返回该专辑全部节目（不再截断为 30 条）。
+  /// programId 作为 chapterId，index 0 基且跨页连续。
+  Future<List<AppChapter>> chapters(int albumId, {String? version}) async {
+    final v = version ?? await _version(albumId);
+    final all = <AppChapter>[];
+    var page = 1;
+    while (page <= chaptersMaxPages) {
+      final result = await chaptersPage(albumId, version: v, page: page);
+      final programs = (result['programs'] as List?) ?? const [];
+      for (final p in programs.whereType<Map>()) {
+        final pid = _asInt(p['programId']);
+        all.add(AppChapter(
+          chapterId: pid,
+          index: all.length,
+          title: '${p['title'] ?? ''}',
+          durationSec: p['duration'] as int?,
+          paid: isPaid(Map<String, dynamic>.from(p)),
+        ));
+      }
+      final total = result['total'];
+      if (total is int && total > 0) {
+        if (all.length >= total) break;
+      } else if (programs.length < chaptersPageSize) {
+        break;
+      }
+      if (programs.isEmpty) break;
+      page += 1;
+    }
+    return all;
   }
 
   /// 收费判定：saleStatus != free / fee > 0 / canPlay == false。

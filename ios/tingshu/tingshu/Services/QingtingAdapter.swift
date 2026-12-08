@@ -311,16 +311,43 @@ enum QingtingAdapter {
 
     // MARK: - 章节
 
-    static func chapters(albumId: Int64, version: String? = nil, page: Int = 1) async throws -> [Program] {
+    /// 站点每页固定 30 条；章节列表必须按 total 翻页拉全，不能只取第 1 页。
+    /// v2.1.8：此前 chapters() 只请求 page_index=1，431 集专辑仅显示前 30 章。
+    static let chaptersPageSize = 30
+    /// 站方 total 异常时最多翻 100 页（3000 章），防御性上限，避免无限请求。
+    static let chaptersMaxPages = 100
+
+    /// 单页原语：保留按页拉取能力，供全量分页与测试使用。
+    static func chaptersPage(albumId: Int64, version: String, page: Int) async throws -> ProgramsResponse {
+        let encoded = version.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? version
+        let url = "https://webapi.qtfm.cn/api/mobile/channels/\(albumId)/programs?version=\(encoded)&page_index=\(page)"
+        let data = try await requestData(url)
+        return try JSONDecoder().decode(ProgramsResponse.self, from: data)
+    }
+
+    /// 章节全量：按 total 循环翻页，返回该专辑全部节目（不再截断为 30 条）。
+    static func chapters(albumId: Int64, version: String? = nil) async throws -> [Program] {
         // 不能在 ?? 右侧直接写 try? await（Swift 判定默认值表达式不支持并发），先显式解析。
         let resolvedVersion: String
         if let version { resolvedVersion = version }
         else { resolvedVersion = (try? await channelVersion(albumId: albumId)) ?? "0" }
-        let v = resolvedVersion
-        let encoded = v.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? v
-        let url = "https://webapi.qtfm.cn/api/mobile/channels/\(albumId)/programs?version=\(encoded)&page_index=\(page)"
-        let data = try await requestData(url)
-        return try JSONDecoder().decode(ProgramsResponse.self, from: data).programs ?? []
+
+        var all: [Program] = []
+        var page = 1
+        while page <= chaptersMaxPages {
+            let response = try await chaptersPage(albumId: albumId, version: resolvedVersion, page: page)
+            let batch = response.programs ?? []
+            all.append(contentsOf: batch)
+            // 站点以 total 报总数；无 total 时以「不足一页」为终止条件。
+            if let total = response.total, total > 0 {
+                if all.count >= total { break }
+            } else if batch.count < chaptersPageSize {
+                break
+            }
+            if batch.isEmpty { break }
+            page += 1
+        }
+        return all
     }
 
     /// 章节是否收费：saleStatus != "free" 或 fee > 0 或 canPlay == false。
