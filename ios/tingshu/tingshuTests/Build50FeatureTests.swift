@@ -122,10 +122,10 @@ final class Build50FeatureTests: XCTestCase {
     /// Build29RegressionTests 守卫；此处复核 Info.plist）。
     func testBuild50Version() throws {
         let plist = try Self.loadSource("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>87</string>"),
-                      "Info.plist CFBundleVersion 必须为 87")
-        XCTAssertTrue(plist.contains("<string>2.1.9</string>"),
-                      "Info.plist CFBundleShortVersionString 维持 2.1.9")
+        XCTAssertTrue(plist.contains("<string>88</string>"),
+                      "Info.plist CFBundleVersion 必须为 88")
+        XCTAssertTrue(plist.contains("<string>2.1.10</string>"),
+                      "Info.plist CFBundleShortVersionString 维持 2.1.10")
     }
 
     /// v2.0.4 守卫：发现页音源下拉须包含悦听——v2.0.2 虽接通了

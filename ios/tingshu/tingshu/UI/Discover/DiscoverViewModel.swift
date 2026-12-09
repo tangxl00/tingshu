@@ -163,6 +163,10 @@ final class DiscoverViewModel {
         if error is ConnectionRetryExhaustedError { return true }
         if let urlError = error as? URLError {
             if urlError.code == .cancelled { return true }
+            // v2.1.10：badURL(-1000) 为网络层偶发的 URL 解析失败（服务端实测正常），
+            // 与 cancelled 同属可恢复瞬时故障，纳入一次应用层重试；不改
+            // RetryConfig.connectionErrorCodes（该集合专管传输层且已有守卫断言）。
+            if urlError.code == .badURL { return true }
             return RetryConfig.isConnectionError(urlError)
         }
         return false
@@ -212,6 +216,11 @@ final class DiscoverViewModel {
         // 映射成人话 + 规避建议（换音源），避免用户误以为 App 故障。
         if let urlError = error as? URLError, urlError.code == .secureConnectionFailed {
             return "安全连接失败：该音源服务器暂时无法建立加密连接，请稍后重试或切换其他音源"
+        }
+        // v2.1.10：badURL(-1000) 原文案是英文，用户只见「加载失败：bad URL」无法理解。
+        // 该错误为网络层偶发的 URL 解析失败（非音源故障），映射到可操作中文提示。
+        if let urlError = error as? URLError, urlError.code == .badURL {
+            return "网络异常，请重试或切换网络"
         }
         // v2.1.3：cancelled 原文案是英文，用户只见「加载失败：cancelled」无法理解。
         // 该错误为视图/任务取消导致的请求中断，映射到可操作中文提示。

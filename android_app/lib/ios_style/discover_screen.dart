@@ -72,7 +72,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         text.contains('handshake') ||
         text.contains('network') ||
         text.contains('cancel') ||
-        text.contains('dioexception');
+        text.contains('dioexception') ||
+        // v2.1.10：网络层偶发的 URL 解析失败（bad URL / badurl）纳入一次自动重试。
+        text.contains('bad url') ||
+        text.contains('badurl');
   }
 
   Future<void> _load({bool refresh = true, bool autoRetry = false}) async {
@@ -112,7 +115,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         return;
       }
       setState(() {
-        _error = '$e';
+        // v2.1.10：bad URL 英文原文映射成中文，避免用户看到「bad URL」束手无策。
+        final text = '$e'.toLowerCase();
+        _error = (text.contains('bad url') || text.contains('badurl'))
+            ? '网络异常，请重试或切换网络'
+            : '$e';
         _loading = false;
       });
     }
