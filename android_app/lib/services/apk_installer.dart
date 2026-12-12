@@ -41,8 +41,8 @@ class ApkInstaller {
       'download',
       <String, dynamic>{'url': url, 'fileName': fileName},
     );
-    if (res == null) {
-      throw const PlatformException(
+      if (res == null) {
+      throw PlatformException(
         code: 'DOWNLOAD_FAILED',
         message: '下载返回为空',
       );
@@ -50,7 +50,7 @@ class ApkInstaller {
     final path = res['path'] as String? ?? '';
     final size = (res['size'] as num?)?.toInt() ?? 0;
     if (path.isEmpty) {
-      throw const PlatformException(
+      throw PlatformException(
         code: 'DOWNLOAD_FAILED',
         message: '下载路径为空',
       );

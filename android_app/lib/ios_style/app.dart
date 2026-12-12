@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/app_meta.dart';
 import '../core/network/bili_client.dart';
 import '../services/apk_installer.dart';
+import '../services/app_update.dart';
 import '../services/auto_update_checker.dart';
 import '../services/browser.dart';
 import '../services/home_shortcuts.dart';
