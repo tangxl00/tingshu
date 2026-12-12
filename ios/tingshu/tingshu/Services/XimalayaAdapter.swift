@@ -314,9 +314,9 @@ enum XimalayaAdapter {
         let status = keyBytes.withUnsafeBytes { keyPtr in
             raw.withUnsafeBytes { inPtr in
                 output.withUnsafeMutableBytes { outPtr in
-                    CCCrypt(kCCDecrypt,
-                            kCCAlgorithmAES,
-                            kCCOptionECBMode,
+                    CCCrypt(CCOperation(kCCDecrypt),
+                            CCAlgorithm(kCCAlgorithmAES),
+                            CCOptions(kCCOptionECBMode),
                             keyPtr.baseAddress, kCCKeySizeAES128,
                             nil,
                             inPtr.baseAddress, raw.count,
