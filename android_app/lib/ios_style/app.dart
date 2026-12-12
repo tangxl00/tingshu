@@ -166,6 +166,21 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   // v2.2.5：启动/回前台不再弹更新弹窗；检测只写 availableVersion 供红点使用。
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached ||
+        state == AppLifecycleState.hidden) {
+      PlaybackManager.instance.flushProgress();
+    }
+    // v2.1.9：从后台恢复前台时补一次更新检测（30 分钟短节流，checker 内部）。
+    // 冷启动已由 bootstrap 无条件检测；这里覆盖「App 常驻后台、新版本发布后
+    // 用户从后台切回」的场景。v2.2.5 只写标记不弹窗。
+    if (state == AppLifecycleState.resumed) {
+      unawaited(AutoUpdateChecker.instance.autoCheckOnForeground());
+    }
+  }
+
   void _openPlayer() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(

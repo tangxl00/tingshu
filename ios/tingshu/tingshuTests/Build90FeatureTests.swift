@@ -35,8 +35,11 @@ final class Build90FeatureTests: XCTestCase {
         XCTAssertTrue(mine.contains("dismissedVersion != info.displayVersion"),
                       "同版本已暂缓时不再自动弹窗")
         let root = try Self.source("tingshu/UI/ContentView.swift")
-        XCTAssertTrue(root.contains("dismissedVersion != info.displayVersion"),
-                      "启动/前台自动检测须尊重暂不更新记忆")
+        // v2.2.5：启动/前台不再弹窗，暂不更新记忆只在「我的」主动检查面板内生效。
+        XCTAssertFalse(root.contains("launchUpdateInfo"),
+                       "启动不得弹窗，故无启动弹窗状态")
+        XCTAssertTrue(root.contains("_ = await AppUpdate.autoCheckOnLaunch()"),
+                      "冷启动仍须触发检测写红点")
     }
 
     func testAndroidDismissedVersionGuard() throws {
@@ -45,8 +48,11 @@ final class Build90FeatureTests: XCTestCase {
                       "安卓「我的」页须持久化暂不更新版本")
         XCTAssertTrue(mine.contains("'暂不更新'"), "安卓须有暂不更新按钮")
         let root = try Self.source("../../android_app/lib/ios_style/app.dart")
-        XCTAssertTrue(root.contains("prefs.getString('updateDismissedVersion')"),
-                      "安卓启动弹窗须尊重暂不更新记忆")
+        // v2.2.5：安卓启动不再弹窗，暂不更新记忆只在「我的」主动检查面板内生效。
+        XCTAssertFalse(root.contains("launchUpdateResult"),
+                       "启动不得弹窗，故无弹窗广播")
+        XCTAssertTrue(root.contains("unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch())"),
+                      "冷启动仍须触发检测写红点")
     }
 
     // MARK: - 三按钮（对齐读书：立即更新 / 备用直链 / 暂不更新）

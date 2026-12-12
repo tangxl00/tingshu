@@ -2,11 +2,10 @@ import XCTest
 @testable import tingshu
 
 /// v2.2.5 守卫：启动/回前台不主动弹窗，仅红点引导；用户主动点「检查更新」才弹面板。
-/// - iOS ContentView：系统 .alert 升级为自定义覆盖层 launchUpdateDialog
-/// - 三按钮：立即更新（镜像优先）/ GitHub 备用直链 / 暂不更新
-/// - Android app.dart：AlertDialog 由「稍后/立即更新」升级为三按钮
-/// - 「暂不更新」记忆（updateDismissedVersion）语义不变，红点仍保留
-/// - 版本号 2.2.3 / build 92 / Android build 41
+/// - iOS ContentView：移除 launchUpdateInfo/launchUpdateDialog，只触发检测写红点
+/// - Android app.dart：移除 launchUpdateResult 广播与 showDialog，保留 availableVersion 红点
+/// - 「暂不更新」记忆仍在「我的」主动检查面板内生效，红点语义不变
+/// - 当前版本 2.2.5 / build 94 / Android 2.2.5+43
 final class Build92FeatureTests: XCTestCase {
 
     // MARK: - v2.2.5：启动/回前台不主动弹窗，只保留红点引导

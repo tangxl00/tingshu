@@ -49,8 +49,9 @@ final class Build87FeatureTests: XCTestCase {
                       "须监听 scenePhase 才能感知前台恢复")
         XCTAssertTrue(src.contains(".onChange(of: scenePhase)"),
                       "须通过 onChange 监听 scenePhase 变化")
-        XCTAssertTrue(src.contains("if let info = await AppUpdate.autoCheckOnForeground()"),
-                      "前台恢复须消费短节流检测结果")
+        // v2.2.5：前台只触发检测写标记，不消费结果弹窗。
+        XCTAssertTrue(src.contains("_ = await AppUpdate.autoCheckOnForeground()"),
+                      "前台恢复须触发短节流检测")
         // 测试宿主跳过真网络。
         let onChangeIdx = src.range(of: ".onChange(of: scenePhase)")?.lowerBound
         let callIdx = src.range(of: "AppUpdate.autoCheckOnForeground()")?.lowerBound

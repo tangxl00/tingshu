@@ -86,10 +86,10 @@ final class Build81FeatureTests: XCTestCase {
         let src = try Self.source("tingshu/UI/ContentView.swift")
         XCTAssertTrue(src.contains("didAutoCheckOnLaunch"),
                       "自动检测须有独立守卫，不与启动恢复共用")
-        XCTAssertTrue(src.contains("if let info = await AppUpdate.autoCheckOnLaunch()"),
+        XCTAssertTrue(src.contains("_ = await AppUpdate.autoCheckOnLaunch()"),
                       "自动检测须用非结构化 Task 优先发起")
         // 关键顺序：autoCheckOnLaunch 必须出现在 restoreLastSession 之前
-        let autoIdx = src.range(of: "if let info = await AppUpdate.autoCheckOnLaunch()")?.lowerBound
+        let autoIdx = src.range(of: "_ = await AppUpdate.autoCheckOnLaunch()")?.lowerBound
         let restoreIdx = src.range(of: "await restoreLastSession()")?.lowerBound
         XCTAssertNotNil(autoIdx)
         XCTAssertNotNil(restoreIdx)
@@ -100,8 +100,8 @@ final class Build81FeatureTests: XCTestCase {
 
     func testAndroidAutoUpdateCheckAtBootstrapHead() throws {
         let src = try Self.source("../../android_app/lib/ios_style/app.dart")
-        XCTAssertTrue(src.contains("unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch().then((result) {"))
-        let autoIdx = src.range(of: "unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch().then((result) {")?.lowerBound
+        XCTAssertTrue(src.contains("unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch())"))
+        let autoIdx = src.range(of: "unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch())")?.lowerBound
         let waitIdx = src.range(of: "await Future.wait([")?.lowerBound
         XCTAssertNotNil(autoIdx)
         XCTAssertNotNil(waitIdx)
@@ -109,7 +109,7 @@ final class Build81FeatureTests: XCTestCase {
             XCTAssertLessThan(a, w, "自动检测须前置到本地存储加载之前")
         }
         // 只允许一处发起，避免重复
-        XCTAssertEqual(src.components(separatedBy: "unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch().then((result) {").count - 1,
+        XCTAssertEqual(src.components(separatedBy: "unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch())").count - 1,
                        1, "bootstrap 内自动检测只应发起一次")
     }
 
