@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/app_meta.dart';
 import '../core/network/bili_client.dart';
+import '../services/apk_installer.dart';
 import '../services/auto_update_checker.dart';
 import '../services/browser.dart';
 import '../services/home_shortcuts.dart';
@@ -168,10 +170,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   bool get _hasUpdateBadge =>
       _availableVersion.isNotEmpty && _availableVersion != AppMeta.version;
 
-  void _onLaunchUpdate() {
+  void _onLaunchUpdate() async {
     final result = AutoUpdateChecker.instance.launchUpdateResult.value;
     if (!mounted || result == null) return;
     AutoUpdateChecker.instance.launchUpdateResult.value = null;
+    // v2.2.1：对齐「读书」——「暂不更新」记忆，同版本不再主动弹窗（红点仍保留）。
+    final prefs = await SharedPreferences.getInstance();
+    final dismissed = prefs.getString('updateDismissedVersion') ?? '';
+    if (dismissed == (result.latestVersion ?? '')) return;
+    if (!mounted) return;
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -181,16 +188,36 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('稍后')),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(ctx);
-              final url = result.apkDownloadUrl;
-              if (url != null) Browser.open(url);
+              unawaited(_installFromLaunch(result));
             },
-            child: const Text('去下载'),
+            child: const Text('立即更新'),
           ),
         ],
       ),
     );
+  }
+
+  /// v2.2.1：启动弹窗「立即更新」——应用内直接下载并安装，失败回退浏览器。
+  Future<void> _installFromLaunch(UpdateResult result) async {
+    final url = result.apkDownloadUrl;
+    if (url == null || url.isEmpty) return;
+    try {
+      if (ApkInstaller.isSupported) {
+        final dl = await ApkInstaller.download(
+          url: url,
+          fileName: 'tingyou-${result.latestVersion ?? 'update'}.apk',
+        );
+        await ApkInstaller.install(dl.path);
+        return;
+      }
+    } on PlatformException catch (_) {
+      // 回退浏览器直链
+    } catch (_) {
+      // 回退浏览器直链
+    }
+    await Browser.open(url);
   }
 
   @override

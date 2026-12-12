@@ -15,6 +15,8 @@ struct MineScreen: View {
     @State private var mirrorIndex = 0
     @State private var showingMessage = false
     @State private var updateMessage = ""
+    // v2.2.1：对齐「读书」——暂不更新记忆（同版本不再弹出）
+    @AppStorage("updateDismissedVersion") private var dismissedVersion = ""
     // v2.0.5：缓存清理模块
     @State private var cacheBytes: Int64 = 0
     @State private var showClearCacheConfirm = false
@@ -115,7 +117,7 @@ struct MineScreen: View {
                         Task { await checkUpdate() }
                     } label: {
                         HStack {
-                            Label("检查更新", systemImage: "arrow.triangle.2.circlepath")
+                            Label(checkingUpdate ? "正在检查…" : "检查更新", systemImage: "arrow.triangle.2.circlepath")
                             // v2.0.13：有更新时常驻提示
                             if hasNewerVersion {
                                 Text("有更新")
@@ -130,7 +132,7 @@ struct MineScreen: View {
                             if checkingUpdate {
                                 ProgressView()
                             } else {
-                                Text("当前 v\(UpdateInfo.currentVersion) · 对比 GitHub Release")
+                                Text("当前 v\(UpdateInfo.currentVersion) · 中转加速，GitHub 归档")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -200,13 +202,18 @@ struct MineScreen: View {
             let info = try await AppUpdate.check()
             updateInfo = info
             if info.hasNewer {
-                showDownloadURL = false
-                showUpdateDialog = true
-                // v2.0.13：记住目标版本，「检查更新」行常驻「有更新」提示
+                // v2.2.1：记住目标版本，「检查更新」行常驻「有更新」提示
                 updateAvailableVersion = info.displayVersion
+                // v2.2.1：对齐「读书」——「暂不更新」记忆，同版本不再自动弹窗
+                showDownloadURL = false
+                showUpdateDialog = dismissedVersion != info.displayVersion
+                if !showUpdateDialog {
+                    updateMessage = "已暂不更新 v\(info.displayVersion)，可点此重新查看"
+                    showingMessage = true
+                }
             } else {
                 updateAvailableVersion = ""
-                updateMessage = "已是最新版本"
+                updateMessage = "已是最新版本 v\(UpdateInfo.currentVersion) · 中转加速，GitHub 归档"
                 showingMessage = true
             }
         } catch {
@@ -333,28 +340,49 @@ struct MineScreen: View {
                     .padding(.top, 4)
                 }
 
+                // v2.2.1：对齐「读书」三按钮——立即更新（主）/ GitHub 备用直链 / 暂不更新
+                Button {
+                    openDownload(for: info)
+                } label: {
+                    Text(info.ipaUrl == nil
+                         ? "前往下载 · v\(info.displayVersion)"
+                         : "立即更新 · v\(info.displayVersion)")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Color.primary)
+                        .foregroundStyle(Color(uiColor: .systemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .padding(.top, 18)
+
                 HStack(spacing: 12) {
                     Button {
                         showUpdateDialog = false
+                        if let u = URL(string: info.htmlUrl) {
+                            UIApplication.shared.open(u)
+                        }
                     } label: {
-                        Text("稍后")
+                        Text("GitHub 备用直链")
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
                             .background(Color(uiColor: .secondarySystemBackground))
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
                     Button {
-                        openDownload(for: info)
+                        // v2.2.1：「暂不更新」——记住版本，同版本不再自动弹窗
+                        dismissedVersion = info.displayVersion
+                        showUpdateDialog = false
+                        updateMessage = "已暂不更新 v\(info.displayVersion)"
+                        showingMessage = true
                     } label: {
-                        Text(info.ipaUrl == nil ? "前往下载" : "下载 iOS 安装包")
+                        Text("暂不更新")
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .background(Color.primary)
-                            .foregroundStyle(Color(uiColor: .systemBackground))
+                            .background(Color(uiColor: .secondarySystemBackground))
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
                 }
-                .padding(.top, 18)
+                .padding(.top, 8)
             }
             .padding(22)
             .background(Color(uiColor: .systemBackground))

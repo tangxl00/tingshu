@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- v2.2.1：应用内直接安装 APK 的文件路径；download() 首选外部私有目录 -->
+    <external-files-path name="downloads" path="downloads/" />
+    <!-- 外部目录不可用时回退到内部缓存目录 -->
+    <cache-path name="cache_downloads" path="downloads/" />
+</paths>

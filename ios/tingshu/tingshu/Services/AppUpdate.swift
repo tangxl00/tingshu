@@ -144,17 +144,31 @@ enum AppUpdate {
     ]
     private static let fallbackURL = "https://github.com/tangxl00/tingshu/releases/latest"
 
-    /// 依次尝试各 API 源，首个成功即返回；全部失败抛最后一个错误。
+    /// v2.2.1：对齐「读书」双保险——遍历全部 API 源，取版本最高者。
+    ///
+    /// 中转源（云函数）元数据可能滞后；只看首个成功源会把新版本误判为「已是最新」。
+    /// 因此所有源都请求，以版本号最高者为准；全部失败才抛错。
     static func check() async throws -> UpdateInfo {
+        var best: UpdateInfo?
         var lastError: Error = UpdateError.badJSON
         for api in apiURLs {
             do {
-                return try await fetch(from: api)
+                let info = try await fetch(from: api)
+                let candidate = info.iosVersion ?? info.latestVersion
+                if let bestCandidate = best {
+                    let bestVersion = bestCandidate.iosVersion ?? bestCandidate.latestVersion
+                    if compare(candidate, bestVersion) > 0 {
+                        best = info
+                    }
+                } else {
+                    best = info
+                }
             } catch {
                 lastError = error
             }
         }
-        throw lastError
+        guard let best else { throw lastError }
+        return best
     }
 
     /// 单个源的检查更新请求与解析（原 check 逻辑，参数化 URL）。

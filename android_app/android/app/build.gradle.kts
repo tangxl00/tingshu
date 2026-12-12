@@ -70,3 +70,8 @@ android {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // v2.2.1：应用内安装 APK 需要 FileProvider（androidx.core）
+    implementation("androidx.core:core-ktx:1.13.1")
+}

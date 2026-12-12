@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/app_meta.dart';
+import '../services/apk_installer.dart';
 import '../services/app_update.dart';
 import '../services/auto_update_checker.dart';
 import '../services/feedback_service.dart';
@@ -28,6 +31,19 @@ class _MineScreenState extends State<MineScreen> {
   int _cacheBytes = 0;
   /// v2.0.13：检查更新发现新版本后记住目标版本，在「检查更新」行常驻「有更新」提示。
   String _updateAvailableVersion = '';
+
+  // v2.2.1：对齐「读书」的检查更新设置——页内常驻面板 + 三按钮 + 暂不更新记忆。
+  /// 手动检查结果（供页内面板展示，不随弹窗销毁）。
+  UpdateResult? _updateResult;
+  /// 是否展开检查更新面板（读书：页内展开而非遮罩弹窗）。
+  bool _updatePanelOpen = false;
+  /// 失败/无更新消息（面板内消息行，不再用 toast 一闪而过）。
+  String _updateMessage = '';
+  /// 当前选中的下载镜像索引。
+  int _mirrorIndex = 0;
+  /// 下载安装中（显示进度）。
+  bool _installing = false;
+  static const _dismissedKey = 'updateDismissedVersion';
 
   @override
   void initState() {
@@ -93,104 +109,232 @@ class _MineScreenState extends State<MineScreen> {
     }
   }
 
+  /// v2.2.1：对齐「读书」——检查结果落到页内常驻面板，不再用遮罩弹窗。
   Future<void> _checkUpdate(BuildContext context) async {
     if (_checking) return;
-    setState(() => _checking = true);
+    setState(() {
+      _checking = true;
+      _updateMessage = '';
+    });
     final result = await AppUpdate.check();
-    if (!context.mounted) return;
+    if (!mounted) return;
     setState(() => _checking = false);
+
     if (result.error != null) {
-      _toast(context, result.error!);
+      // 失败：面板内消息行显示原因（读书：不静默吞）
+      setState(() {
+        _updateResult = null;
+        _updatePanelOpen = false;
+        _updateMessage = '检查更新失败：${result.error}';
+      });
       return;
     }
     if (!result.hasNewer) {
       await AutoUpdateChecker.instance.clear();
-      _updateAvailableVersion = '';
-      _toast(context, '已是最新版本');
+      setState(() {
+        _updateAvailableVersion = '';
+        _updatePanelOpen = false;
+        _updateResult = result;
+        _updateMessage = '已是最新版本 v${AppMeta.version} · 中转加速，GitHub 归档';
+      });
       return;
     }
-    // v2.0.13：记住目标版本，检查更新行常驻「有更新」提示（升级后自动消失）
-    // v2.1.1：统一经 AutoUpdateChecker 写入，prefs + 广播同步。
+
+    // v2.0.13/v2.1.1：记住目标版本，行内常驻「有更新」提示（升级后自动消失）。
     final latest = result.latestVersion ?? '';
+    final prefs = await SharedPreferences.getInstance();
+    final dismissed = prefs.getString(_dismissedKey) ?? '';
     await AutoUpdateChecker.instance.markFromManualCheck(latest);
-    setState(() => _updateAvailableVersion = latest);
-    // v2.0.6：优先用国内镜像加速链接，镜像列表可在弹窗内切换（含原直链兜底）。
-    final candidates = result.apkCandidates;
-    int mirrorIndex = 0;
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('发现新版本'),
-          content: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '当前 ${AppMeta.version} → ${result.latestVersion ?? ''}\n\n'
-                  '${result.changelog ?? ''}',
-                  maxLines: 12,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (candidates.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  const Text('下载源（点选切换，镜像失败可换下一个）',
-                      style: TextStyle(fontSize: 12)),
-                  ...candidates.asMap().entries.map((e) {
-                    final idx = e.key;
-                    final isLast = idx == candidates.length - 1;
-                    final selected = mirrorIndex == idx;
-                    return InkWell(
-                      onTap: () => setDialogState(() => mirrorIndex = idx),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(
-                              selected ? Icons.check_circle : Icons.circle_outlined,
-                              size: 14,
-                              color: selected ? Colors.blue : Colors.grey,
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                '${isLast ? '原直链' : '加速 ${idx + 1}'} · ${e.value}',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  color: selected
-                                      ? Colors.black87
-                                      : Colors.grey,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }),
-                ],
-              ],
+    if (!mounted) return;
+    setState(() {
+      _updateAvailableVersion = latest;
+      _updateResult = result;
+      _mirrorIndex = 0;
+      // 「暂不更新」记忆：同版本且用户已暂缓时不自动展开，但仍可点行手动展开。
+      _updatePanelOpen = dismissed != latest;
+      _updateMessage = '';
+    });
+  }
+
+  /// v2.2.1：应用内直接下载并安装 APK（对齐读书 UpdaterPlugin）。
+  /// 下载到应用私有目录后用 FileProvider 拉起系统安装器；原生失败回退浏览器直链。
+  Future<void> _downloadAndInstall(UpdateResult info) async {
+    final candidates = info.apkCandidates;
+    if (candidates.isEmpty) return;
+    final idx = _mirrorIndex.clamp(0, candidates.length - 1).toInt();
+    final url = candidates[idx];
+    if (!mounted) return;
+    setState(() => _installing = true);
+    var handledByNative = false;
+    try {
+      if (ApkInstaller.isSupported) {
+        final dl = await ApkInstaller.download(
+          url: url,
+          fileName: 'tingyou-${info.latestVersion ?? 'update'}.apk',
+        );
+        final res = await ApkInstaller.install(dl.path);
+        handledByNative = true;
+        if (res.needPermission && mounted) {
+          _toast(context, '请允许「安装未知应用」后再次点击立即更新');
+        }
+      }
+    } on PlatformException catch (_) {
+      handledByNative = false; // 原生下载/安装失败 → 回退浏览器
+    } catch (_) {
+      handledByNative = false;
+    } finally {
+      if (mounted) setState(() => _installing = false);
+    }
+    if (!handledByNative && mounted) {
+      final ok = await Browser.open(url);
+      if (!ok) await Share.share(url);
+    }
+  }
+
+  /// v2.2.1：GitHub 备用直链（读书：中转不可用时用户主动选择）。
+  Future<void> _openGithubAsset(UpdateResult info) async {
+    final url = info.apkUrl;
+    if (url == null || url.isEmpty) return;
+    final ok = await Browser.open(url);
+    if (!ok) await Share.share(url);
+  }
+
+  /// v2.2.1：「暂不更新」——记住版本，同版本不再自动弹出面板。
+  Future<void> _dismissUpdate(String version) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_dismissedKey, version);
+    if (!mounted) return;
+    setState(() => _updatePanelOpen = false);
+  }
+
+  /// v2.2.1：读书式检查更新页内面板。
+  Widget _updatePanel(BuildContext context) {
+    final info = _updateResult;
+    if (info == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final candidates = info.apkCandidates;
+    final hasNewer = info.hasNewer;
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            hasNewer
+                ? '发现新版本 v${info.latestVersion ?? ''}'
+                : '已是最新版本',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: hasNewer ? theme.colorScheme.primary : null,
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('稍后'),
-            ),
-            TextButton(
-              onPressed: () async {
-                Navigator.pop(ctx);
-                if (candidates.isEmpty) return;
-                final url = candidates[mirrorIndex];
-                final ok = await Browser.open(url);
-                if (!ok) await Share.share(url);
-              },
-              child: const Text('下载安装'),
+          const SizedBox(height: 6),
+          Text(
+            '当前版本 v${AppMeta.version} → 最新版本 v${info.latestVersion ?? AppMeta.version}',
+            style: theme.textTheme.bodySmall,
+          ),
+          if (info.publishedAt != null) ...[
+            const SizedBox(height: 2),
+            Text('发布于 ${info.publishedAt}', style: theme.textTheme.bodySmall),
+          ],
+          if (hasNewer && (info.changelog ?? '').isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              info.changelog!,
+              maxLines: 10,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium,
             ),
           ],
-        ),
+          if (_updateMessage.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(_updateMessage,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.error)),
+          ],
+          if (hasNewer) ...[
+            const SizedBox(height: 12),
+            // 下载源切换（镜像优先，原直链兜底）
+            Text('下载源（点选切换，镜像失败可换下一个）',
+                style: theme.textTheme.labelSmall),
+            ...candidates.asMap().entries.map((e) {
+              final idx = e.key;
+              final isLast = idx == candidates.length - 1;
+              final selected = _mirrorIndex == idx;
+              return InkWell(
+                onTap: () => setState(() => _mirrorIndex = idx),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        selected ? Icons.check_circle : Icons.circle_outlined,
+                        size: 14,
+                        color: selected ? theme.colorScheme.primary : Colors.grey,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '${isLast ? '原直链' : '加速 ${idx + 1}'} · ${e.value}',
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: selected
+                                ? theme.colorScheme.onSurface
+                                : theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+            const SizedBox(height: 12),
+            // 三按钮：立即更新（主） / GitHub 备用直链 / 暂不更新
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _installing ? null : () => _downloadAndInstall(info),
+                icon: _installing
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.download_rounded),
+                label: Text(_installing
+                    ? '正在下载并安装…'
+                    : '立即更新 · ${info.latestVersion ?? ''}'),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => _openGithubAsset(info),
+                    child: const Text('GitHub 备用直链'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextButton(
+                    onPressed: () => _dismissUpdate(info.latestVersion ?? ''),
+                    child: const Text('暂不更新'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -365,13 +509,13 @@ class _MineScreenState extends State<MineScreen> {
                 color: Theme.of(context).colorScheme.primary),
             title: Row(
               children: [
-                const Text('检查更新'),
+                Text(_checking ? '正在检查…' : '检查更新'),
                 if (_hasNewerVersion)
                   Container(
                     margin: const EdgeInsets.only(left: 8),
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                     decoration: BoxDecoration(
-                      color: Colors.orange,
+                      color: const Color(0xFFFF4D4F),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: const Text('有更新',
@@ -380,7 +524,7 @@ class _MineScreenState extends State<MineScreen> {
               ],
             ),
             subtitle: Text(
-              '当前 v${AppMeta.version} · 对比 GitHub Release',
+              '当前 v${AppMeta.version} · 中转加速，GitHub 归档',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -393,9 +537,19 @@ class _MineScreenState extends State<MineScreen> {
                         strokeWidth: 2,
                         color: Theme.of(context).colorScheme.primary),
                   )
-                : null,
-            onTap: () => _checkUpdate(context),
+                : Icon(_updatePanelOpen
+                    ? Icons.expand_less
+                    : Icons.chevron_right),
+            onTap: () {
+              // 已展开时点行收起；否则触发检查（读书：点击检查后展开面板）。
+              if (_updatePanelOpen && _updateResult != null) {
+                setState(() => _updatePanelOpen = false);
+              } else {
+                _checkUpdate(context);
+              }
+            },
           ),
+          if (_updatePanelOpen) _updatePanel(context),
           const Divider(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),

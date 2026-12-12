@@ -119,11 +119,15 @@ class AppUpdate {
   static String get _downloadBase =>
       'https://github.com/$githubOwner/$githubRepo/releases/latest';
 
-  /// 检查最新版本：依次尝试各 API 源，首个成功即返回；全部失败返回带 error 结果。
+  /// v2.2.1：对齐「读书」双保险——遍历全部 API 源，取版本最高者。
+  ///
+  /// 中转源（云函数）元数据可能滞后；只看首个成功源会把新版本误判为「已是最新」。
+  /// 因此所有源都请求，以版本号最高者为准；全部失败才返回错误。
   static Future<UpdateResult> check() async {
     if (!configured) {
       return const UpdateResult(configured: false);
     }
+    UpdateResult? best;
     for (final apiUrl in apiUrls) {
       try {
         final resp = await Dio().get(
@@ -151,7 +155,7 @@ class AppUpdate {
         }
         final tag = '${data['tag_name'] ?? ''}';
         final published = '${data['published_at'] ?? ''}';
-        return UpdateResult(
+        final candidate = UpdateResult(
           configured: true,
           latestVersion: tag.isEmpty ? null : tag.replaceFirst(RegExp(r'^v'), ''),
           latestName: '${data['name'] ?? ''}',
@@ -160,10 +164,15 @@ class AppUpdate {
           apkUrl: apkUrl?.isEmpty == true ? null : apkUrl,
           publishedAt: published.length >= 10 ? published.substring(0, 10) : null,
         );
+        final cv = candidate.latestVersion ?? '';
+        final bv = best?.latestVersion ?? '';
+        if (best == null || _compareVersion(cv, bv) > 0) {
+          best = candidate;
+        }
       } catch (_) {
         continue;
       }
     }
-    return UpdateResult(configured: true, error: '检查更新失败，请稍后重试');
+    return best ?? UpdateResult(configured: true, error: '检查更新失败，请稍后重试');
   }
 }

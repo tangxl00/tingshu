@@ -15,6 +15,8 @@ struct ContentView: View {
     @State private var didAutoCheckOnLaunch = false
     /// v2.1.5：启动检测到新版本时主动弹窗提示（此前只写标记，用户感知不到）。
     @State private var launchUpdateInfo: UpdateInfo?
+    // v2.2.1：对齐「读书」——用户点「暂不更新」后同版本不再主动弹窗（红点仍保留）。
+    @AppStorage("updateDismissedVersion") private var dismissedVersion = ""
     /// v2.1.5：「我的」Tab 红点——与 MineScreen 同源的更新标记。
     @AppStorage("updateAvailableVersion") private var updateAvailableVersion = ""
     private var hasUpdateBadge: Bool {
@@ -85,7 +87,10 @@ struct ContentView: View {
             get: { launchUpdateInfo != nil },
             set: { if !$0 { launchUpdateInfo = nil } }
         )) {
-            Button("稍后") { launchUpdateInfo = nil }
+            Button("暂不更新") {
+                if let info = launchUpdateInfo { dismissedVersion = info.displayVersion }
+                launchUpdateInfo = nil
+            }
             Button("去下载") {
                 if let url = URL(string: launchUpdateInfo?.htmlUrl ?? "") {
                     UIApplication.shared.open(url)
@@ -129,7 +134,8 @@ struct ContentView: View {
                 didAutoCheckOnLaunch = true
                 Task {
                     // v2.1.5：拿到更新结果即主动弹窗；此前返回值被丢弃，用户看不到提示。
-                    if let info = await AppUpdate.autoCheckOnLaunch() {
+                    if let info = await AppUpdate.autoCheckOnLaunch(),
+                       dismissedVersion != info.displayVersion {
                         launchUpdateInfo = info
                     }
                 }
@@ -156,7 +162,8 @@ struct ContentView: View {
                   ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
             else { return }
             Task {
-                if let info = await AppUpdate.autoCheckOnForeground() {
+                if let info = await AppUpdate.autoCheckOnForeground(),
+                   dismissedVersion != info.displayVersion {
                     launchUpdateInfo = info
                 }
             }
