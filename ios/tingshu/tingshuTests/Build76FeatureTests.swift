@@ -12,7 +12,7 @@ final class Build76FeatureTests: XCTestCase {
         // 必须读工程 Info.plist 源文件（升版本脚本会同步替换这里的 76 / 2.0.12）。
         let plist = try Self.source("tingshu/Info.plist")
         XCTAssertTrue(plist.contains("<string>95</string>"), "Info.plist CFBundleVersion 必须为 95")
-        XCTAssertTrue(plist.contains("<string>2.2.5</string>"), "CFBundleShortVersionString 维持 2.2.5")
+        XCTAssertTrue(plist.contains("<string>2.2.6</string>"), "CFBundleShortVersionString 维持 2.2.6")
     }
 
     func testRankTabOrderAndTitles() {

@@ -28,8 +28,8 @@ targets:
       path: tingshu/Info.plist
       properties:
         CFBundleDisplayName: 听书
-        CFBundleShortVersionString: "2.2.5"
-        CFBundleVersion: "94"
+        CFBundleShortVersionString: "2.2.6"
+        CFBundleVersion: "95"
         CFBundleIconName: AppIcon
         UILaunchScreen: {}
         UIApplicationSceneManifest:

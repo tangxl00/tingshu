@@ -127,8 +127,8 @@ final class Build93FeatureTests: XCTestCase {
         let plist = try Self.source("tingshu/Info.plist")
         XCTAssertTrue(plist.contains("<string>95</string>"),
                       "Info.plist CFBundleVersion 必须为 95")
-        XCTAssertTrue(plist.contains("<string>2.2.5</string>"),
-                      "CFBundleShortVersionString 必须为 2.2.5")
+        XCTAssertTrue(plist.contains("<string>2.2.6</string>"),
+                      "CFBundleShortVersionString 必须为 2.2.6")
     }
 
     // MARK: - 工具
