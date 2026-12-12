@@ -157,7 +157,7 @@ enum AppUpdate {
                 let candidate = info.iosVersion ?? info.latestVersion
                 if let bestCandidate = best {
                     let bestVersion = bestCandidate.iosVersion ?? bestCandidate.latestVersion
-                    if compare(candidate, bestVersion) > 0 {
+                    if UpdateInfo.compare(candidate, bestVersion) > 0 {
                         best = info
                     }
                 } else {
