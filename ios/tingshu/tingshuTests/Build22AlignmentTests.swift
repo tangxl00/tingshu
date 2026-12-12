@@ -251,12 +251,13 @@ final class SourceEnabledStoreGuardTests: XCTestCase {
     }
 
     /// 关到只剩一个搜索源后，关闭最后一个被拒绝（状态不变）。
-    /// v2.2.4：五源；须关掉 B站、悦听、喜马拉雅与蜻蜓才到「最后一个」边界。
+    /// v2.2.4：五源；须关掉 B站、悦听、喜马拉雅与唔语蜻蜓才到「最后一个」边界。
     func testLastEnabledSourceCannotBeDisabled() {
         // 全新 suite：默认全开（v2.2.4 后 5 源）
         XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.BILI, false))
         XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.YTYSXS, false))
-        XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.QINGTING, false))
+        XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.XIMALAYA, false))
+        XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.WUYU_QINGTING, false))
         XCTAssertEqual(store.enabledSearchSources(), [SourceRegistry.TINGYOU])
 
         // 关最后一个：拒绝

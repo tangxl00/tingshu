@@ -98,8 +98,10 @@ final class Build29RegressionTests: XCTestCase {
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("tingyou.fm"), "听友FM 旧白名单不得丢失")
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("guoguo.org.cn"), "guoguo 旧白名单不得丢失")
         XCTAssertFalse(PinnedDomainAllowlist.isAllowed("www.yitingshu.com"), "易听书已下架（v2.0.1），域名须摘除")
-        XCTAssertFalse(PinnedDomainAllowlist.isAllowed("aod.cos.tx.xmcdn.com"), "易听书音频 CDN 须摘除")
-        XCTAssertFalse(PinnedDomainAllowlist.isAllowed("imagev2.xmcdn.com"), "易听书封面域须摘除")
+        // v2.2.4 喜马拉雅接入：xmcdn.com 后缀域重新纳入放行（封面/音频 CDN 必需）。
+        // 易听书站点仍保持下架；此处仅恢复 CDN 域，便于喜马拉雅链路使用。
+        XCTAssertTrue(PinnedDomainAllowlist.isAllowed("aod.cos.tx.xmcdn.com"), "喜马拉雅音频 CDN 须放行")
+        XCTAssertTrue(PinnedDomainAllowlist.isAllowed("imagev2.xmcdn.com"), "喜马拉雅封面域须放行")
     }
 
     // MARK: - R8 · 导入书数据模型对既有源仍正常读写（meta 字段 lightweight migration）

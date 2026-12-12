@@ -11,7 +11,7 @@ import CommonCrypto
 ///   → data.mainInfo / data.anchorInfo / data.tracksInfo。
 /// - 章节：GET www.ximalaya.com/revision/album/getTracksList?albumId=...&pageNum=N&sort=0
 ///   → data.tracks[]、data.trackTotalCount。每页固定 30 条，按 total 翻页。
-///   禁止改回 /revision/album/v1/getTracksList（返回 webtk缺失）。
+///   禁止改回旧版 v1 章节接口（返回 webtk缺失）。
 /// - 播放：GET www.ximalaya.com/mobile-playpage/track/v3/baseInfo/{albumId}
 ///   ?device=web&trackId=...&trackQualityLevel=1&reqId=毫秒时间戳
 ///   → trackInfo.playUrlList[].url 为 AES-128-ECB 密文（URL-safe Base64）。
