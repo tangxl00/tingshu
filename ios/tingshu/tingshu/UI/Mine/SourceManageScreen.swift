@@ -115,7 +115,7 @@ final class SourceManageModel {
         Row(id: SourceRegistry.YTYSXS, name: "悦听", note: "本地索引"),
         // v2.2.4：旧 QINGTING 不在可选清单展示，仅保留存量书架兼容。
         Row(id: SourceRegistry.XIMALAYA, name: "喜马拉雅", note: nil),
-        Row(id: SourceRegistry.WUYU_QINGTING, name: "蜻蜓FM", note: "唔语链路"),
+        Row(id: SourceRegistry.WUYU_QINGTING, name: "蜻蜓FM", note: nil),
         Row(id: SourceRegistry.IMPORT, name: "导入", note: "不参与搜索与检测"),
     ]
 

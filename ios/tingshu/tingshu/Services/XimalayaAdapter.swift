@@ -239,15 +239,49 @@ enum XimalayaAdapter {
         return (result.data?.tracks ?? [], result.data?.trackTotalCount)
     }
 
+    /// 并发上限：首页拿到 total 后并行拉剩余页，避免 200 页串行导致「加载缓慢」。
+    static let chaptersConcurrency = 6
+
+    /// v2.2.5：先取第 1 页拿 total，再按页并发拉全并保序；单页失败不拖垮整体
+    ///（返回已成功页 + 缺口），彻底消除串行等待造成的「加载缓慢/cancelled」。
     static func chapters(albumId: Int64) async throws -> [Track] {
+        let first = try await chaptersPage(albumId: albumId, page: 1)
+        var pages: [Int: [Track]] = [1: first.tracks]
+        let total = first.total ?? 0
+        let needed = total > 0
+            ? min(Int(ceil(Double(total) / Double(chaptersPageSize))), chaptersMaxPages)
+            : (first.tracks.count < chaptersPageSize ? 1 : chaptersMaxPages)
+
+        guard needed > 1 else { return first.tracks }
+
+        // 并发按页拉取；失败页留空，不抛出，保证整体可用。
+        // 按 chaptersConcurrency 分批（批次内并发、批次间串行），避开在并发闭包里
+        // 捕获并修改共享计数器（Swift 6 并发隔离），同时把并发度限制在安全范围。
+        var fetched: [Int: [Track]] = [:]
+        var batchStart = 2
+        while batchStart <= needed {
+            let end = min(batchStart + chaptersConcurrency - 1, needed)
+            let range = batchStart...end
+            batchStart = end + 1
+            let groupResult = await withTaskGroup(of: (Int, [Track]).self) { group in
+                for p in range {
+                    group.addTask {
+                        let tracks = (try? await chaptersPage(albumId: albumId, page: p))?.tracks ?? []
+                        return (p, tracks)
+                    }
+                }
+                var local: [Int: [Track]] = [:]
+                for await (page, tracks) in group { local[page] = tracks }
+                return local
+            }
+            fetched.merge(groupResult) { _, new in new }
+        }
+        pages.merge(fetched) { _, new in new }
+
         var all: [Track] = []
-        var page = 1
-        while page <= chaptersMaxPages {
-            let batch = try await chaptersPage(albumId: albumId, page: page)
-            all.append(contentsOf: batch.tracks)
-            if let total = batch.total, total > 0, all.count >= total { break }
-            if batch.tracks.isEmpty || batch.tracks.count < chaptersPageSize { break }
-            page += 1
+        for page in 1...needed {
+            guard let batch = pages[page], !batch.isEmpty else { continue }
+            all.append(contentsOf: batch)
         }
         return all
     }

@@ -11,14 +11,14 @@ final class Build50FeatureTests: XCTestCase {
 
     // MARK: - v2.0.2 · 悦听重新接入 + 易听书保持下架
 
-    /// 音源基准守卫：发现页可选音源顺序（v2.2.4 喜马拉雅 + 唔语蜻蜓接入后五源）。
+    /// 音源基准守卫：发现页可选音源顺序（v2.2.5 喜马拉雅 + 唔语蜻蜓接入后五源）。
     /// 易听书已下架，不得回归；旧 qingting 仅存量书架兼容，不进入可选清单。
     func testDiscoverCatalogMatchesPcThreeSourceBaseline() {
         XCTAssertEqual(DiscoverCatalog.sourceOptions.map(\.id),
                        [SourceRegistry.TINGYOU, SourceRegistry.BILI,
                         SourceRegistry.YTYSXS, SourceRegistry.XIMALAYA,
                         SourceRegistry.WUYU_QINGTING],
-                       "发现页音源清单须为五源（v2.2.4）")
+                       "发现页音源清单须为五源（v2.2.5）")
         XCTAssertFalse(DiscoverCatalog.sourceOptions.contains { $0.id == "yitingshu" },
                        "易听书已下架，不得出现在发现页音源清单")
         XCTAssertTrue(DiscoverCatalog.categories(for: "yitingshu").isEmpty,
@@ -29,12 +29,12 @@ final class Build50FeatureTests: XCTestCase {
         // 搜索源三处注册一致性由 Build22AlignmentTests 守卫，此处不重复
     }
 
-    /// 证书白名单守卫：v2.2.4 喜马拉雅接入后 ximalaya.com / xmcdn.com 后缀放行，
+    /// 证书白名单守卫：v2.2.5 喜马拉雅接入后 ximalaya.com / xmcdn.com 后缀放行，
     /// 易听书站点域保持摘除；fail-closed 仍对仿冒后缀域生效。
     func testPinnedAllowlistAdmitsBuild50Hosts() {
         XCTAssertFalse(PinnedDomainAllowlist.isAllowed("www.yitingshu.com"),
                       "易听书已下架（v2.0.1），站点页主机须摘除")
-        // v2.2.4 喜马拉雅：web API / 封面 CDN / 音频直链 CDN
+        // v2.2.5 喜马拉雅：web API / 封面 CDN / 音频直链 CDN
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("www.ximalaya.com"))
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("pc.ximalaya.com"))
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("imagev2.xmcdn.com"))
@@ -122,10 +122,10 @@ final class Build50FeatureTests: XCTestCase {
     /// Build29RegressionTests 守卫；此处复核 Info.plist）。
     func testBuild50Version() throws {
         let plist = try Self.loadSource("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>93</string>"),
+        XCTAssertTrue(plist.contains("<string>94</string>"),
                       "Info.plist CFBundleVersion 必须为 93")
-        XCTAssertTrue(plist.contains("<string>2.2.4</string>"),
-                      "Info.plist CFBundleShortVersionString 维持 2.2.4")
+        XCTAssertTrue(plist.contains("<string>2.2.5</string>"),
+                      "Info.plist CFBundleShortVersionString 维持 2.2.5")
     }
 
     /// v2.0.4 守卫：发现页音源下拉须包含悦听——v2.0.2 虽接通了

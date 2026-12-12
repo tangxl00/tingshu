@@ -98,7 +98,7 @@ final class Build29RegressionTests: XCTestCase {
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("tingyou.fm"), "听友FM 旧白名单不得丢失")
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("guoguo.org.cn"), "guoguo 旧白名单不得丢失")
         XCTAssertFalse(PinnedDomainAllowlist.isAllowed("www.yitingshu.com"), "易听书已下架（v2.0.1），域名须摘除")
-        // v2.2.4 喜马拉雅接入：xmcdn.com 后缀域重新纳入放行（封面/音频 CDN 必需）。
+        // v2.2.5 喜马拉雅接入：xmcdn.com 后缀域重新纳入放行（封面/音频 CDN 必需）。
         // 易听书站点仍保持下架；此处仅恢复 CDN 域，便于喜马拉雅链路使用。
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("aod.cos.tx.xmcdn.com"), "喜马拉雅音频 CDN 须放行")
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("imagev2.xmcdn.com"), "喜马拉雅封面域须放行")
@@ -178,9 +178,9 @@ final class Build29RegressionTests: XCTestCase {
             XCTFail("project.yml 不可读：\(ymlPath)")
             return
         }
-        XCTAssertEqual(Self.yamlFirstValue(of: "MARKETING_VERSION", in: yml), "2.2.4",
-                       "project.yml MARKETING_VERSION 必须为 2.2.4（升版本时同步改此断言）")
-        XCTAssertEqual(Self.yamlFirstValue(of: "CURRENT_PROJECT_VERSION", in: yml), "93",
+        XCTAssertEqual(Self.yamlFirstValue(of: "MARKETING_VERSION", in: yml), "2.2.5",
+                       "project.yml MARKETING_VERSION 必须为 2.2.5（升版本时同步改此断言）")
+        XCTAssertEqual(Self.yamlFirstValue(of: "CURRENT_PROJECT_VERSION", in: yml), "94",
                        "project.yml CURRENT_PROJECT_VERSION 必须为 93（升版本时同步改此断言）")
     }
 

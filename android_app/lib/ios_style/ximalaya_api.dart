@@ -176,27 +176,62 @@ class XimalayaApi {
     };
   }
 
+  /// v2.2.5：并发上限（首页拿 total 后并行拉剩余页，消除串行「加载缓慢」）。
+  static const int chaptersConcurrency = 6;
+
+  /// v2.2.5：首页拿 total 后分批并发拉全并保序；单页失败留空不拖垮整体。
   Future<List<AppChapter>> chapters(int albumId) async {
-    final all = <AppChapter>[];
-    var page = 1;
-    while (page <= chaptersMaxPages) {
-      final result = await chaptersPage(albumId, page: page);
-      final tracks = (result['tracks'] as List?) ?? const [];
-      for (final t in tracks.whereType<Map>()) {
-        all.add(AppChapter(
+    final first = await chaptersPage(albumId, page: 1);
+    final firstTracks = (first['tracks'] as List?) ?? const [];
+    final total = first['total'];
+    final int needed = (total is int && total > 0)
+        ? (total / chaptersPageSize).ceil().clamp(1, chaptersMaxPages).toInt()
+        : (firstTracks.length < chaptersPageSize ? 1 : chaptersMaxPages);
+    if (needed <= 1) return _toChapters([firstTracks]);
+
+    final pages = <int, List>{1: firstTracks};
+    var batchStart = 2;
+    while (batchStart <= needed) {
+      final end = (batchStart + chaptersConcurrency - 1).clamp(batchStart, needed).toInt();
+      final batch = <int, List>{};
+      await Future.wait(
+        List.generate(end - batchStart + 1, (i) => batchStart + i).map((p) async {
+          try {
+            final r = await chaptersPage(albumId, page: p);
+            batch[p] = (r['tracks'] as List?) ?? const [];
+          } catch (_) {
+            batch[p] = const [];
+          }
+        }),
+      );
+      pages.addAll(batch);
+      batchStart = end + 1;
+    }
+
+    final ordered = <Map>[];
+    for (var p = 1; p <= needed; p++) {
+      final tracks = pages[p];
+      if (tracks != null && tracks.isNotEmpty) {
+        ordered.addAll(tracks.whereType<Map>());
+      }
+    }
+    return _toChapters([ordered]);
+  }
+
+  List<AppChapter> _toChapters(List<List> groups) {
+    final out = <AppChapter>[];
+    for (final group in groups) {
+      for (final t in group.whereType<Map>()) {
+        out.add(AppChapter(
           chapterId: _asInt(t['trackId']),
-          index: all.length,
+          index: out.length,
           title: '${t['title'] ?? ''}',
           durationSec: t['duration'] as int?,
           paid: _asBool(t['isPaid']),
         ));
       }
-      final total = result['total'];
-      if (total is int && total > 0 && all.length >= total) break;
-      if (tracks.isEmpty || tracks.length < chaptersPageSize) break;
-      page += 1;
     }
-    return all;
+    return out;
   }
 
   // MARK: - 播放

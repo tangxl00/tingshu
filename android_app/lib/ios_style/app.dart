@@ -2,17 +2,12 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/app_meta.dart';
 import '../core/network/bili_client.dart';
-import '../services/apk_installer.dart';
-import '../services/app_update.dart';
 import '../services/auto_update_checker.dart';
-import '../services/browser.dart';
 import '../services/home_shortcuts.dart';
 import '../services/source_config.dart';
 import 'audio_handler.dart';
@@ -39,12 +34,9 @@ Future<void> bootstrap() async {
   // AudioService.init 的 6s 超时、本地存储加载等串行阻塞，冷启动进入「我的」
   // 页时检测尚未发起（用户反馈未触发）。unawaited 不阻塞启动，6h 节流在
   // AutoUpdateChecker 内部，结果经 ValueNotifier 广播给徽标。
-  // v2.1.5：结果同时写入 launchUpdateResult，HomeShell 监听后主动弹窗提示。
-  unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch().then((result) {
-    if (result != null) {
-      AutoUpdateChecker.instance.launchUpdateResult.value = result;
-    }
-  }));
+  // v2.2.5：只触发检测写「有更新」标记 + 我的页红点，不主动弹窗。
+  // 用户需主动进「我的」→「检查更新」才看到更新面板。
+  unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch());
 
   await Future.wait([
     LocalStore.instance.load(),
@@ -153,18 +145,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     final checker = AutoUpdateChecker.instance;
     checker.availableVersion.addListener(_onUpdateChanged);
-    checker.launchUpdateResult.addListener(_onLaunchUpdate);
     _availableVersion = checker.availableVersion.value;
-    if (checker.launchUpdateResult.value != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _onLaunchUpdate());
-    }
   }
 
   @override
   void dispose() {
     final checker = AutoUpdateChecker.instance;
     checker.availableVersion.removeListener(_onUpdateChanged);
-    checker.launchUpdateResult.removeListener(_onLaunchUpdate);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -176,105 +163,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   bool get _hasUpdateBadge =>
       _availableVersion.isNotEmpty && _availableVersion != AppMeta.version;
 
-  void _onLaunchUpdate() async {
-    final result = AutoUpdateChecker.instance.launchUpdateResult.value;
-    if (!mounted || result == null) return;
-    AutoUpdateChecker.instance.launchUpdateResult.value = null;
-    // v2.2.1：对齐「读书」——「暂不更新」记忆，同版本不再主动弹窗（红点仍保留）。
-    final prefs = await SharedPreferences.getInstance();
-    final dismissed = prefs.getString('updateDismissedVersion') ?? '';
-    if (dismissed == (result.latestVersion ?? '')) return;
-    if (!mounted) return;
-    // v2.2.3：启动/回前台弹窗对齐「读书」——versionLine + changelog + 三按钮，
-    // 与「我的」页检查更新面板同源（立即更新 / GitHub 备用直链 / 暂不更新）。
-    final date = result.publishedAt ?? '';
-    final versionLine = 'v${AppMeta.version} → v${result.latestVersion ?? ''}'
-        '${date.isEmpty ? '' : ' · $date'}';
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('发现新版本'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(versionLine),
-              const SizedBox(height: 12),
-              Text((result.changelog ?? '').isEmpty ? '暂无更新说明' : result.changelog!),
-            ],
-          ),
-        ),
-        actions: [
-          // 暂不更新：记住版本，同版本不再主动弹窗（红点仍保留）。
-          TextButton(
-            onPressed: () async {
-              await prefs.setString('updateDismissedVersion', result.latestVersion ?? '');
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('暂不更新'),
-          ),
-          // GitHub 备用直链（中转/镜像不可用时使用）。
-          TextButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              final url = result.apkUrl ?? result.htmlUrl;
-              if (url != null && url.isNotEmpty) unawaited(Browser.open(url));
-            },
-            child: const Text('GitHub 备用直链'),
-          ),
-          // 立即更新：应用内下载安装，失败回退浏览器。
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              unawaited(_installFromLaunch(result));
-            },
-            child: const Text('立即更新'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// v2.2.1：启动弹窗「立即更新」——应用内直接下载并安装，失败回退浏览器。
-  Future<void> _installFromLaunch(UpdateResult result) async {
-    final url = result.apkDownloadUrl;
-    if (url == null || url.isEmpty) return;
-    try {
-      if (ApkInstaller.isSupported) {
-        final dl = await ApkInstaller.download(
-          url: url,
-          fileName: 'tingyou-${result.latestVersion ?? 'update'}.apk',
-        );
-        await ApkInstaller.install(dl.path);
-        return;
-      }
-    } on PlatformException catch (_) {
-      // 回退浏览器直链
-    } catch (_) {
-      // 回退浏览器直链
-    }
-    await Browser.open(url);
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached ||
-        state == AppLifecycleState.hidden) {
-      PlaybackManager.instance.flushProgress();
-    }
-    // v2.1.9：从后台恢复前台时补一次更新检测（30 分钟短节流，checker 内部）。
-    // 冷启动已由 bootstrap 无条件检测；这里覆盖「App 常驻后台、新版本发布后
-    // 用户从后台切回」的场景。结果复用 launchUpdateResult 广播主动弹窗。
-    if (state == AppLifecycleState.resumed) {
-      unawaited(AutoUpdateChecker.instance.autoCheckOnForeground().then((result) {
-        if (result != null) {
-          AutoUpdateChecker.instance.launchUpdateResult.value = result;
-        }
-      }));
-    }
-  }
+  // v2.2.5：启动/回前台不再弹更新弹窗；检测只写 availableVersion 供红点使用。
 
   void _openPlayer() {
     Navigator.of(context).push(

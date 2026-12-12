@@ -1,7 +1,7 @@
 import XCTest
 @testable import tingshu
 
-/// v2.2.4 · build 93 守卫：
+/// v2.2.5 · build 94 守卫：
 /// 1. 双端接入喜马拉雅 + 唔语蜻蜓FM，旧 qingting 从所有用户可选清单隐藏；
 /// 2. 喜马拉雅非 v1 章节 / baseInfo reqId / AES-128-ECB 解密链路固化；
 /// 3. 双端发现页、音源管理、路由、播放、白名单逐项对齐；
@@ -125,10 +125,10 @@ final class Build93FeatureTests: XCTestCase {
 
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>93</string>"),
+        XCTAssertTrue(plist.contains("<string>94</string>"),
                       "Info.plist CFBundleVersion 必须为 93")
-        XCTAssertTrue(plist.contains("<string>2.2.4</string>"),
-                      "CFBundleShortVersionString 必须为 2.2.4")
+        XCTAssertTrue(plist.contains("<string>2.2.5</string>"),
+                      "CFBundleShortVersionString 必须为 2.2.5")
     }
 
     // MARK: - 工具

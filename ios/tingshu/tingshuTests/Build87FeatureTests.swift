@@ -108,8 +108,11 @@ final class Build87FeatureTests: XCTestCase {
             let tail = String(app[r...])
             XCTAssertTrue(tail.contains("autoCheckOnForeground()"),
                           "resumed 分支须调用前台短节流检测")
-            XCTAssertTrue(tail.contains("launchUpdateResult.value = result"),
-                          "前台检测结果须复用广播主动弹窗")
+            // v2.2.5：回前台只触发检测写标记，不再写弹窗广播。
+            XCTAssertTrue(tail.contains("autoCheckOnForeground()"),
+                          "前台检测不得写弹窗广播——仅写红点标记")
+            XCTAssertFalse(tail.contains("launchUpdateResult"),
+                           "前台检测结果不得触发主动弹窗")
         }
     }
 
@@ -129,10 +132,10 @@ final class Build87FeatureTests: XCTestCase {
 
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.2.4</string>"))
-        XCTAssertTrue(plist.contains("<string>93</string>"))
+        XCTAssertTrue(plist.contains("<string>2.2.5</string>"))
+        XCTAssertTrue(plist.contains("<string>94</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.2.4+42"))
+        XCTAssertTrue(pubspec.contains("version: 2.2.5+43"))
     }
 
     // MARK: - Helpers

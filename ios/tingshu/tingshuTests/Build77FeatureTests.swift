@@ -12,8 +12,8 @@ import XCTest
 final class Build77FeatureTests: XCTestCase {
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>93</string>"), "Info.plist CFBundleVersion 必须为 93")
-        XCTAssertTrue(plist.contains("<string>2.2.4</string>"), "CFBundleShortVersionString 维持 2.2.4")
+        XCTAssertTrue(plist.contains("<string>94</string>"), "Info.plist CFBundleVersion 必须为 93")
+        XCTAssertTrue(plist.contains("<string>2.2.5</string>"), "CFBundleShortVersionString 维持 2.2.5")
     }
 
     func testQingtingSourceRegistered() {
@@ -23,7 +23,7 @@ final class Build77FeatureTests: XCTestCase {
         XCTAssertEqual(SourceRegistry.displayName(src: "wuyu_qingting"), "蜻蜓FM")
         XCTAssertTrue(SourceRegistry.isKnown(src: "qingting"))
         XCTAssertTrue(SourceRegistry.isKnown(src: "wuyu_qingting"))
-        // v2.2.4：旧 qingting 仅存量书架兼容，面向用户的选择项是 wuyu_qingting。
+        // v2.2.5：旧 qingting 仅存量书架兼容，面向用户的选择项是 wuyu_qingting。
         XCTAssertFalse(SourceEnabledStore.searchSources.contains("qingting"))
         XCTAssertFalse(DiscoverCatalog.sourceOptions.map(\.id).contains("qingting"))
         XCTAssertTrue(SourceEnabledStore.searchSources.contains("wuyu_qingting"))

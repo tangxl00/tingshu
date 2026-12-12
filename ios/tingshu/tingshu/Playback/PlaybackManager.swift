@@ -1325,7 +1325,9 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                     PlaybackManager.describePlaybackError($0, source: failedSource)
                 } ?? "播放失败，请稍后重试"
                 var diagnostic = [playerRecord, loaderRecord].compactMap { $0 }
-                if !diagnostic.isEmpty {
+                // v2.2.5：B站取证标记仅用于 B站音源；此前无条件插入导致喜马拉雅/
+                // 蜻蜓等音源播放失败时串出「B站取证」误导文案。
+                if !diagnostic.isEmpty, failedSource == SourceRegistry.BILI {
                     diagnostic.insert("B站取证：截图反馈此段", at: 0)
                 }
                 // build 46 · 反馈 1 增强：loader 元信息（HTTP 状态/Content-Type/
@@ -1454,7 +1456,10 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         ]
         if let loaderRecord { diagnostic.append(loaderRecord) }
         if let meta = takeLoaderMetaRecord() { diagnostic.append(meta) }
-        diagnostic.insert("B站取证：截图反馈此段", at: 0)
+        // v2.2.5：同 statusObserver 分支，B站取证标记限定 B站音源。
+        if currentAlbum?.source == SourceRegistry.BILI {
+            diagnostic.insert("B站取证：截图反馈此段", at: 0)
+        }
         let fullMessage = "加载超时，请重试 [诊断] " + diagnostic.joined(separator: " | ")
         playbackWatchdog = nil
         Task { @MainActor [weak self] in

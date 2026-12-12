@@ -231,8 +231,10 @@ enum QingtingAdapter {
             "https://webapi.qtfm.cn/api/mobile/categories/new/\(categoryId)?sex=female",
             "https://webapi.qingting.fm/api/mobile/categories/new/\(categoryId)?sex=female",
         ]
-        for source in jsonSources {
-            if let albums = try? await categoryBooksFromJSON(source, categoryId: categoryId, sourceId: source), !albums.isEmpty {
+        // v2.2.5：循环变量曾用 `source`，遮蔽函数参数 source（wuyu_qingting），
+        // 导致分类专辑的 source 被写成接口 URL，详情页 chapters 落入 unsupportedURL(-1002)。
+        for endpoint in jsonSources {
+            if let albums = try? await categoryBooksFromJSON(endpoint, categoryId: categoryId, sourceId: source), !albums.isEmpty {
                 return albums
             }
         }

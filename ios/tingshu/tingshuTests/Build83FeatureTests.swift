@@ -76,15 +76,15 @@ final class Build83FeatureTests: XCTestCase {
 
     func testIOSContentViewShowsLaunchUpdatePrompt() throws {
         let src = try Self.source("tingshu/UI/ContentView.swift")
-        XCTAssertTrue(src.contains("launchUpdateInfo"),
-                      "须持有启动检测结果并驱动弹窗")
-        XCTAssertTrue(src.contains("if let info = await AppUpdate.autoCheckOnLaunch()"),
-                      "须消费自动检测返回值")
-        // v2.2.3：启动弹窗由系统 .alert 升级为自定义覆盖层（读书三按钮形式）。
-        XCTAssertTrue(src.contains("launchUpdateInfo"),
-                      "启动检测到更新须主动提示（覆盖层由 launchUpdateInfo 驱动）")
-        XCTAssertTrue(src.contains("launchUpdateDialog(info)"),
-                      "启动弹窗须渲染读书式三按钮覆盖层")
+        // v2.2.5：启动/回前台不再主动弹窗，仅触发检测写「我的」红点标记。
+        XCTAssertTrue(src.contains("AppUpdate.autoCheckOnLaunch()"),
+                      "冷启动仍须触发自动检测（写红点标记）")
+        XCTAssertFalse(src.contains("launchUpdateInfo"),
+                       "不得持有启动弹窗状态——启动不主动弹窗")
+        XCTAssertFalse(src.contains("launchUpdateDialog"),
+                       "不得渲染启动弹窗——由用户主动进「我的」检查更新")
+        XCTAssertTrue(src.contains("hasUpdateBadge"),
+                      "须保留「我的」Tab 红点引导")
     }
 
     func testAndroidAutoCheckReturnsResultForPrompt() throws {
@@ -99,10 +99,13 @@ final class Build83FeatureTests: XCTestCase {
             XCTAssertLessThan(c, s, "时间戳写入必须在请求成功之后")
         }
         let app = try Self.source("../../android_app/lib/ios_style/app.dart")
-        XCTAssertTrue(app.contains("launchUpdateResult.value = result"),
-                      "启动结果须写入广播字段")
-        XCTAssertTrue(app.contains("showDialog<void>"),
-                      "启动检测到更新须主动弹窗提示")
+        // v2.2.5：Android 启动/回前台不再写弹窗广播、不再主动弹窗。
+        XCTAssertFalse(app.contains("launchUpdateResult"),
+                       "不得写启动弹窗广播——启动不主动弹窗")
+        XCTAssertFalse(app.contains("showDialog<void>"),
+                       "启动不得主动 showDialog——由用户进「我的」检查更新")
+        XCTAssertTrue(app.contains("autoCheckOnLaunch()"),
+                      "冷启动仍须触发检测（写红点标记）")
     }
 
     // MARK: - 需求 3：「我的」Tab 红点
@@ -137,10 +140,10 @@ final class Build83FeatureTests: XCTestCase {
 
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.2.4</string>"))
-        XCTAssertTrue(plist.contains("<string>93</string>"))
+        XCTAssertTrue(plist.contains("<string>2.2.5</string>"))
+        XCTAssertTrue(plist.contains("<string>94</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.2.4+42"))
+        XCTAssertTrue(pubspec.contains("version: 2.2.5+43"))
     }
 
     // MARK: - Helpers

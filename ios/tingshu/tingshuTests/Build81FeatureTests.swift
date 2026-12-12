@@ -15,7 +15,7 @@ final class Build81FeatureTests: XCTestCase {
     func testIOSDiscoverDerivesFromRegistry() throws {
         let reg = try Self.source("tingshu/Services/SourceRegistry.swift")
         XCTAssertTrue(reg.contains("static let discoverSources: [String] = [TINGYOU, BILI, YTYSXS, XIMALAYA, WUYU_QINGTING]"),
-                      "注册表须有发现页音源唯一真源，且包含 v2.2.4 五源")
+                      "注册表须有发现页音源唯一真源，且包含 v2.2.5 五源")
         let src = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
         XCTAssertTrue(src.contains("SourceRegistry.discoverSources.compactMap"),
                       "下拉须从注册表派生，禁止逐源手写 if 分支（蜻蜓FM 遗漏教训）")
@@ -28,7 +28,7 @@ final class Build81FeatureTests: XCTestCase {
         XCTAssertTrue(reg.contains("static const List<String> discoverSources = ["),
                       "安卓注册表须有发现页音源唯一真源")
         XCTAssertTrue(reg.contains("tingyou, bili, ytysxs, ximalaya, wuyuQingting"),
-                      "安卓发现页清单须包含 v2.2.4 五源")
+                      "安卓发现页清单须包含 v2.2.5 五源")
         let src = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
         XCTAssertTrue(src.contains("SourceRegistry.discoverSources"),
                       "下拉须从注册表派生，禁止逐源手写 if 分支")
@@ -117,10 +117,10 @@ final class Build81FeatureTests: XCTestCase {
 
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.2.4</string>"))
-        XCTAssertTrue(plist.contains("<string>93</string>"))
+        XCTAssertTrue(plist.contains("<string>2.2.5</string>"))
+        XCTAssertTrue(plist.contains("<string>94</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.2.4+42"))
+        XCTAssertTrue(pubspec.contains("version: 2.2.5+43"))
     }
 
     // MARK: - Helpers

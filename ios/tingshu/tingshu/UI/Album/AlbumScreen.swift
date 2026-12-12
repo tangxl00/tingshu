@@ -220,8 +220,11 @@ struct AlbumScreen: View {
         }
         .navigationTitle(album.title)
         .navigationBarTitleDisplayMode(.large)
+        // v2.2.5：章节加载改非结构化 Task——`.task` 会随视图重渲染/滚动取消，
+        // 喜马拉雅等分页音源多页串行时更容易撞上取消，表现为「章节加载失败：cancelled」。
+        // 用独立 Task 承载，不继承视图取消传播；isLoading 由 loadChapters 自身收口。
         .task {
-            await loadChapters()
+            Task { await loadChapters() }
         }
         // build 36 · 反馈 6 + build 54：章节列表就绪后定位——
         // 优先「本书正在播放的章」，其次「本书历史章」。
@@ -362,6 +365,10 @@ struct AlbumScreen: View {
                 detailPath: album.detailPath)
         } catch let error as PaidChapterException {
             loadError = "该专辑为付费内容，已拦截"
+        } catch let urlError as URLError where urlError.code == .cancelled {
+            // v2.2.5：不向用户透出英文「cancelled」——请求被取消时给出可重试的中文提示。
+            loadError = "章节加载中断，请下拉或重新进入重试"
+            print("Album chapters cancelled (\(album.source)): \(urlError)")
         } catch {
             loadError = "章节加载失败：\(error.localizedDescription)"
             print("Album load error (\(album.source)): \(error)")

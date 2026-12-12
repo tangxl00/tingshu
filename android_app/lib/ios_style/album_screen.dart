@@ -72,7 +72,11 @@ class _AlbumScreenState extends State<AlbumScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = '章节加载失败：$e';
+        // v2.2.5：不向用户透出英文 cancelled/DioException 原文。
+        final text = e.toString();
+        _error = text.contains('CancelledError') || text.toLowerCase().contains('cancel')
+            ? '章节加载中断，请重新进入重试'
+            : '章节加载失败：$e';
         _loading = false;
       });
     }

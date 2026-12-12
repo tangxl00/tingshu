@@ -117,7 +117,7 @@ final class Build51FeatureTests: XCTestCase {
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("file.hgeuz.cn"))
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("api.bilibili.com"))
         XCTAssertFalse(PinnedDomainAllowlist.isAllowed("www.yitingshu.com"), "易听书已下架（v2.0.1）")
-        // v2.2.4 喜马拉雅接入：xmcdn.com 后缀域须放行；仿冒域仍在上面 fail-closed。
+        // v2.2.5 喜马拉雅接入：xmcdn.com 后缀域须放行；仿冒域仍在上面 fail-closed。
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("aod.cos.tx.xmcdn.com"), "喜马拉雅音频 CDN 须放行")
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("xmcdn.com"), "喜马拉雅 CDN 后缀域须放行")
     }
@@ -125,8 +125,8 @@ final class Build51FeatureTests: XCTestCase {
     /// 版本升位：b51 双处一致（project.yml 由 Build29 守卫，此处复核 Info.plist）
     func testBuild51Version() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>93</string>"), "Info.plist CFBundleVersion 必须为 93")
-        XCTAssertTrue(plist.contains("<string>2.2.4</string>"), "CFBundleShortVersionString 维持 2.2.4")
+        XCTAssertTrue(plist.contains("<string>94</string>"), "Info.plist CFBundleVersion 必须为 93")
+        XCTAssertTrue(plist.contains("<string>2.2.5</string>"), "CFBundleShortVersionString 维持 2.2.5")
     }
 
     // MARK: - 工具

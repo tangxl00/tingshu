@@ -2,7 +2,7 @@
 
 iOS 原生 SwiftUI 移植版，与安卓 v1.3.3（com.tingyou.app）功能对齐。沙箱内仅完成源码编写，编译与测试由 GitHub Actions macOS runner 执行。
 
-> **版本状态（以本节为准）**：当前版本 **2.2.4 (build 93)**。本文件下方 §1–§10 写于 v1.3.3/build 27 时期，其中版本号、测试数量、音源清单等历史口径已过时；§11 及之后各 build 章节按时间追加，记录了后续变更。**凡与本节冲突之处，以本节及 `ios/tingshu/project.yml`、`Info.plist` 为准。**
+> **版本状态（以本节为准）**：当前版本 **2.2.5 (build 94)**。本文件下方 §1–§10 写于 v1.3.3/build 27 时期，其中版本号、测试数量、音源清单等历史口径已过时；§11 及之后各 build 章节按时间追加，记录了后续变更。**凡与本节冲突之处，以本节及 `ios/tingshu/project.yml`、`Info.plist` 为准。**
 >
 > - 真实版本号：`project.yml` 的 `MARKETING_VERSION: 1.4.4` / `CURRENT_PROJECT_VERSION: 59`，CI 打包产物名由归档 Info.plist 动态生成（`TingYou-unsigned-1.4.4-59.ipa`），不再硬编码。
 > - 在役音源：听友 FM（tingyou）、B 站（bili）、易听书（yitingshu）。ting15 / ting08 / ting59 / mekui / aikeu / 悦听（ytysxs）已陆续下架，§7 中的相关描述为历史状态。
@@ -357,3 +357,12 @@ b48 真机复测反馈两项遗留问题，本 build 修复。
 - 新增 `wuyu_qingting` 入口，复用已验证 `search.qtfm.cn` / `webapi.qtfm.cn` 链路；旧 `qingting` 常量、适配器与路由仅保留存量书架兼容，从搜索、发现页、音源管理全部用户可选清单隐藏。
 - `PinnedDomainAllowlist` 后缀域新增 `ximalaya.com` / `xmcdn.com`；fail-closed 语义不变。
 - 版本落点：MARKETING_VERSION 2.2.4 / CURRENT_PROJECT_VERSION 93；守卫 Build93FeatureTests 固化双端清单、路由、播放、AES 解密与版本断言。
+
+## 14. v2.2.5 · build 94：启动不弹窗 / 音源链路修复
+
+- `ContentView` 冷启动与回前台不再赋 `launchUpdateInfo`、不再渲染启动更新覆盖层；只触发 `autoCheckOnLaunch` / `autoCheckOnForeground` 写「有更新」标记与「我的」Tab 红点，用户主动进「我的」→「检查更新」才展开面板。Android `app.dart` 同步移除 `launchUpdateResult` 广播与 `showDialog`，保留 `availableVersion` 红点监听。
+- 修复蜻蜓 FM 章节 `NSURLErrorDomain -1002`：`QingtingAdapter.categoryBooks` 的 `for source in jsonSources` 循环变量遮蔽函数参数，把接口 URL 写成专辑 source，进入详情后 `chapters(src: URL)` 落入 `unsupportedURL`。循环变量改名 `endpoint`，`sourceId` 传函数参数 `wuyu_qingting`。
+- 喜马拉雅章节：`XimalayaAdapter.chapters` 由纯串行分页改为「首页取 total → 分批并发（`chaptersConcurrency=6`）拉剩余页并保序」，单页失败留空不拖垮整体；Android `XimalayaApi.chapters` 同步用 `Future.wait` 并发。`AlbumScreen` 章节加载改非结构化 `Task` 脱离视图取消传播，`URLError.cancelled` 显示中文「章节加载中断，请重新进入重试」。
+- `PlaybackManager` 两处「B站取证：截图反馈此段」诊断插入加音源判断（仅 `SourceRegistry.BILI`），消除喜马拉雅/蜻蜓播放失败串出 B站诊断。
+- 音源管理「蜻蜓FM」备注由「唔语链路」改为 nil（双端）；`wuyu_qingting` 标识保留在内部。
+- 版本落点：MARKETING_VERSION 2.2.5 / CURRENT_PROJECT_VERSION 94 / Android 2.2.5+43；Build94FeatureTests 双端守卫，Build83/87/92 旧弹窗断言同步为新行为。

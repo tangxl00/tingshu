@@ -324,7 +324,7 @@ final class RetryAndPinningTests: XCTestCase {
         // 精确域名的子域不在白名单内（仅后缀域支持子域）
         XCTAssertFalse(PinnedDomainAllowlist.isAllowed("x.file.hgeuz.cn"))
         XCTAssertFalse(PinnedDomainAllowlist.isAllowed("sub.www.yitingshu.com"))
-        XCTAssertTrue(PinnedDomainAllowlist.isAllowed("aod.cos.tx.xmcdn.com"), "v2.2.4 喜马拉雅音频 CDN 须放行")
+        XCTAssertTrue(PinnedDomainAllowlist.isAllowed("aod.cos.tx.xmcdn.com"), "v2.2.5 喜马拉雅音频 CDN 须放行")
         // v2.0.2 悦听重新接入：后缀域放行，但整域通配的仿冒域仍须 fail-closed
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("www.ytysxs.com"), "悦听站点域须放行")
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("mp3.ytysxs.top"), "悦听音频域须放行")
@@ -339,7 +339,7 @@ final class RetryAndPinningTests: XCTestCase {
     func testAllowlistCaseInsensitive() {
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("API.TINGYOU.FM"))
         XCTAssertFalse(PinnedDomainAllowlist.isAllowed("WWW.YITINGSHU.COM"), "易听书已下架")
-        XCTAssertTrue(PinnedDomainAllowlist.isAllowed("AOD.COS.TX.XMCDN.COM"), "v2.2.4 喜马拉雅音频 CDN 大小写变体须放行")
+        XCTAssertTrue(PinnedDomainAllowlist.isAllowed("AOD.COS.TX.XMCDN.COM"), "v2.2.5 喜马拉雅音频 CDN 大小写变体须放行")
         XCTAssertFalse(PinnedDomainAllowlist.isAllowed("EVIL.TINGYOU.FM.EVIL.COM"))
         // build 51：已下架源的大小写变体同样不得放行
         XCTAssertFalse(PinnedDomainAllowlist.isAllowed("WWW.TING08.COM"), "听吧已下架")
