@@ -107,7 +107,7 @@ final class Build94FeatureTests: XCTestCase {
 
     func testQingtingManageNoteRemoved() throws {
         let ios = try Self.source("tingshu/UI/Mine/SourceManageScreen.swift")
-        XCTAssertTrue(ios.contains("Row(id: SourceRegistry.WUYU_QINGTING, name: \\"蜻蜓FM\\", note: nil)"),
+        XCTAssertTrue(ios.contains("Row(id: SourceRegistry.WUYU_QINGTING, name: \"蜻蜓FM\", note: nil)"),
                       "iOS 蜻蜓FM 备注须清空")
         XCTAssertFalse(ios.contains("唔语链路"))
 
