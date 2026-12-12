@@ -15,6 +15,8 @@ struct ContentView: View {
     @State private var didAutoCheckOnLaunch = false
     /// v2.1.5：启动检测到新版本时主动弹窗提示（此前只写标记，用户感知不到）。
     @State private var launchUpdateInfo: UpdateInfo?
+    // v2.2.3：启动弹窗对齐「读书」三按钮——下载镜像选择（与「我的」页同源）。
+    @State private var launchMirrorIndex = 0
     // v2.2.1：对齐「读书」——用户点「暂不更新」后同版本不再主动弹窗（红点仍保留）。
     @AppStorage("updateDismissedVersion") private var dismissedVersion = ""
     /// v2.1.5：「我的」Tab 红点——与 MineScreen 同源的更新标记。
@@ -78,27 +80,16 @@ struct ContentView: View {
                 .padding(.bottom, 49) // Tab bar height
             }
             .ignoresSafeArea(.keyboard)
+
+            // v2.2.3：启动/回前台自动检测弹窗对齐「读书」——三按钮页内面板，
+            // 与「我的」页 MineScreen.updateDialog 同源样式（立即更新/备用直链/暂不更新）。
+            if let info = launchUpdateInfo {
+                launchUpdateDialog(info)
+                    .zIndex(200)
+            }
         }
         .sheet(isPresented: $showPlayer) {
             PlayerScreen()
-        }
-        // v2.1.5：启动自动检测到新版本 → 主动弹窗提示（简洁版，下载跳 Release）。
-        .alert("发现新版本", isPresented: Binding(
-            get: { launchUpdateInfo != nil },
-            set: { if !$0 { launchUpdateInfo = nil } }
-        )) {
-            Button("暂不更新") {
-                if let info = launchUpdateInfo { dismissedVersion = info.displayVersion }
-                launchUpdateInfo = nil
-            }
-            Button("去下载") {
-                if let url = URL(string: launchUpdateInfo?.htmlUrl ?? "") {
-                    UIApplication.shared.open(url)
-                }
-                launchUpdateInfo = nil
-            }
-        } message: {
-            Text(launchUpdateInfo?.versionLine ?? "")
         }
         // 点章节后由子页面直接唤起播放器，无需逐层透传闭包。
         .environment(\.openPlayer, { showPlayer = true })
@@ -168,6 +159,131 @@ struct ContentView: View {
                 }
             }
         }
+    }
+
+    // MARK: - v2.2.3 启动/前台更新弹窗（对齐「读书」三按钮形式）
+
+    /// 与 MineScreen.updateDialog 同源：versionLine + changelog + 三按钮。
+    private func launchUpdateDialog(_ info: UpdateInfo) -> some View {
+        ZStack {
+            Color.black.opacity(0.38).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 0) {
+                Text("发现新版本")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text(info.versionLine)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 4)
+
+                ScrollView {
+                    Text(info.changelog.isEmpty ? "暂无更新说明" : info.changelog)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                        .background(Color(uiColor: .secondarySystemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .frame(maxHeight: 220)
+                .padding(.top, 14)
+
+                // iOS 安装包未签名：给出候选下载源（点选打开浏览器下载后自签）。
+                let candidates = info.ipaCandidates
+                if !candidates.isEmpty {
+                    Text("安装包下载源（点选下载后需自签）")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 10)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(candidates.indices, id: \.self) { idx in
+                                Button {
+                                    launchMirrorIndex = idx
+                                    if let u = URL(string: candidates[idx]) {
+                                        UIApplication.shared.open(u)
+                                    }
+                                } label: {
+                                    HStack(alignment: .top, spacing: 6) {
+                                        Image(systemName: launchMirrorIndex == idx
+                                              ? "checkmark.circle.fill" : "circle")
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(launchMirrorIndex == idx ? .blue : .secondary)
+                                        Text(idx == candidates.count - 1
+                                             ? "原直链 · \(candidates[idx])"
+                                             : "加速 \(idx + 1) · \(candidates[idx])")
+                                            .font(.system(size: 10))
+                                            .foregroundStyle(launchMirrorIndex == idx ? .primary : .tertiary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 100)
+                    .padding(.top, 4)
+                }
+
+                // 读书三按钮：立即更新（主）/ GitHub 备用直链 / 暂不更新
+                Button {
+                    launchOpenDownload(info)
+                } label: {
+                    Text(info.ipaUrl == nil
+                         ? "前往下载 · v\(info.displayVersion)"
+                         : "立即更新 · v\(info.displayVersion)")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Color.primary)
+                        .foregroundStyle(Color(uiColor: .systemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .padding(.top, 18)
+
+                HStack(spacing: 12) {
+                    Button {
+                        launchUpdateInfo = nil
+                        if let u = URL(string: info.htmlUrl) {
+                            UIApplication.shared.open(u)
+                        }
+                    } label: {
+                        Text("GitHub 备用直链")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(Color(uiColor: .secondarySystemBackground))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    Button {
+                        // 暂不更新：记住版本，同版本不再主动弹窗（红点仍保留）
+                        dismissedVersion = info.displayVersion
+                        launchUpdateInfo = nil
+                    } label: {
+                        Text("暂不更新")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(Color(uiColor: .secondarySystemBackground))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                }
+                .padding(.top, 8)
+            }
+            .padding(22)
+            .background(Color(uiColor: .systemBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 22))
+            .padding(.horizontal, 28)
+        }
+    }
+
+    @MainActor
+    private func launchOpenDownload(_ info: UpdateInfo) {
+        launchUpdateInfo = nil
+        let candidates = info.ipaCandidates
+        let target = candidates.indices.contains(launchMirrorIndex)
+            ? candidates[launchMirrorIndex]
+            : (info.ipaDownloadURL ?? info.ipaUrl ?? info.htmlUrl)
+        guard let url = URL(string: target) else { return }
+        UIApplication.shared.open(url)
     }
 
     /// 启动恢复：读最新一条 HistoryModel → HistoryResumePlanner 重建队列 →

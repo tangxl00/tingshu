@@ -185,16 +185,47 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final dismissed = prefs.getString('updateDismissedVersion') ?? '';
     if (dismissed == (result.latestVersion ?? '')) return;
     if (!mounted) return;
+    // v2.2.3：启动/回前台弹窗对齐「读书」——versionLine + changelog + 三按钮，
+    // 与「我的」页检查更新面板同源（立即更新 / GitHub 备用直链 / 暂不更新）。
+    final date = result.publishedAt ?? '';
+    final versionLine = 'v${AppMeta.version} → v${result.latestVersion ?? ''}'
+        '${date.isEmpty ? '' : ' · $date'}';
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('发现新版本'),
-        content: Text('v${AppMeta.version} → v${result.latestVersion ?? ''}\n'
-            '${result.changelog ?? ''}'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(versionLine),
+              const SizedBox(height: 12),
+              Text((result.changelog ?? '').isEmpty ? '暂无更新说明' : result.changelog!),
+            ],
+          ),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('稍后')),
+          // 暂不更新：记住版本，同版本不再主动弹窗（红点仍保留）。
           TextButton(
             onPressed: () async {
+              await prefs.setString('updateDismissedVersion', result.latestVersion ?? '');
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('暂不更新'),
+          ),
+          // GitHub 备用直链（中转/镜像不可用时使用）。
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              final url = result.apkUrl ?? result.htmlUrl;
+              if (url != null && url.isNotEmpty) unawaited(Browser.open(url));
+            },
+            child: const Text('GitHub 备用直链'),
+          ),
+          // 立即更新：应用内下载安装，失败回退浏览器。
+          FilledButton(
+            onPressed: () {
               Navigator.pop(ctx);
               unawaited(_installFromLaunch(result));
             },

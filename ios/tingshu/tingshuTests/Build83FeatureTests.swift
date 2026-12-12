@@ -80,8 +80,11 @@ final class Build83FeatureTests: XCTestCase {
                       "须持有启动检测结果并驱动弹窗")
         XCTAssertTrue(src.contains("if let info = await AppUpdate.autoCheckOnLaunch()"),
                       "须消费自动检测返回值")
-        XCTAssertTrue(src.contains("alert(\"发现新版本\""),
-                      "启动检测到更新须主动弹窗提示")
+        // v2.2.3：启动弹窗由系统 .alert 升级为自定义覆盖层（读书三按钮形式）。
+        XCTAssertTrue(src.contains("launchUpdateInfo"),
+                      "启动检测到更新须主动提示（覆盖层由 launchUpdateInfo 驱动）")
+        XCTAssertTrue(src.contains("launchUpdateDialog(info)"),
+                      "启动弹窗须渲染读书式三按钮覆盖层")
     }
 
     func testAndroidAutoCheckReturnsResultForPrompt() throws {
@@ -134,10 +137,10 @@ final class Build83FeatureTests: XCTestCase {
 
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.2.2</string>"))
-        XCTAssertTrue(plist.contains("<string>91</string>"))
+        XCTAssertTrue(plist.contains("<string>2.2.3</string>"))
+        XCTAssertTrue(plist.contains("<string>92</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.2.2+40"))
+        XCTAssertTrue(pubspec.contains("version: 2.2.3+41"))
     }
 
     // MARK: - Helpers
