@@ -7,6 +7,7 @@ import '../core/network/bili_client.dart';
 import '../models/audio_stream.dart';
 import '../models/book.dart';
 import '../services/bili_api.dart';
+import '../services/wuyu_gateway.dart';
 import 'models.dart';
 import 'qingting_api.dart';
 import 'source_registry.dart';
@@ -36,6 +37,7 @@ class SourceRouter {
     QingtingApi? qingting,
     QingtingApi? wuyuQingting,
     XimalayaApi? ximalaya,
+    WuyuGateway? gateway,
     List<ImportedBook> Function()? importedBooks,
   })  : _tingyou = tingyou ?? TingYouApi(),
         _bili = bili ?? BiliApi.instance,
@@ -44,6 +46,7 @@ class SourceRouter {
         _wuyuQingting = wuyuQingting ??
             QingtingApi(source: SourceRegistry.wuyuQingting),
         _ximalaya = ximalaya ?? XimalayaApi(),
+        _gateway = gateway ?? WuyuGateway(),
         _importedBooks = importedBooks;
 
   final TingYouApi _tingyou;
@@ -52,6 +55,7 @@ class SourceRouter {
   final QingtingApi _qingting;
   final QingtingApi _wuyuQingting;
   final XimalayaApi _ximalaya;
+  final WuyuGateway _gateway;
   final List<ImportedBook> Function()? _importedBooks;
 
   AppAlbum _albumFromYtysxs(YtysxsIndexRow r) => AppAlbum(
@@ -320,7 +324,11 @@ class SourceRouter {
         final url = await _ytysxs.playUrl(album.albumId, chapter.index);
         return ResolvedAudio(url: url);
       case SourceRegistry.qingting:
-        // v2.0.13：付费章节直接提示到 App 内收听，不绕过付费墙
+        // v2.2.6：付费章节先尝试唔语网关，失败回落原「到 App 内收听」提示。
+        if (chapter.paid) {
+          final g = await _tryGateway(album.source, album.albumId, chapter.chapterId);
+          if (g != null) return ResolvedAudio(url: g);
+        }
         return ResolvedAudio(url: await _qingting.playUrl(
           album.albumId,
           chapter.chapterId,
@@ -328,6 +336,10 @@ class SourceRouter {
           paid: chapter.paid,
         ));
       case SourceRegistry.wuyuQingting:
+        if (chapter.paid) {
+          final g = await _tryGateway(album.source, album.albumId, chapter.chapterId);
+          if (g != null) return ResolvedAudio(url: g);
+        }
         return ResolvedAudio(url: await _wuyuQingting.playUrl(
           album.albumId,
           chapter.chapterId,
@@ -335,6 +347,10 @@ class SourceRouter {
           paid: chapter.paid,
         ));
       case SourceRegistry.ximalaya:
+        if (chapter.paid) {
+          final g = await _tryGateway(album.source, album.albumId, chapter.chapterId);
+          if (g != null) return ResolvedAudio(url: g);
+        }
         return ResolvedAudio(url: await _ximalaya.playUrl(
           album.albumId,
           chapter.chapterId,
@@ -346,6 +362,16 @@ class SourceRouter {
         return ResolvedAudio(url: uri);
       default:
         throw ApiException('该音源已下架，无法播放');
+    }
+  }
+
+  /// v2.2.6：付费章节优先走唔语网关；任何失败静默返回 null，由调用方回落原付费提示。
+  Future<String?> _tryGateway(String source, int albumId, int chapterId) async {
+    try {
+      return await _gateway.resolve(source: source, albumId: albumId, chapterId: chapterId);
+    } catch (e) {
+      debugPrint('[SourceRouter] gateway resolve failed: $e');
+      return null;
     }
   }
 

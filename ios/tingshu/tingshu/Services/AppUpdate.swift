@@ -194,6 +194,11 @@ enum AppUpdate {
         if let sourceCfg = json["source_config"] as? [String: Any] {
             SourceConfigStore.apply(sourceCfg)
         }
+        // v2.2.6：付费网关配置随 /latest 下发（address/path/鉴权/响应字段），
+        // App 不写死端点；网关改版只改云函数配置。缺失即跳过，付费章节行为不变。
+        if let gatewayCfg = json["gateway"] as? [String: Any] {
+            GatewayConfigStore.apply(gatewayCfg)
+        }
 
         let rawTag = json["tag_name"] as? String ?? ""
         let latest = rawTag.hasPrefix("v") ? String(rawTag.dropFirst()) : rawTag

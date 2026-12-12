@@ -46,7 +46,14 @@ enum PinnedDomainAllowlist {
         if exactDomains.contains(h) { return true }
         if suffixDomains.contains(where: { h == $0 || h.hasSuffix(".\($0)") }) { return true }
         let runtime = SourceConfigStore.current.allowedHosts
-        return runtime.contains { h == $0 || h.hasSuffix(".\($0)") }
+        if runtime.contains(where: { h == $0 || h.hasSuffix(".\($0)") }) { return true }
+        // v2.2.6：网关域由云函数 gateway.allowHosts 下发（fail-closed 语义不变，
+        // 仅放行配置明确列出的域；无配置时为空，行为与改前一致）。
+        let gatewayHosts = GatewayConfigStore.current?.allowHosts ?? []
+        return gatewayHosts.contains { host in
+            let d = host.lowercased()
+            return h == d || h.hasSuffix(".\(d)")
+        }
     }
 }
 

@@ -10,6 +10,7 @@ import '../services/app_update.dart';
 import '../services/auto_update_checker.dart';
 import '../services/feedback_service.dart';
 import '../services/browser.dart';
+import '../services/wuyu_gateway.dart';
 import 'cache_cleaner.dart';
 import 'disclaimer_screen.dart';
 import 'source_manage_screen.dart';
@@ -29,6 +30,8 @@ class _MineScreenState extends State<MineScreen> {
   bool _checking = false;
   bool _sendingFeedback = false;
   int _cacheBytes = 0;
+  // v2.2.6：付费网关鉴权 token（Bearer JWT，唔语抓包获得）
+  bool _gatewayConfigured = false;
   /// v2.0.13：检查更新发现新版本后记住目标版本，在「检查更新」行常驻「有更新」提示。
   String _updateAvailableVersion = '';
 
@@ -50,6 +53,7 @@ class _MineScreenState extends State<MineScreen> {
     super.initState();
     _refreshCacheSize();
     _loadUpdateFlag();
+    _loadGatewayFlag();
     // v2.1.1：监听启动自动检测结果，检测完成时即时刷新「有更新」徽标。
     AutoUpdateChecker.instance.availableVersion.addListener(_onAutoUpdateChanged);
   }
@@ -70,6 +74,51 @@ class _MineScreenState extends State<MineScreen> {
     await AutoUpdateChecker.instance.loadFlag();
     if (!mounted) return;
     setState(() => _updateAvailableVersion = AutoUpdateChecker.instance.availableVersion.value);
+  }
+
+  Future<void> _loadGatewayFlag() async {
+    final token = await GatewayTokenStore.read();
+    if (!mounted) return;
+    setState(() => _gatewayConfigured = token != null);
+  }
+
+  /// v2.2.6：网关 token 配置弹窗（支持整串 JWT 或 Bearer 前缀）。
+  Future<void> _configureGateway(BuildContext context) async {
+    final controller = TextEditingController(text: '');
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('网关鉴权 Token'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(
+            hintText: '粘贴 eyJ... 开头的 JWT，留空清除',
+            border: OutlineInputBorder(),
+          ),
+          maxLines: 3,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    if (saved != true) return;
+    var jwt = controller.text.trim();
+    if (jwt.startsWith('Bearer ')) jwt = jwt.substring(7).trim();
+    if (jwt.isEmpty) {
+      await GatewayTokenStore.clear();
+    } else {
+      await GatewayTokenStore.save(jwt);
+    }
+    if (!mounted) return;
+    setState(() => _gatewayConfigured = jwt.isNotEmpty);
   }
 
   bool get _hasNewerVersion =>
@@ -471,6 +520,16 @@ class _MineScreenState extends State<MineScreen> {
                 builder: (_) => const SourceManageScreen(),
               ),
             ),
+          ),
+          // v2.2.6：付费网关鉴权入口（配置驱动，token 由唔语抓包获得）
+          ListTile(
+            leading: const Icon(Icons.key),
+            title: const Text('网关鉴权 Token'),
+            subtitle: Text(_gatewayConfigured ? '已配置' : '未配置',
+                style: TextStyle(
+                    color: _gatewayConfigured ? Colors.green : null)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _configureGateway(context),
           ),
           const Divider(),
           Padding(

@@ -29,6 +29,11 @@ struct MineScreen: View {
     @State private var feedbackMessage = ""
     @State private var showFeedbackMessage = false
 
+    // v2.2.6：付费网关鉴权（Bearer JWT，由唔语抓包获取；也可走 settoken 深链）
+    @State private var showGatewayInput = false
+    @State private var gatewayTokenDraft = ""
+    @State private var gatewayConfigured = GatewayTokenStore.token != nil
+
     /// v2.0.13：记住的版本与当前版本不同即视为有更新（升级后自动消失）。
     private var hasNewerVersion: Bool {
         !updateAvailableVersion.isEmpty && updateAvailableVersion != UpdateInfo.currentVersion
@@ -78,6 +83,23 @@ struct MineScreen: View {
                     NavigationLink("音源管理") {
                         SourceManageScreen()
                     }
+                }
+
+                // v2.2.6：付费网关鉴权配置（配置驱动，token 由唔语抓包获得）
+                Section("网关鉴权") {
+                    Button {
+                        gatewayTokenDraft = GatewayTokenStore.token ?? ""
+                        showGatewayInput = true
+                    } label: {
+                        HStack {
+                            Label("网关鉴权 Token", systemImage: "key.fill")
+                            Spacer()
+                            Text(gatewayConfigured ? "已配置" : "未配置")
+                                .font(.caption)
+                                .foregroundStyle(gatewayConfigured ? .green : .secondary)
+                        }
+                    }
+                    .buttonStyle(.pressable)
                 }
 
                 // v2.0.5：缓存清理（音源与版本之间）
@@ -168,6 +190,24 @@ struct MineScreen: View {
             Button("好", role: .cancel) {}
         } message: {
             Text(feedbackMessage)
+        }
+        // v2.2.6：网关 token 输入（支持整串 JWT 或以 Bearer 开头）
+        .alert("网关鉴权 Token", isPresented: $showGatewayInput) {
+            TextField("粘贴 eyJ... 开头的 JWT", text: $gatewayTokenDraft)
+            Button("取消", role: .cancel) {}
+            Button("保存") {
+                let raw = gatewayTokenDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                let jwt = raw.hasPrefix("Bearer ") ? String(raw.dropFirst("Bearer ".count)) : raw
+                if jwt.isEmpty {
+                    GatewayTokenStore.clear()
+                    gatewayConfigured = false
+                } else {
+                    GatewayTokenStore.save(jwt)
+                    gatewayConfigured = true
+                }
+            }
+        } message: {
+            Text("从唔语 App 抓到的 Bearer JWT。留空并保存可清除。也可让 TG /settoken 机器人回深链自动写入。")
         }
         // v2.0.5：缓存清理确认 + 结果提示
         .alert("清理缓存", isPresented: $showClearCacheConfirm) {

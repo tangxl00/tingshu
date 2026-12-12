@@ -33,4 +33,14 @@ enum HomeShortcuts {
         guard url.scheme == "tingshu" else { return nil }
         return url.host
     }
+
+    /// v2.2.6：从 `tingshu://settoken?jwt=<JWT>` 深链提取网关 token。
+    /// 只接受 scheme=tingshu 且 host=settoken，jwt 非空。
+    static func gatewayToken(from url: URL) -> String? {
+        guard url.scheme == "tingshu", url.host == "settoken" else { return nil }
+        guard let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              let jwt = items.first(where: { $0.name == "jwt" })?.value,
+              !jwt.isEmpty else { return nil }
+        return jwt
+    }
 }

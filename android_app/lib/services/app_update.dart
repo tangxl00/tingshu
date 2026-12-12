@@ -150,6 +150,11 @@ class AppUpdate {
         if (data['source_config'] != null) {
           await SourceConfigStore.apply(data['source_config']);
         }
+        // v2.2.6：付费网关配置随 /latest 下发给 App（地址/路径/鉴权/响应字段）。
+        // 网关改版只改云端配置；缺失即跳过，付费章节行为不变。
+        if (data['gateway'] != null) {
+          await GatewayConfigStore.apply(data['gateway']);
+        }
         String? apkUrl;
         final assets = data['assets'] as List? ?? const [];
         for (final a in assets) {

@@ -33,6 +33,22 @@ const SOURCE_CONFIG = {
   allowedHosts: ['tingyoufm.com', 'tingyou.fm', 'tingyou8.vip', 'fdhtbz.cn'],
 };
 
+// v2.2.6：唔语付费网关配置下发（与双端 GatewayConfig 同构）。
+// 网关接口改版频繁（HTTP→HTTPS、/bp/url2 已 404），且签名脚本随旧工作区丢失，
+// 故接口细节全部云端配置、不写死在 App。抓包确认新路径/参数/响应字段后，
+// 只改这里并重新部署云函数即可生效，无需重发 App；token 由用户深链写入。
+// 默认 enabled=false：未抓包确认前不发起任何网关请求，付费章节维持原提示。
+const GATEWAY_CONFIG = {
+  enabled: false,
+  baseUrl: '',
+  resolvePath: '',
+  method: 'GET',
+  authScheme: 'Bearer',
+  urlKeyPath: 'url',
+  query: {},
+  allowHosts: [],
+};
+
 let cache = { data: null, ts: 0 };
 
 // 计数状态：pendingDelta 是尚未写回 GitHub 的增量，writeQueue 串行化写入。
@@ -213,7 +229,8 @@ function slim(release) {
     })),
     // v2.2.2：附带音源配置。缓存命中/STALE 均由本函数产出，故三条路径都带字段。
     // 追加字段对旧版双端无害（它们只解析 tag/assets 等既有键）。
-    source_config: SOURCE_CONFIG
+    source_config: SOURCE_CONFIG,
+    gateway: GATEWAY_CONFIG
   };
 }
 

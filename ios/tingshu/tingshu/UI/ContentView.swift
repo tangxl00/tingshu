@@ -88,6 +88,11 @@ struct ContentView: View {
         // 重建完整章节队列并定位到上次进度，迷你条显示但不自动出声（用户点播放才播）。
         // v2.0.10：快捷入口 URL 点击 → 广播动作（onOpenURL 只能挂 View，不能挂 Scene）
         .onOpenURL { url in
+            // v2.2.6：网关 token 深链优先处理（tingshu://settoken?jwt=...）。
+            if let jwt = HomeShortcuts.gatewayToken(from: url) {
+                GatewayTokenStore.save(jwt)
+                return
+            }
             guard let action = HomeShortcuts.action(for: url) else { return }
             NotificationCenter.default.post(
                 name: .homeShortcutAction, object: action)

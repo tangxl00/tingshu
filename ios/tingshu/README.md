@@ -2,7 +2,7 @@
 
 iOS 原生 SwiftUI 移植版，与安卓 v1.3.3（com.tingyou.app）功能对齐。沙箱内仅完成源码编写，编译与测试由 GitHub Actions macOS runner 执行。
 
-> **版本状态（以本节为准）**：当前版本 **2.2.5 (build 94)**。本文件下方 §1–§10 写于 v1.3.3/build 27 时期，其中版本号、测试数量、音源清单等历史口径已过时；§11 及之后各 build 章节按时间追加，记录了后续变更。**凡与本节冲突之处，以本节及 `ios/tingshu/project.yml`、`Info.plist` 为准。**
+> **版本状态（以本节为准）**：当前版本 **2.2.6 (build 95)**。本文件下方 §1–§10 写于 v1.3.3/build 27 时期，其中版本号、测试数量、音源清单等历史口径已过时；§11 及之后各 build 章节按时间追加，记录了后续变更。**凡与本节冲突之处，以本节及 `ios/tingshu/project.yml`、`Info.plist` 为准。**
 >
 > - 真实版本号：`project.yml` 的 `MARKETING_VERSION: 1.4.4` / `CURRENT_PROJECT_VERSION: 59`，CI 打包产物名由归档 Info.plist 动态生成（`TingYou-unsigned-1.4.4-59.ipa`），不再硬编码。
 > - 在役音源：听友 FM（tingyou）、B 站（bili）、易听书（yitingshu）。ting15 / ting08 / ting59 / mekui / aikeu / 悦听（ytysxs）已陆续下架，§7 中的相关描述为历史状态。
@@ -366,3 +366,12 @@ b48 真机复测反馈两项遗留问题，本 build 修复。
 - `PlaybackManager` 两处「B站取证：截图反馈此段」诊断插入加音源判断（仅 `SourceRegistry.BILI`），消除喜马拉雅/蜻蜓播放失败串出 B站诊断。
 - 音源管理「蜻蜓FM」备注由「唔语链路」改为 nil（双端）；`wuyu_qingting` 标识保留在内部。
 - 版本落点：MARKETING_VERSION 2.2.5 / CURRENT_PROJECT_VERSION 94 / Android 2.2.5+43；Build94FeatureTests 双端守卫，Build83/87/92 旧弹窗断言同步为新行为。
+
+## 15. v2.2.6 · build 95：配置驱动的付费网关链路
+
+- 新增 `WuyuGateway.swift`（iOS）/ `wuyu_gateway.dart`（Android）：付费网关客户端。网关地址、解析路径、请求方法、鉴权头、响应字段路径全部由云函数 `/latest` 的 `gateway` 配置下发（`GatewayConfigStore` / `GatewayConfigStore`），App 不写死任何端点——第三方网关 HTTP→HTTPS、`/bp/url2` 改版等变化只改云端配置即可生效，无需重发版。
+- Bearer JWT 鉴权：token 为服务端 HS256 签发、App 端不能本地生成；通过 `tingshu://settoken?jwt=...` 深链写入（iOS `HomeShortcuts.gatewayToken` + `ContentView.onOpenURL`；Android Manifest scheme + `MainActivity.consumeGatewayToken` + `tingyou/deeplink` Channel），并在「我的 → 网关鉴权 Token」提供手动粘贴入口。双端 token 各自存 UserDefaults / SharedPreferences。
+- 付费章节分流：`PlaybackRepository`（iOS）/ `SourceRouter`（Android）对 `isPaid` 章节先尝试网关解析；网关未配置 / 未授权 / 解析失败一律回落原 `PaidError` / `QingtingPaidException` 提示（「到 App 内收听」），免费章节与既往行为完全一致。
+- `PinnedDomainAllowlist.isAllowed` 在 fail-closed 前提下合并网关配置下发的 `allowHosts`（后缀匹配），无配置时为空、行为不变。Android 走 HTTPS 默认网络策略，无需改 network_security_config。
+- 云函数 `index.js`：`/latest` 新增 `gateway: GATEWAY_CONFIG`，默认 `enabled: false`，待抓包拿到新协议与有效 token 后仅需更新云函数配置。
+- 版本落点：MARKETING_VERSION 2.2.6 / CURRENT_PROJECT_VERSION 95 / Android 2.2.6+44；新增 Build95FeatureTests 双端守卫，21 个历史守卫的版本断言同步为新值。

@@ -28,6 +28,21 @@ class MainActivity : AudioServiceActivity() {
     companion object {
         private const val CACHE_CHANNEL_ID = "dev.pages.tingyou.channel.cache"
         private const val CACHE_NOTIFY_ID = 4201
+        // v2.2.6：深链带来的网关 token（Activity 重建/Dart 未就绪时缓存）
+        private var pendingGatewayToken: String? = null
+    }
+
+    /// v2.2.6：从 tingshu://settoken?jwt=... 深链提取 token 并缓存，等 Dart 拉取。
+    private fun consumeGatewayToken(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme != "tingshu" || data.host != "settoken") return
+        val jwt = data.getQueryParameter("jwt")
+        if (!jwt.isNullOrEmpty()) pendingGatewayToken = jwt
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        consumeGatewayToken(intent)
     }
 
     private var audioManager: AudioManager? = null
@@ -37,6 +52,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        consumeGatewayToken(intent)
         disableSystemFocusHighlight(window.decorView)
     }
 
@@ -106,6 +122,20 @@ class MainActivity : AudioServiceActivity() {
             }
         } catch (e: Exception) {
             // 个别 ROM 限制隐式广播时忽略，不影响播放
+        }
+
+        // v2.2.6：网关 token 深链消费（Dart 冷启动主动拉取一次）
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "tingyou/deeplink",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "consumeGatewayToken" -> {
+                    result.success(pendingGatewayToken)
+                    pendingGatewayToken = null
+                }
+                else -> result.notImplemented()
+            }
         }
 
         // 音频焦点

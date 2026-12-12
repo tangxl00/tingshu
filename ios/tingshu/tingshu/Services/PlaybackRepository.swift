@@ -13,14 +13,18 @@ final class PlaybackRepository: Sendable {
     private let apiClient: APIClient
     private let biliAdapter: BiliAdapter
     private let ytysxsAdapter: YtysxsAdapter
+    private let wuyuGateway: WuyuGateway
 
     /// v2.0.2 · 悦听重新接入：init 2 → 3 参数（新增 ytysxsAdapter，默认内部构造以兼容测试调用）。
+    /// v2.2.6：新增 wuyuGateway（默认内部构造以兼容既有测试调用点）。
     init(apiClient: APIClient,
          biliAdapter: BiliAdapter,
-         ytysxsAdapter: YtysxsAdapter? = nil) {
+         ytysxsAdapter: YtysxsAdapter? = nil,
+         wuyuGateway: WuyuGateway? = nil) {
         self.apiClient = apiClient
         self.biliAdapter = biliAdapter
         self.ytysxsAdapter = ytysxsAdapter ?? YtysxsAdapter(apiClient: apiClient)
+        self.wuyuGateway = wuyuGateway ?? WuyuGateway()
     }
 
     /// 解析占位 URI 为真实音频直链（AVAssetResourceLoaderDelegate 惰性调用）。
@@ -98,24 +102,40 @@ final class PlaybackRepository: Sendable {
             return try await ytysxsAdapter.playUrl(albumId: albumId, chapterIdx: chapterIdx)
         case SourceRegistry.QINGTING, SourceRegistry.WUYU_QINGTING:
             // v2.0.13：按 chapterIdx 从站点节目列表取 programId + 收费状态。
-            // 付费章节直接抛 QingtingAdapter.PaidError（UI 提示到 App 内收听），
-            // 不尝试绕过站点付费墙。v2.2.4 起同时服务 wuyu_qingting 新入口。
+            // v2.2.6：付费章节先尝试唔语网关（配置驱动 + Bearer token）；
+            // 网关未配置/未授权/失败一律回落原 PaidError（提示到 App 内收听），
+            // 行为与改前一致。v2.2.4 起同时服务 wuyu_qingting 新入口。
             let programs = try await QingtingAdapter.chapters(albumId: albumId)
             guard chapterIdx >= 0, chapterIdx < programs.count else {
                 throw URLError(.resourceUnavailable)
             }
             let program = programs[chapterIdx]
+            if QingtingAdapter.isPaid(program) {
+                if let gatewayURL = try? await wuyuGateway.resolve(
+                    source: src, albumId: albumId, chapterId: program.programId) {
+                    return gatewayURL
+                }
+                throw QingtingAdapter.PaidError(title: program.title)
+            }
             return try await QingtingAdapter.playUrl(
                 channelId: albumId, programId: program.programId,
                 programTitle: program.title,
-                isPaid: QingtingAdapter.isPaid(program))
+                isPaid: false)
         case SourceRegistry.XIMALAYA:
             // v2.2.4：按 chapterIdx 取 trackId，baseInfo 带 reqId 后解密 AES 地址。
+            // v2.2.6：付费章节先尝试网关，失败回落原 PaidError。
             let tracks = try await XimalayaAdapter.chapters(albumId: albumId)
             guard chapterIdx >= 0, chapterIdx < tracks.count else {
                 throw URLError(.resourceUnavailable)
             }
             let track = tracks[chapterIdx]
+            if XimalayaAdapter.isPaid(track) {
+                if let gatewayURL = try? await wuyuGateway.resolve(
+                    source: src, albumId: albumId, chapterId: track.trackId) {
+                    return gatewayURL
+                }
+                throw XimalayaAdapter.PaidError(title: track.title)
+            }
             return try await XimalayaAdapter.playUrl(
                 albumId: albumId, trackId: track.trackId, title: track.title)
         default:

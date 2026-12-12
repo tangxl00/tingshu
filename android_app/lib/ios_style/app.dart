@@ -11,6 +11,7 @@ import '../core/network/bili_client.dart';
 import '../services/auto_update_checker.dart';
 import '../services/home_shortcuts.dart';
 import '../services/source_config.dart';
+import '../services/wuyu_gateway.dart';
 import 'audio_handler.dart';
 import 'discover_screen.dart';
 import 'hot_screen.dart';
@@ -30,6 +31,17 @@ Future<void> bootstrap() async {
   // v2.2.2：启动即加载持久化的音源配置（主域/fallback/白名单），使首批音源
   // 请求就用上换域后的新端点；随后 autoCheckOnLaunch 拉取云函数新配置覆盖。
   await SourceConfigStore.load();
+  // v2.2.6：加载网关配置 + 消费深链带来的 token（tingshu://settoken?jwt=...）。
+  await GatewayConfigStore.load();
+  try {
+    final deepLinkToken = await const MethodChannel('tingyou/deeplink')
+        .invokeMethod<String>('consumeGatewayToken');
+    if (deepLinkToken != null && deepLinkToken.isNotEmpty) {
+      await GatewayTokenStore.save(deepLinkToken);
+    }
+  } catch (_) {
+    // 旧版原生/测试环境无该 channel，忽略即可
+  }
 
   // v2.1.3：启动自动更新检测前置到最前面——原实现在 bootstrap 尾部，被
   // AudioService.init 的 6s 超时、本地存储加载等串行阻塞，冷启动进入「我的」
