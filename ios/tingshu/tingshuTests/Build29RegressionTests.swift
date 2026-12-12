@@ -180,7 +180,7 @@ final class Build29RegressionTests: XCTestCase {
         }
         XCTAssertEqual(Self.yamlFirstValue(of: "MARKETING_VERSION", in: yml), "2.2.6",
                        "project.yml MARKETING_VERSION 必须为 2.2.6（升版本时同步改此断言）")
-        XCTAssertEqual(Self.yamlFirstValue(of: "CURRENT_PROJECT_VERSION", in: yml), "94",
+        XCTAssertEqual(Self.yamlFirstValue(of: "CURRENT_PROJECT_VERSION", in: yml), "95",
                        "project.yml CURRENT_PROJECT_VERSION 必须为 95（升版本时同步改此断言）")
     }
 

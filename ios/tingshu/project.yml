@@ -42,6 +42,11 @@ targets:
               - tingshu
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: false
+          # v2.2.6 唔语播放网关为明文 HTTP IP，仅对该 IP 开例外，其余仍强制 HTTPS
+          NSExceptionDomains:
+            47.76.165.64:
+              NSExceptionAllowsInsecureHTTPLoads: true
+              NSIncludesSubdomains: false
         UIRequiredDeviceCapabilities:
           - arm64
         UISupportedInterfaceOrientations:
