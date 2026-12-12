@@ -7,9 +7,11 @@ import Security
 enum PinnedDomainAllowlist {
     /// includeSubdomains = true（后缀域）
     static let suffixDomains: [String] = [
-        "tingyou.fm",     // 听友 FM API 与封面域
+        "tingyou.fm",     // 听友 FM 旧域（保留兼容；v2.1.11 起 API 主域已迁至 tingyoufm.com）
+        "tingyoufm.com",  // v2.1.11 听友 FM 新 API 主域（/listening-api/）
         "tingyou8.vip",   // 听友 FM 运行时数据域（封面）
-        "guoguo.org.cn",  // 音频直链白名单后缀（听友FM 音频域）
+        "fdhtbz.cn",      // v2.1.11 听友 FM 新音频直链域（play 返回的 fmfm.fdhtbz.cn/stream/...）
+        "guoguo.org.cn",  // 音频直链白名单后缀（听友FM 旧音频域）
         "kuwo.cn",        // 音频直链 302 跳转后缀（酷我 CDN，多源共用）
         "ctyun.cn",       // 天翼云 OBS 跳转目标（*.obs.ctyun.cn 各区域）
         "bilibili.com",   // B站 API / Web

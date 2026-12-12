@@ -1,0 +1,113 @@
+name: Source Health Check
+
+# v2.1.11：音源健康巡检。每 6 小时探测听友FM 主域 API / play / 音频直链，
+# 任一异常自动建 Issue，把「换域导致不可用」从用户反馈前移到系统告警。
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  tingyou:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Probe TingYouFM endpoints
+        id: probe
+        shell: bash
+        run: |
+          set -uo pipefail
+          BASE="https://tingyoufm.com/listening-api"
+          TZ_HDR="x-listening-timezone: Asia/Shanghai"
+          FAIL=0
+          DETAIL=""
+
+          check_json() {
+            local name="$1" url="$2" needle="$3" out
+            out="$(curl -sS --max-time 20 -H "$TZ_HDR" "$url" 2>&1)"
+            if echo "$out" | grep -q "$needle"; then
+              echo "PASS $name"
+            else
+              echo "FAIL $name :: $(echo "$out" | head -c 200)"
+              FAIL=1
+              DETAIL="${DETAIL}\n- ${name}: $(echo "$out" | head -c 200)"
+            fi
+          }
+
+          # 1. rank 榜单
+          check_json "rank" "$BASE/rank?section=1&page=1" '"detail":"成功"'
+
+          # 2. chapters 章节（取 rank 第一本 id）
+          ALBUM_ID="$(curl -sS --max-time 20 -H "$TZ_HDR" "$BASE/rank?section=1&page=1" \
+            | python3 -c 'import sys,json; print(json.load(sys.stdin)["items"][0]["id"])' 2>/dev/null)"
+          if [ -n "$ALBUM_ID" ]; then
+            check_json "chapters" "$BASE/chapters/$ALBUM_ID" '"chapters"'
+            # 3. play 接口（POST form + timezone 头）
+            PLAY="$(curl -sS --max-time 20 -H "$TZ_HDR" -X POST \
+              -d "album_id=$ALBUM_ID&chapter_idx=1" "$BASE/play" 2>&1)"
+            if echo "$PLAY" | grep -q '"play_url"'; then
+              echo "PASS play"
+              AUDIO_URL="$(echo "$PLAY" | python3 -c 'import sys,json; print(json.load(sys.stdin)["play_url"])' 2>/dev/null)"
+              if [ -n "$AUDIO_URL" ]; then
+                CODE="$(curl -sS -o /dev/null -w '%{http_code}' -L --max-time 20 -r 0-1023 "$AUDIO_URL" 2>/dev/null)"
+                if [ "$CODE" = "200" ] || [ "$CODE" = "206" ]; then
+                  echo "PASS audio-reachability ($CODE)"
+                else
+                  echo "FAIL audio-reachability :: HTTP $CODE"
+                  FAIL=1
+                  DETAIL="${DETAIL}\n- audio-reachability: HTTP $CODE"
+                fi
+              fi
+            else
+              echo "FAIL play :: $(echo "$PLAY" | head -c 200)"
+              FAIL=1
+              DETAIL="${DETAIL}\n- play: $(echo "$PLAY" | head -c 200)"
+            fi
+          else
+            echo "FAIL album-id-extract"
+            FAIL=1
+            DETAIL="${DETAIL}\n- album-id-extract: rank 未返回 items"
+          fi
+
+          echo "fail=$FAIL" >> "$GITHUB_OUTPUT"
+          {
+            echo '## 听友FM 健康巡检'
+            echo "时间: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "端点: $BASE"
+            if [ "$FAIL" = "1" ]; then
+              echo "状态: 异常"
+              printf '%b\n' "$DETAIL"
+            else
+              echo "状态: 正常"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open issue on failure
+        if: steps.probe.outputs.fail == '1'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = `[音源告警] 听友FM 健康巡检失败 ${new Date().toISOString().slice(0,16).replace('T',' ')} UTC`;
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner, repo: context.repo.repo,
+              state: 'open', labels: 'source-health', per_page: 10
+            });
+            if (issues.length) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: issues[0].number,
+                body: `再次巡检失败：${new Date().toISOString()}\n详见 Actions 摘要。`
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner, repo: context.repo.repo,
+                title,
+                body: '听友FM 端点巡检失败（rank / chapters / play / 音频直链之一异常）。\n见最近一次 Source Health Check 的 Actions 摘要。'
+              });
+            }

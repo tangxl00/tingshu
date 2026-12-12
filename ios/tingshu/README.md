@@ -138,12 +138,12 @@ iOS 没有 Android network-security-config 等价物，本项目通过 `URLSessi
 
 真正限制出站面的是**域名白名单 fail-closed**（对等安卓 `includeSubdomains` 语义，定义于 `PinnedDomainAllowlist`，与代码一致）：
 
-- **后缀域**（匹配自身与任意子域）：`tingyou.fm`、`tingyou8.vip`、`guoguo.org.cn`、`kuwo.cn`、`ctyun.cn`、`bilibili.com`、`b23.tv`、`bilivideo.com`、`biliapi.net`、`akamaized.net`、`hdslb.com`
+- **后缀域**（匹配自身与任意子域）：`tingyou.fm`（旧域保留兼容）、`tingyoufm.com`（v2.1.11 听友FM 新 API 主域）、`tingyou8.vip`、`fdhtbz.cn`（v2.1.11 听友FM 新音频直链域）、`guoguo.org.cn`、`kuwo.cn`、`ctyun.cn`、`bilibili.com`、`b23.tv`、`bilivideo.com`、`biliapi.net`、`akamaized.net`、`hdslb.com`
 - **精确域**（仅匹配自身）：`file.hgeuz.cn`、`imge.kugou.com`、`www.yitingshu.com`、`imagev2.xmcdn.com`、`aod.cos.tx.xmcdn.com`（云同步网关域随同步功能移除，已同步清理）
 
 白名单之外的 host 直接取消连接（`cancelAuthenticationChallenge`），大小写不敏感；后缀匹配要求域名边界（`eviltingyou.fm` 不匹配 `.tingyou.fm`）。清单由 build 51 清理了已下架源（ting15 / ting08 / mekui / aikeu / 悦听 / shuyinfm OSS），并由 `RetryAndPinningTests` 锁定。
 
-锚点覆盖当前在役出站域：听友 FM（tingyou.fm / tingyou8.vip / guoguo.org.cn）、B 站（bilibili.com / bilivideo.com / hdslb.com 等）、易听书（yitingshu.com / xmcdn.com）、封面与音频 CDN（kugou / kuwo / ctyun 等）。云同步网关已随该功能一并移除。
+锚点覆盖当前在役出站域：听友 FM（tingyou.fm 旧域 / tingyoufm.com 新主域 / tingyou8.vip / fdhtbz.cn 新音频域 / guoguo.org.cn 旧音频域）、B 站（bilibili.com / bilivideo.com / hdslb.com 等）、易听书（yitingshu.com / xmcdn.com）、封面与音频 CDN（kugou / kuwo / ctyun 等）。云同步网关已随该功能一并移除。
 
 > **已知安全边界**：当前为非严格 pinning，无法防御"系统信任 CA 被滥用签发白名单域名证书"的场景。若需升级为严格 pinning（`SecTrustSetAnchorCertificatesOnly(t, true)` 或 SPKI 指纹校验），须先审计全部在役音源 / CDN / 云函数的证书链根 CA 是否都在内置锚点内，否则会造成大范围播放失败。该项作为独立评估，未纳入本次改动。
 

@@ -38,11 +38,14 @@ class TingYouApi {
   TingYouApi({Dio? dio})
       : _dio = dio ??
             Dio(BaseOptions(
-              baseUrl: 'https://tingyou.fm/listening-api/',
+              // v2.1.11：听友FM 站点已迁至 tingyoufm.com（旧域 tingyou.fm 已下线）。
+              // 新域 play 接口要求 x-listening-timezone 头，缺失会返回 404（实测）。
+              baseUrl: 'https://tingyoufm.com/listening-api/',
               connectTimeout: const Duration(seconds: 15),
               receiveTimeout: const Duration(seconds: 30),
               headers: const {
                 'User-Agent': 'TingYou-Android/1.0',
+                'x-listening-timezone': 'Asia/Shanghai',
               },
             ));
 

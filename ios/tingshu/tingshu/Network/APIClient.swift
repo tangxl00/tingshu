@@ -87,7 +87,9 @@ struct ConnectionRetryExhaustedError: LocalizedError {
 }
 
 actor APIClient {
-    static let baseURL = "https://tingyou.fm/listening-api/"
+    /// v2.1.11：听友FM 站点已迁至 tingyoufm.com（旧域 tingyou.fm 已下线，返回 502/TLS 失败）。
+    /// 新域接口路径保持 /listening-api/ 不变，字段结构与旧域兼容（实测 rank/chapters/play）。
+    static let baseURL = "https://tingyoufm.com/listening-api/"
     static let browserUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
 
     private let session: URLSession
