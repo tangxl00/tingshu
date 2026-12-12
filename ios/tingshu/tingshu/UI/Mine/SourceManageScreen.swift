@@ -113,7 +113,9 @@ final class SourceManageModel {
         Row(id: SourceRegistry.TINGYOU, name: "听友FM", note: nil),
         Row(id: SourceRegistry.BILI, name: "B站", note: nil),
         Row(id: SourceRegistry.YTYSXS, name: "悦听", note: "本地索引"),
-        Row(id: SourceRegistry.QINGTING, name: "蜻蜓FM", note: "付费内容提示"),
+        // v2.2.4：旧 QINGTING 不在可选清单展示，仅保留存量书架兼容。
+        Row(id: SourceRegistry.XIMALAYA, name: "喜马拉雅", note: nil),
+        Row(id: SourceRegistry.WUYU_QINGTING, name: "蜻蜓FM", note: "唔语链路"),
         Row(id: SourceRegistry.IMPORT, name: "导入", note: "不参与搜索与检测"),
     ]
 
@@ -172,9 +174,11 @@ final class SourceManageModel {
                     case SourceRegistry.YTYSXS:
                         // v2.0.2：本地索引分类，零网络——恒可用（只要索引随包）
                         _ = try await router.discoverCategory(src: id, categoryId: "yanqing", page: 1)
-                    case SourceRegistry.QINGTING:
-                        // v2.0.13：站点分类 SSR 探测（小说 521）
+                    case SourceRegistry.QINGTING, SourceRegistry.WUYU_QINGTING:
+                        // v2.0.13：站点分类 JSON 探测（小说 521）；v2.2.4 新入口同链路。
                         _ = try await router.discoverCategory(src: id, categoryId: "521", page: 1)
+                    case SourceRegistry.XIMALAYA:
+                        _ = try await router.discoverCategory(src: id, categoryId: "novel", page: 1)
                     default:
                         return .failed
                     }

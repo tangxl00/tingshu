@@ -174,11 +174,14 @@ final class SourceEnabledStore {
     /// build 50 · 任务 2（音源对齐 PC）：补入易听书（yitingshu），2 → 3 源
     ///（与 PC 端 v1.1.13 音源清单对齐：tingyou / bili / yitingshu）。
     /// v2.0.2 · 悦听（ytysxs）重新接入，2 → 3 源（本地索引搜索，参与聚合）。
+    /// v2.2.4 · 喜马拉雅 + 唔语蜻蜓接入，旧 QINGTING 仅保留存量书架兼容，
+    /// 不进入搜索/发现/音源管理可选清单。
     static let searchSources: [String] = [
         SourceRegistry.TINGYOU,
         SourceRegistry.BILI,
         SourceRegistry.YTYSXS,
-        SourceRegistry.QINGTING,
+        SourceRegistry.XIMALAYA,
+        SourceRegistry.WUYU_QINGTING,
     ]
 
     func isEnabled(_ src: String) -> Bool {

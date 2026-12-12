@@ -51,8 +51,13 @@ actor SourceRouter {
             // v2.0.2：本地索引搜索，零网络——彻底规避站内搜索滑块验证。
             return await ytysxsAdapter.search(keyword: keyword).map { Self.albumFromYtysxs($0) }
         case SourceRegistry.QINGTING:
-            // v2.0.13：蜻蜓FM 搜索 API（仅 channel_ondemand 专辑）。
-            return try await QingtingAdapter.search(keyword: keyword)
+            // v2.0.13：旧蜻蜓FM 仅存量书架兼容，仍保留路由。
+            return try await QingtingAdapter.search(keyword: keyword, source: SourceRegistry.QINGTING)
+        case SourceRegistry.WUYU_QINGTING:
+            // v2.2.4：唔语蜻蜓FM 新入口，复用已验证 qtfm.cn 链路。
+            return try await QingtingAdapter.search(keyword: keyword, source: SourceRegistry.WUYU_QINGTING)
+        case SourceRegistry.XIMALAYA:
+            return try await XimalayaAdapter.search(keyword: keyword)
         default:
             throw URLError(.unsupportedURL)
         }
@@ -77,7 +82,11 @@ actor SourceRouter {
                          playCount: nil, available: true,
                          source: SourceRegistry.YTYSXS, detailPath: String(albumId))
         case SourceRegistry.QINGTING:
-            return try await QingtingAdapter.detail(albumId: albumId)
+            return try await QingtingAdapter.detail(albumId: albumId, source: SourceRegistry.QINGTING)
+        case SourceRegistry.WUYU_QINGTING:
+            return try await QingtingAdapter.detail(albumId: albumId, source: SourceRegistry.WUYU_QINGTING)
+        case SourceRegistry.XIMALAYA:
+            return try await XimalayaAdapter.detail(albumId: albumId)
         default:
             throw URLError(.unsupportedURL)
         }
@@ -120,6 +129,19 @@ actor SourceRouter {
                 Chapter(chapterId: p.programId, index: idx,
                         title: p.title, durationSec: p.duration)
             }
+        case SourceRegistry.WUYU_QINGTING:
+            let programs = try await QingtingAdapter.chapters(albumId: albumId)
+            return programs.enumerated().map { idx, p in
+                Chapter(chapterId: p.programId, index: idx,
+                        title: p.title, durationSec: p.duration)
+            }
+        case SourceRegistry.XIMALAYA:
+            // v2.2.4：chapterId = trackId，index 0 基；付费在播放时按授权状态提示。
+            let tracks = try await XimalayaAdapter.chapters(albumId: albumId)
+            return tracks.enumerated().map { idx, t in
+                Chapter(chapterId: t.trackId, index: idx,
+                        title: t.title, durationSec: t.duration)
+            }
         default:
             throw URLError(.unsupportedURL)
         }
@@ -152,7 +174,15 @@ actor SourceRouter {
             return (out.rows.map { Self.albumFromYtysxs($0) }, out.hasMore)
         case SourceRegistry.QINGTING:
             // v2.0.13：分类 ID 为站点 categories/{id}，SSR 页面含书籍卡片。
-            let albums = try await QingtingAdapter.categoryBooks(categoryId: categoryId)
+            let albums = try await QingtingAdapter.categoryBooks(categoryId: categoryId,
+                                                                  source: SourceRegistry.QINGTING)
+            return (albums, false)
+        case SourceRegistry.WUYU_QINGTING:
+            let albums = try await QingtingAdapter.categoryBooks(categoryId: categoryId,
+                                                                  source: SourceRegistry.WUYU_QINGTING)
+            return (albums, false)
+        case SourceRegistry.XIMALAYA:
+            let albums = try await XimalayaAdapter.categoryBooks(categoryId: categoryId, page: page)
             return (albums, false)
         default:
             throw URLError(.unsupportedURL) // 该源暂不支持发现页

@@ -26,7 +26,9 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
     (id: SourceRegistry.tingyou, name: '听友FM', note: null),
     (id: SourceRegistry.bili, name: 'B站', note: null),
     (id: SourceRegistry.ytysxs, name: '悦听', note: '本地索引'),
-    (id: SourceRegistry.qingting, name: '蜻蜓FM', note: '付费内容提示'),
+    // v2.2.4：旧 qingting 不在可选清单展示，仅保留存量书架兼容。
+    (id: SourceRegistry.ximalaya, name: '喜马拉雅', note: null),
+    (id: SourceRegistry.wuyuQingting, name: '蜻蜓FM', note: '唔语链路'),
     (
       id: SourceRegistry.importSource,
       name: '导入',
@@ -74,7 +76,10 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
       case SourceRegistry.ytysxs:
         return 'yanqing'; // v2.0.2：本地索引分类，零网络——恒可用
       case SourceRegistry.qingting:
-        return '521'; // v2.0.13：站点分类 SSR 探测（小说）
+      case SourceRegistry.wuyuQingting:
+        return '521'; // v2.0.13：站点分类 JSON 探测（小说）
+      case SourceRegistry.ximalaya:
+        return 'novel'; // v2.2.4：分类名搜索探测
       default:
         return 'recommend';
     }

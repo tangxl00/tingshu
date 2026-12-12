@@ -25,8 +25,10 @@ class QingtingPaidException implements Exception {
 }
 
 class QingtingApi {
-  QingtingApi({Dio? dio, Dio? htmlDio})
-      : _dio = dio ?? Dio(BaseOptions(
+  /// v2.2.4：旧 qingting 仅存量书架兼容；新入口传 SourceRegistry.wuyuQingting。
+  QingtingApi({Dio? dio, Dio? htmlDio, String source = SourceRegistry.qingting})
+      : _source = source,
+        _dio = dio ?? Dio(BaseOptions(
           baseUrl: 'https://webapi.qtfm.cn/',
           connectTimeout: const Duration(seconds: 15),
           receiveTimeout: const Duration(seconds: 30),
@@ -40,6 +42,7 @@ class QingtingApi {
               'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36'},
         ));
 
+  final String _source;
   final Dio _dio;
   final Dio _htmlDio;
 
@@ -102,7 +105,7 @@ class QingtingApi {
         chapterCount: d['program_count'] as int?,
         playCount: parsePlayCount(d['playcount'] as String?),
         available: free,
-        source: SourceRegistry.qingting,
+        source: _source,
         detailPath: '$id',
       );
     }).toList();
@@ -180,7 +183,7 @@ class QingtingApi {
           chapterCount: b['programCnt'] as int?,
           playCount: parsePlayCount(b['playCnt'] as String?),
           available: free,
-          source: SourceRegistry.qingting,
+          source: _source,
           detailPath: '$id',
         ));
       }

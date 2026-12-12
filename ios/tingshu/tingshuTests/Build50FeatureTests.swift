@@ -11,13 +11,14 @@ final class Build50FeatureTests: XCTestCase {
 
     // MARK: - v2.0.2 · 悦听重新接入 + 易听书保持下架
 
-    /// 音源基准守卫：发现页可选音源顺序（v2.0.13 蜻蜓FM 接入后四源）。
-    /// 易听书已下架，不得回归；蜻蜓FM 排在悦听之后。
+    /// 音源基准守卫：发现页可选音源顺序（v2.2.4 喜马拉雅 + 唔语蜻蜓接入后五源）。
+    /// 易听书已下架，不得回归；旧 qingting 仅存量书架兼容，不进入可选清单。
     func testDiscoverCatalogMatchesPcThreeSourceBaseline() {
         XCTAssertEqual(DiscoverCatalog.sourceOptions.map(\.id),
                        [SourceRegistry.TINGYOU, SourceRegistry.BILI,
-                        SourceRegistry.YTYSXS, SourceRegistry.QINGTING],
-                       "发现页音源清单须为四源（v2.0.13 蜻蜓FM 接入）")
+                        SourceRegistry.YTYSXS, SourceRegistry.XIMALAYA,
+                        SourceRegistry.WUYU_QINGTING],
+                       "发现页音源清单须为五源（v2.2.4）")
         XCTAssertFalse(DiscoverCatalog.sourceOptions.contains { $0.id == "yitingshu" },
                        "易听书已下架，不得出现在发现页音源清单")
         XCTAssertTrue(DiscoverCatalog.categories(for: "yitingshu").isEmpty,
@@ -28,21 +29,20 @@ final class Build50FeatureTests: XCTestCase {
         // 搜索源三处注册一致性由 Build22AlignmentTests 守卫，此处不重复
     }
 
-    /// 证书白名单守卫：build 50 新增的 3 个主机必须放行——易听书站点页 /
-    /// 封面 CDN / 音频直链 CDN（aod.cos.tx.xmcdn.com，精确主机口径，
-    /// 不放行 *.xmcdn.com 整域）。
+    /// 证书白名单守卫：v2.2.4 喜马拉雅接入后 ximalaya.com / xmcdn.com 后缀放行，
+    /// 易听书站点域保持摘除；fail-closed 仍对仿冒后缀域生效。
     func testPinnedAllowlistAdmitsBuild50Hosts() {
         XCTAssertFalse(PinnedDomainAllowlist.isAllowed("www.yitingshu.com"),
                       "易听书已下架（v2.0.1），站点页主机须摘除")
-        XCTAssertFalse(PinnedDomainAllowlist.isAllowed("imagev2.xmcdn.com"),
-                      "易听书封面 CDN 须摘除（v2.0.1）")
-        XCTAssertFalse(PinnedDomainAllowlist.isAllowed("aod.cos.tx.xmcdn.com"),
-                      "易听书音频直链 CDN 须摘除（v2.0.1）")
-        // fail-closed 结构性保证：白名单整域通配不得回归
-        XCTAssertFalse(PinnedDomainAllowlist.isAllowed("evil.xmcdn.com"),
-                       "xmcdn.com 不得整域放行（fail-closed 铁律）")
-        XCTAssertFalse(PinnedDomainAllowlist.isAllowed("evil.yitingshu.com"),
-                       "yitingshu.com 不得整域放行（fail-closed 铁律）")
+        // v2.2.4 喜马拉雅：web API / 封面 CDN / 音频直链 CDN
+        XCTAssertTrue(PinnedDomainAllowlist.isAllowed("www.ximalaya.com"))
+        XCTAssertTrue(PinnedDomainAllowlist.isAllowed("pc.ximalaya.com"))
+        XCTAssertTrue(PinnedDomainAllowlist.isAllowed("imagev2.xmcdn.com"))
+        XCTAssertTrue(PinnedDomainAllowlist.isAllowed("audiopay.cos.tx.xmcdn.com"))
+        // fail-closed：仿冒域不得因后缀匹配误放行
+        XCTAssertFalse(PinnedDomainAllowlist.isAllowed("ximalaya.com.evil.com"))
+        XCTAssertFalse(PinnedDomainAllowlist.isAllowed("xmcdn.com.evil.com"))
+        XCTAssertFalse(PinnedDomainAllowlist.isAllowed("evil.yitingshu.com"))
         // v2.0.2 悦听重新接入：站点/音频域放行，仿冒域 fail-closed
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("www.ytysxs.com"))
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("mp3.ytysxs.top"))
@@ -122,10 +122,10 @@ final class Build50FeatureTests: XCTestCase {
     /// Build29RegressionTests 守卫；此处复核 Info.plist）。
     func testBuild50Version() throws {
         let plist = try Self.loadSource("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>92</string>"),
-                      "Info.plist CFBundleVersion 必须为 92")
-        XCTAssertTrue(plist.contains("<string>2.2.3</string>"),
-                      "Info.plist CFBundleShortVersionString 维持 2.2.3")
+        XCTAssertTrue(plist.contains("<string>93</string>"),
+                      "Info.plist CFBundleVersion 必须为 93")
+        XCTAssertTrue(plist.contains("<string>2.2.4</string>"),
+                      "Info.plist CFBundleShortVersionString 维持 2.2.4")
     }
 
     /// v2.0.4 守卫：发现页音源下拉须包含悦听——v2.0.2 虽接通了

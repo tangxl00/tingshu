@@ -8,7 +8,12 @@ enum SourceRegistry {
     /// 搜索/分类走随包本地索引（规避站内搜索滑块），详情/章节/播放走站点公开页面与 JSON。
     static let YTYSXS = "ytysxs"
     /// v2.0.13：蜻蜓FM（webapi + SSR 分类页，付费内容只提示不绕过）。
+    /// v2.2.4：旧链路继续保留，仅供存量书架兼容；不再进入搜索/发现/音源管理可选清单。
     static let QINGTING = "qingting"
+    /// v2.2.4：喜马拉雅（唔语同款公开链路：revision 搜索/详情/章节 + baseInfo 播放）。
+    static let XIMALAYA = "ximalaya"
+    /// v2.2.4：唔语蜻蜓FM 入口（复用已验证 qtfm.cn 链路；替换旧 QINGTING 可选入口）。
+    static let WUYU_QINGTING = "wuyu_qingting"
 
     /// v2.1.3：发现页可选音源唯一真源（用户要求「加入音源后，要在发现页可以
     /// 进行音源的选择」，并写在代码里长期执行）。
@@ -16,7 +21,8 @@ enum SourceRegistry {
     /// 禁止在 DiscoverScreen.browseSources 里逐源手写 if 分支（v2.0.13 蜻蜓
     /// FM 接入时漏掉下拉项，直到 v2.1.3 用户反馈才发现）。
     /// 与 Android SourceRegistry.discoverSources 必须逐项一致（守卫测试校验）。
-    static let discoverSources: [String] = [TINGYOU, BILI, YTYSXS, QINGTING]
+    /// v2.2.4：旧 QINGTING 仅做存量兼容；面向用户的新音源为 XIMALAYA 与 WUYU_QINGTING。
+    static let discoverSources: [String] = [TINGYOU, BILI, YTYSXS, XIMALAYA, WUYU_QINGTING]
 
     struct MsrcSourceConfig: Sendable {
         let id: String
@@ -58,13 +64,16 @@ enum SourceRegistry {
         case IMPORT: return "导入"
         case BILI: return "B站"
         case YTYSXS: return "悦听"
-        case QINGTING: return "蜻蜓FM"
+        case QINGTING: return "蜻蜓FM" // 存量书架兼容，不在可选清单中展示
+        case XIMALAYA: return "喜马拉雅"
+        case WUYU_QINGTING: return "蜻蜓FM"
         default: return msrcSources[src]?.name ?? src
         }
     }
 
     static func isKnown(src: String) -> Bool {
-        src == TINGYOU || msrcSources[src] != nil || src == BILI || src == YTYSXS || src == QINGTING
+        src == TINGYOU || msrcSources[src] != nil || src == BILI || src == YTYSXS ||
+            src == QINGTING || src == XIMALAYA || src == WUYU_QINGTING
     }
 
     static func configOf(src: String) -> MsrcSourceConfig? { msrcSources[src] }

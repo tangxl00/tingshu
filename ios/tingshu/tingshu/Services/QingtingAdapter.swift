@@ -157,7 +157,9 @@ enum QingtingAdapter {
 
     // MARK: - 搜索
 
-    static func search(keyword: String, page: Int = 1) async throws -> [Album] {
+    /// v2.2.4：source 参数化——旧 qingting 仅存量书架兼容，新入口用 wuyu_qingting。
+    static func search(keyword: String, page: Int = 1,
+                       source: String = SourceRegistry.QINGTING) async throws -> [Album] {
         let encoded = keyword.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? keyword
         let url = "https://search.qtfm.cn/v3/search?include=channel&k=\(encoded)&page=\(page)&pagesize=20"
         let data = try await requestData(url)
@@ -165,10 +167,10 @@ enum QingtingAdapter {
         guard result.errcode == nil || result.errcode == 0 else { throw URLError(.badServerResponse) }
         return (result.data?.data?.docs ?? [])
             .filter { $0.type == "channel_ondemand" }
-            .map { Self.album(from: $0) }
+            .map { Self.album(from: $0, source: source) }
     }
 
-    private static func album(from doc: SearchDoc) -> Album {
+    private static func album(from doc: SearchDoc, source: String) -> Album {
         let paid = doc.free == false
         return Album(albumId: doc.id, title: doc.title, author: nil, teller: nil,
                      coverUrl: Self.fixCover(doc.cover), intro: doc.description,
@@ -217,7 +219,8 @@ enum QingtingAdapter {
     ]
 
     /// 分类 ID 即站点 categories/{id}，取自首页 SSR 的 recSecList。
-    static func categoryBooks(categoryId: String) async throws -> [Album] {
+    static func categoryBooks(categoryId: String,
+                              source: String = SourceRegistry.QINGTING) async throws -> [Album] {
         // 只允许数字分类 ID，杜绝路径注入
         guard !categoryId.isEmpty, categoryId.allSatisfy({ $0.isNumber }) else {
             throw URLError(.badURL)
@@ -229,12 +232,12 @@ enum QingtingAdapter {
             "https://webapi.qingting.fm/api/mobile/categories/new/\(categoryId)?sex=female",
         ]
         for source in jsonSources {
-            if let albums = try? await categoryBooksFromJSON(source, categoryId: categoryId), !albums.isEmpty {
+            if let albums = try? await categoryBooksFromJSON(source, categoryId: categoryId, sourceId: source), !albums.isEmpty {
                 return albums
             }
         }
         if let keyword = categoryFallbackKeywords[categoryId],
-           let albums = try? await search(keyword: keyword), !albums.isEmpty {
+           let albums = try? await search(keyword: keyword, source: source), !albums.isEmpty {
             return albums
         }
         // 全部数据源失败：抛出可读中文，不再透出 NSURLErrorDomain -1011。
@@ -249,7 +252,8 @@ enum QingtingAdapter {
     }
 
     /// 单个 JSON 源解析。WAF 验证页、非 JSON、字段缺失均视为该源失败。
-    private static func categoryBooksFromJSON(_ urlString: String, categoryId: String) async throws -> [Album] {
+    private static func categoryBooksFromJSON(_ urlString: String, categoryId: String,
+                                               sourceId: String) async throws -> [Album] {
         let data = try await requestData(urlString)
         let text = String(data: data, encoding: .utf8)
             ?? String(decoding: data, as: UTF8.self)
@@ -280,7 +284,7 @@ enum QingtingAdapter {
                     status: finished ? 0 : 1,
                     chapterCount: b["programCnt"] as? Int,
                     updatedAt: nil, playCount: parsePlayCount(b["playCnt"] as? String),
-                    available: free, source: source, detailPath: String(cid)))
+                    available: free, source: sourceId, detailPath: String(cid)))
             }
         }
         return out
@@ -288,7 +292,8 @@ enum QingtingAdapter {
 
     // MARK: - 详情
 
-    static func detail(albumId: Int64) async throws -> Album {
+    static func detail(albumId: Int64,
+                       source: String = SourceRegistry.QINGTING) async throws -> Album {
         let data = try await requestData("https://webapi.qtfm.cn/api/mobile/channels/\(albumId)")
         let channel = try JSONDecoder().decode(ChannelResponse.self, from: data).channel
         let paid = channel.channelType == "paid" || channel.novel_monthly_vip == true

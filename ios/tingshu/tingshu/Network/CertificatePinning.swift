@@ -23,6 +23,8 @@ enum PinnedDomainAllowlist {
         "ytysxs.com",     // v2.0.2 悦听：站点页 / 详情 / playlist JSON / 封面
         "ytysxs.top",     // v2.0.2 悦听：音频直链 mp3.ytysxs.top 与封面图床
         "qtfm.cn",        // v2.1.6 蜻蜓FM：封面图床 pic.qtfm.cn + 官方 JSON 接口 webapi.qtfm.cn
+        "ximalaya.com",   // v2.2.4 喜马拉雅：www / pc API
+        "xmcdn.com",      // v2.2.4 喜马拉雅：封面 imagev2.xmcdn.com + 音频 audiopay.cos.tx.xmcdn.com
     ]
 
     /// includeSubdomains = false（精确域）

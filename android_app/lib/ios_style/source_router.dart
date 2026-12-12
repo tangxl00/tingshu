@@ -11,6 +11,7 @@ import 'models.dart';
 import 'qingting_api.dart';
 import 'source_registry.dart';
 import 'tingyou_api.dart';
+import 'ximalaya_api.dart';
 import 'ytysxs_source.dart';
 
 class AggregateOutcome {
@@ -33,17 +34,24 @@ class SourceRouter {
     BiliApi? bili,
     YtysxsSource? ytysxs,
     QingtingApi? qingting,
+    QingtingApi? wuyuQingting,
+    XimalayaApi? ximalaya,
     List<ImportedBook> Function()? importedBooks,
   })  : _tingyou = tingyou ?? TingYouApi(),
         _bili = bili ?? BiliApi.instance,
         _ytysxs = ytysxs ?? YtysxsSource(),
-        _qingting = qingting ?? QingtingApi(),
+        _qingting = qingting ?? QingtingApi(source: SourceRegistry.qingting),
+        _wuyuQingting = wuyuQingting ??
+            QingtingApi(source: SourceRegistry.wuyuQingting),
+        _ximalaya = ximalaya ?? XimalayaApi(),
         _importedBooks = importedBooks;
 
   final TingYouApi _tingyou;
   final BiliApi _bili;
   final YtysxsSource _ytysxs;
   final QingtingApi _qingting;
+  final QingtingApi _wuyuQingting;
+  final XimalayaApi _ximalaya;
   final List<ImportedBook> Function()? _importedBooks;
 
   AppAlbum _albumFromYtysxs(YtysxsIndexRow r) => AppAlbum(
@@ -92,8 +100,13 @@ class SourceRouter {
         // v2.0.2：本地索引搜索，零网络——规避站内搜索滑块验证
         return (await _ytysxs.search(keyword)).map(_albumFromYtysxs).toList();
       case SourceRegistry.qingting:
-        // v2.0.13：蜻蜓FM 搜索 API（仅 channel_ondemand 专辑）
+        // v2.0.13：旧蜻蜓FM 仅存量书架兼容
         return _qingting.search(keyword);
+      case SourceRegistry.wuyuQingting:
+        // v2.2.4：唔语蜻蜓FM 新入口，同链路新 source 标记
+        return _wuyuQingting.search(keyword);
+      case SourceRegistry.ximalaya:
+        return _ximalaya.search(keyword);
       case SourceRegistry.importSource:
         final kw = keyword.trim().toLowerCase();
         return (_importedBooks?.call() ?? const <ImportedBook>[])
@@ -161,6 +174,10 @@ class SourceRouter {
         );
       case SourceRegistry.qingting:
         return _qingting.detail(album.albumId);
+      case SourceRegistry.wuyuQingting:
+        return _wuyuQingting.detail(album.albumId);
+      case SourceRegistry.ximalaya:
+        return _ximalaya.detail(album.albumId);
       case SourceRegistry.importSource:
         final books = _importedBooks?.call() ?? const <ImportedBook>[];
         for (final b in books) {
@@ -204,6 +221,11 @@ class SourceRouter {
       case SourceRegistry.qingting:
         // v2.0.13：站点节目列表，chapterId=programId；收费章节正常展示，播放时提示。
         return _qingting.chapters(album.albumId);
+      case SourceRegistry.wuyuQingting:
+        return _wuyuQingting.chapters(album.albumId);
+      case SourceRegistry.ximalaya:
+        // v2.2.4：chapterId = trackId，index 0 基。
+        return _ximalaya.chapters(album.albumId);
       case SourceRegistry.importSource:
         final books = _importedBooks?.call() ?? const <ImportedBook>[];
         for (final b in books) {
@@ -245,6 +267,12 @@ class SourceRouter {
       case SourceRegistry.qingting:
         // v2.0.13：分类 ID 为站点 categories/{id}，SSR 页面含书籍卡片
         final items = await _qingting.categoryBooks(categoryId);
+        return (items: items, hasMore: false);
+      case SourceRegistry.wuyuQingting:
+        final items = await _wuyuQingting.categoryBooks(categoryId);
+        return (items: items, hasMore: false);
+      case SourceRegistry.ximalaya:
+        final items = await _ximalaya.categoryBooks(categoryId, page: page);
         return (items: items, hasMore: false);
       default:
         return (items: const <AppAlbum>[], hasMore: false);
@@ -298,6 +326,19 @@ class SourceRouter {
           chapter.chapterId,
           chapter.title,
           paid: chapter.paid,
+        ));
+      case SourceRegistry.wuyuQingting:
+        return ResolvedAudio(url: await _wuyuQingting.playUrl(
+          album.albumId,
+          chapter.chapterId,
+          chapter.title,
+          paid: chapter.paid,
+        ));
+      case SourceRegistry.ximalaya:
+        return ResolvedAudio(url: await _ximalaya.playUrl(
+          album.albumId,
+          chapter.chapterId,
+          chapter.title,
         ));
       case SourceRegistry.importSource:
         final uri = chapter.uri;

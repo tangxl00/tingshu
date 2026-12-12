@@ -20,7 +20,9 @@ enum DiscoverCatalog {
         (SourceRegistry.TINGYOU, "听友FM"),
         (SourceRegistry.BILI, "B站"),
         (SourceRegistry.YTYSXS, "悦听"),
-        (SourceRegistry.QINGTING, "蜻蜓FM"),
+        // v2.2.4：喜马拉雅 + 唔语蜻蜓接入；旧 QINGTING 仅存量书架兼容，不进入可选清单。
+        (SourceRegistry.XIMALAYA, "喜马拉雅"),
+        (SourceRegistry.WUYU_QINGTING, "蜻蜓FM"),
     ]
 
     /// 不支持发现页的源（UI 显示提示而非空列表）
@@ -55,8 +57,9 @@ enum DiscoverCatalog {
                 DiscoverCategory(id: "junshi", name: "军事"),
                 DiscoverCategory(id: "kbly", name: "恐怖灵异"),
             ]
-        case SourceRegistry.QINGTING:
+        case SourceRegistry.QINGTING, SourceRegistry.WUYU_QINGTING:
             // v2.0.13 · 蜻蜓FM 站点原始分类（m.qtfm.cn 首页 SSR recSecList 实测 8 个）
+            // v2.2.4：旧 qingting 分类保留仅供存量路由，UI 选择项已切到 wuyu_qingting。
             return [
                 DiscoverCategory(id: "521", name: "小说"),
                 DiscoverCategory(id: "1599", name: "儿童故事"),
@@ -66,6 +69,18 @@ enum DiscoverCatalog {
                 DiscoverCategory(id: "531", name: "历史"),
                 DiscoverCategory(id: "3251", name: "脱口秀"),
                 DiscoverCategory(id: "3496", name: "评书"),
+            ]
+        case SourceRegistry.XIMALAYA:
+            // v2.2.4：按站点分类名搜索（免签名），与 Android DiscoverCatalog 逐项一致。
+            return [
+                DiscoverCategory(id: "novel", name: "有声小说"),
+                DiscoverCategory(id: "radio", name: "广播剧"),
+                DiscoverCategory(id: "pingshu", name: "评书"),
+                DiscoverCategory(id: "children", name: "儿童故事"),
+                DiscoverCategory(id: "history", name: "历史"),
+                DiscoverCategory(id: "mystery", name: "悬疑推理"),
+                DiscoverCategory(id: "romance", name: "言情"),
+                DiscoverCategory(id: "scifi", name: "科幻"),
             ]
         default:
             return []

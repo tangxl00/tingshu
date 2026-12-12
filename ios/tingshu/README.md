@@ -2,7 +2,7 @@
 
 iOS 原生 SwiftUI 移植版，与安卓 v1.3.3（com.tingyou.app）功能对齐。沙箱内仅完成源码编写，编译与测试由 GitHub Actions macOS runner 执行。
 
-> **版本状态（以本节为准）**：当前版本 **2.2.3 (build 92)**。本文件下方 §1–§10 写于 v1.3.3/build 27 时期，其中版本号、测试数量、音源清单等历史口径已过时；§11 及之后各 build 章节按时间追加，记录了后续变更。**凡与本节冲突之处，以本节及 `ios/tingshu/project.yml`、`Info.plist` 为准。**
+> **版本状态（以本节为准）**：当前版本 **2.2.4 (build 93)**。本文件下方 §1–§10 写于 v1.3.3/build 27 时期，其中版本号、测试数量、音源清单等历史口径已过时；§11 及之后各 build 章节按时间追加，记录了后续变更。**凡与本节冲突之处，以本节及 `ios/tingshu/project.yml`、`Info.plist` 为准。**
 >
 > - 真实版本号：`project.yml` 的 `MARKETING_VERSION: 1.4.4` / `CURRENT_PROJECT_VERSION: 59`，CI 打包产物名由归档 Info.plist 动态生成（`TingYou-unsigned-1.4.4-59.ipa`），不再硬编码。
 > - 在役音源：听友 FM（tingyou）、B 站（bili）、易听书（yitingshu）。ting15 / ting08 / ting59 / mekui / aikeu / 悦听（ytysxs）已陆续下架，§7 中的相关描述为历史状态。
@@ -350,3 +350,10 @@ b48 真机复测反馈两项遗留问题，本 build 修复。
 - TLS 重试的真机效果需随包回归（重点：镜像节点 TLS 失败的 B 站长视频能否自动换源播放、诊断是否标注换镜像次数）。
 - 历史词条布局的真机效果需随包回归（重点：多词条换行无叠压、b44 竖排不复发）。
 - `Build45FeedbackTests.testLegacyYtysxsPlaybackErrorMessageGuard` 的改写与组长远端 b48 守卫修正同口径，推送时以先到者为准、内容一致不冲突。
+
+## 13. v2.2.4 · build 93：喜马拉雅 / 唔语蜻蜓FM
+
+- 新增 `XimalayaAdapter`：搜索 `revision/search`、详情 `revision/album`、章节非 v1 `revision/album/getTracksList`（按 30 条/页翻全）、播放 `mobile-playpage/track/v3/baseInfo/{albumId}`（带 `reqId` 毫秒时间戳）+ AES-128-ECB / PKCS7 解密 `playUrlList[].url`。
+- 新增 `wuyu_qingting` 入口，复用已验证 `search.qtfm.cn` / `webapi.qtfm.cn` 链路；旧 `qingting` 常量、适配器与路由仅保留存量书架兼容，从搜索、发现页、音源管理全部用户可选清单隐藏。
+- `PinnedDomainAllowlist` 后缀域新增 `ximalaya.com` / `xmcdn.com`；fail-closed 语义不变。
+- 版本落点：MARKETING_VERSION 2.2.4 / CURRENT_PROJECT_VERSION 93；守卫 Build93FeatureTests 固化双端清单、路由、播放、AES 解密与版本断言。

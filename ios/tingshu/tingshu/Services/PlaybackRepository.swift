@@ -96,10 +96,10 @@ final class PlaybackRepository: Sendable {
             // v2.0.2：按 albumId + chapterIdx 从适配器取直链（章节内有进程缓存）；
             // 直链经白名单自检（仅 https + ytysxs.top 域）。
             return try await ytysxsAdapter.playUrl(albumId: albumId, chapterIdx: chapterIdx)
-        case SourceRegistry.QINGTING:
+        case SourceRegistry.QINGTING, SourceRegistry.WUYU_QINGTING:
             // v2.0.13：按 chapterIdx 从站点节目列表取 programId + 收费状态。
             // 付费章节直接抛 QingtingAdapter.PaidError（UI 提示到 App 内收听），
-            // 不尝试绕过站点付费墙。
+            // 不尝试绕过站点付费墙。v2.2.4 起同时服务 wuyu_qingting 新入口。
             let programs = try await QingtingAdapter.chapters(albumId: albumId)
             guard chapterIdx >= 0, chapterIdx < programs.count else {
                 throw URLError(.resourceUnavailable)
@@ -109,6 +109,15 @@ final class PlaybackRepository: Sendable {
                 channelId: albumId, programId: program.programId,
                 programTitle: program.title,
                 isPaid: QingtingAdapter.isPaid(program))
+        case SourceRegistry.XIMALAYA:
+            // v2.2.4：按 chapterIdx 取 trackId，baseInfo 带 reqId 后解密 AES 地址。
+            let tracks = try await XimalayaAdapter.chapters(albumId: albumId)
+            guard chapterIdx >= 0, chapterIdx < tracks.count else {
+                throw URLError(.resourceUnavailable)
+            }
+            let track = tracks[chapterIdx]
+            return try await XimalayaAdapter.playUrl(
+                albumId: albumId, trackId: track.trackId, title: track.title)
         default:
             throw URLError(.unsupportedURL)
         }
