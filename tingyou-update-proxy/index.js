@@ -33,11 +33,10 @@ const SOURCE_CONFIG = {
   allowedHosts: ['tingyoufm.com', 'tingyou.fm', 'tingyou8.vip', 'fdhtbz.cn'],
 };
 
-// v2.2.6：唔语付费网关配置下发（与双端 GatewayConfig 同构）。
-// 网关接口改版频繁（HTTP→HTTPS、/bp/url2 已 404），且签名脚本随旧工作区丢失，
-// 故接口细节全部云端配置、不写死在 App。抓包确认新路径/参数/响应字段后，
-// 只改这里并重新部署云函数即可生效，无需重发 App；token 由用户深链写入。
-// 默认 enabled=false：未抓包确认前不发起任何网关请求，付费章节维持原提示。
+// v2.2.6：网关配置兼容字段（与双端 GatewayConfig 同构）。
+// 真实签名链路（AES-256-CBC + MD5 + /bp/url2 + 302）已在双端本地实现并经样本验证，
+// 网关地址/算法是协议固定的，不从云端下发。token 由用户深链/手动配置，不进云函数。
+// 此字段仅保留 enabled=false 占位，供旧版解析兼容与白名单扩展，不承载实际播放。
 const GATEWAY_CONFIG = {
   enabled: false,
   baseUrl: '',

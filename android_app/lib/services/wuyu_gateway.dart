@@ -1,15 +1,27 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:encrypt/encrypt.dart' as enc;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// v2.2.6 · 唔语付费网关客户端（与 iOS WuyuGateway.swift 对称）。
 ///
-/// 网关地址/路径/方法/鉴权头/响应字段全部由云函数 /latest 下发的 gateway 配置
-/// 提供，App 不写死端点——第三方网关改版只改云端配置。
-/// token 为服务端 HS256 签发的 Bearer JWT，App 不能本地生成；
-/// 通过深链 tingshu://settoken?jwt=... 写入（TG /settoken 机器人回链）。
-/// 无 token/无配置/请求失败 → 抛 [GatewayException]，由调用方回落原付费提示。
+/// 真实签名链路（12/12 真实样本验证，见唔语逆向解析报告）：
+///   KEY   = "f40787883820a11zd152c83d63265c40"  (32 字节 ASCII → AES-256)
+///   IV    = md5(utf8(entityId)).hexdigest()[:16]  (16 字节 ASCII)
+///   param = type=qt&trackId=<channelId>&section=<programId>   (蜻蜓)
+///           type=xm&trackId=<tid>&title=<urlencoded>&entityId=<eid>  (喜马)
+///   t     = 当前毫秒时间戳
+///   blob  = urlencode( base64( AES-256-CBC(param + "&now=" + t, KEY, IV, PKCS7) ) )
+///   s     = md5( utf8(entityId + param + t) ).hexdigest()
+///   URL   = http://47.76.165.64:8891/bp/url2/{entityId}/{blob}?s={s}&t={t}
+///
+/// 播放：signPlayUrl → resolveToCdn（只跟随 302，Bearer 只发第一跳，剥离后不泄露给 CDN）。
+/// token 由深链 tingshu://settoken?jwt= 或「我的 → 网关鉴权 Token」写入，不随云函数下发。
+
+// MARK: - 网关配置模型（保留以兼容云端下发的可选覆盖 + 白名单合并）
+
 class GatewayConfig {
   final String baseUrl;
   final String resolvePath;
@@ -121,9 +133,13 @@ class GatewayConfigStore {
 
   static Future<void> apply(Object? jsonValue) async {
     final cfg = GatewayConfig.fromMap(jsonValue);
-    if (cfg == null) return;
-    _current = cfg;
     final prefs = await SharedPreferences.getInstance();
+    if (cfg == null) {
+      _current = null;
+      await prefs.remove(cacheKey);
+      return;
+    }
+    _current = cfg;
     await prefs.setString(cacheKey, jsonEncode(cfg.toMap()));
   }
 
@@ -143,7 +159,7 @@ class GatewayTokenStore {
 
   static Future<void> save(String jwt) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(key, jwt);
+    await prefs.setString(key, jwt.trim());
   }
 
   static Future<void> clear() async {
@@ -152,45 +168,168 @@ class GatewayTokenStore {
   }
 }
 
+// MARK: - 真实签名 + 302 解析
+
+/// 唔语 /bp/url2 播放网关（Flutter/Dart 原生实现，与 Python wuyu_signer.py / iOS 对等）。
 class WuyuGateway {
-  WuyuGateway({Dio? dio}) : _dio = dio ?? Dio();
+  WuyuGateway({Dio? dio})
+      : _dio = dio ?? Dio(BaseOptions(
+          connectTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 20),
+        ));
 
   final Dio _dio;
 
+  static const String _key = 'f40787883820a11zd152c83d63265c40';
+  static const String host = 'http://47.76.165.64:8891';
+  static const String _ua = 'Dart/3.12 (dart:io)';
+
+  /// md5 十六进制摘要（小写）
+  static String _md5hex(String s) => md5.convert(utf8.encode(s)).toString();
+
+  /// IV = md5(entityId) 前 16 个十六进制字符（ASCII 16 字节）
+  static String _ivFor(String entityId) => _md5hex(entityId).substring(0, 16);
+
+  /// 构造加密前明文参数串（不含 &now=）
+  static String buildParam(
+    String entityId,
+    String trackId, {
+    required String source,
+    String? title,
+    String? section,
+  }) {
+    if (source == 'qt') {
+      if (section == null) throw ArgumentError('蜻蜓需提供 section(programId)');
+      return 'type=qt&trackId=$entityId&section=$section';
+    }
+    if (source == 'xm') {
+      if (title == null) throw ArgumentError('喜马拉雅需提供 title');
+      final q = Uri.encodeComponent(title);
+      return 'type=xm&trackId=$trackId&title=$q&entityId=$entityId';
+    }
+    throw ArgumentError('未知来源: $source');
+  }
+
+  /// AES-256-CBC + PKCS7 加密 → base64（encrypt 包默认 PKCS7）
+  static String _aesCbcBase64(String plain, String iv) {
+    final keyBytes = enc.Key.fromUtf8(_key); // 32 字节 → AES-256
+    final ivBytes = enc.IV.fromUtf8(iv); // 16 字节
+    final encrypter = enc.Encrypter(enc.AES(keyBytes, mode: enc.AESMode.cbc));
+    return encrypter.encrypt(plain, iv: ivBytes).base64;
+  }
+
+  /// 生成 (blobUrlEncoded, s, t)
+  static ({String blob, String s, int t}) sign(
+    String entityId,
+    String param, {
+    int? t,
+  }) {
+    final ts = t ?? DateTime.now().millisecondsSinceEpoch;
+    final tstr = ts.toString();
+    final iv = _ivFor(entityId);
+    final plain = '$param&now=$tstr';
+    final b64 = _aesCbcBase64(plain, iv);
+    final blob = Uri.encodeComponent(b64); // + → %2B, / → %2F, = → %3D
+    final s = _md5hex(entityId + param + tstr);
+    return (blob: blob, s: s, t: ts);
+  }
+
+  /// 一步生成网关签名 URL（302 跳转入口，不要直接交给播放器）
+  static String signPlayUrl(
+    String entityId,
+    String trackId, {
+    required String source,
+    String? title,
+    String? section,
+    int? t,
+  }) {
+    final param = buildParam(entityId, trackId, source: source,
+                             title: title, section: section);
+    final sig = sign(entityId, param, t: t);
+    return '$host/bp/url2/$entityId/${sig.blob}?s=${sig.s}&t=${sig.t}';
+  }
+
+  /// 只跟随 302 拿最终 CDN 直链，不下载音频正文。
+  /// Bearer token 只发第一跳，跳转后自动剥离，不泄露给第三方 CDN。
+  Future<String> resolveToCdn(String signedUrl, String token,
+      {int maxHops = 6}) async {
+    var current = signedUrl;
+    var firstHop = true;
+    for (var i = 0; i < maxHops; i++) {
+      final headers = <String, String>{'User-Agent': _ua};
+      if (firstHop && token.isNotEmpty) {
+        headers['authorization'] = 'Bearer $token';
+      }
+      late final Response<dynamic> res;
+      try {
+        res = await _dio.get<dynamic>(
+          current,
+          options: Options(
+            followRedirects: false,
+            validateStatus: (_) => true,
+            headers: headers,
+          ),
+        );
+      } catch (_) {
+        throw const GatewayException.resolveFailed();
+      }
+      final status = res.statusCode ?? 0;
+      if (status == 401 || status == 403) {
+        throw const GatewayException.authExpired();
+      }
+      final loc = res.headers.value('Location');
+      if ((status == 301 || status == 302 || status == 303 ||
+           status == 307 || status == 308) &&
+          loc != null && loc.isNotEmpty) {
+        current = Uri.parse(current).resolve(loc).toString();
+        firstHop = false;
+        continue;
+      }
+      if (status >= 200 && status < 300) return current;
+      throw const GatewayException.resolveFailed();
+    }
+    throw const GatewayException.resolveFailed();
+  }
+
+  /// 解析付费章节播放地址。source 为 SourceRegistry 值（qingting/wuyuQingting/ximalaya）。
   Future<String> resolve({
     required String source,
     required int albumId,
     required int chapterId,
   }) async {
-    final config = GatewayConfigStore.current;
-    if (config == null || !config.enabled) throw const GatewayException.notConfigured();
     final token = await GatewayTokenStore.read();
     if (token == null) throw const GatewayException.noToken();
 
-    final uri = config.buildUri(source: source, albumId: albumId, chapterId: chapterId);
-    late final Response<dynamic> resp;
+    final String signed;
     try {
-      resp = await _dio.request<dynamic>(
-        uri.toString(),
-        method: config.method,
-        options: Options(
-          headers: <String, dynamic>{
-            'Authorization': '${config.authScheme} $token',
-            'Accept': 'application/json',
-          },
-          validateStatus: (_) => true,
-        ),
-      );
+      if (source == 'qingting' || source == 'wuyu_qingting') {
+        // 蜻蜓：entityId = trackId = channelId(albumId)，section = programId(chapterId)
+        signed = signPlayUrl('$albumId', '$albumId',
+                             source: 'qt', section: '$chapterId');
+      } else if (source == 'ximalaya') {
+        // 喜马：entityId = albumId，trackId = chapterId，title 不参与校验（占位 "x"）
+        signed = signPlayUrl('$albumId', '$chapterId',
+                             source: 'xm', title: 'x');
+      } else {
+        throw const GatewayException.resolveFailed();
+      }
     } catch (_) {
       throw const GatewayException.resolveFailed();
     }
-    final status = resp.statusCode ?? 0;
-    if (status == 401 || status == 403) {
-      throw const GatewayException.authExpired();
-    }
-    if (status < 200 || status >= 300) {
-      throw const GatewayException.resolveFailed();
-    }
-    return GatewayConfig.extractUrl(resp.data, config.responseUrlField);
+    return resolveToCdn(signed, token);
   }
+
+  /// 蜻蜓 VIP：签名 + 解析一步到位，返回可直接播的 CDN 直链。
+  Future<String> qingtingStream(int channelId, int programId, String token) async {
+    final signed = signPlayUrl('$channelId', '$channelId',
+                               source: 'qt', section: '$programId');
+    return resolveToCdn(signed, token);
+  }
+}
+
+class WuyuTokenException implements Exception {
+  final String message;
+  WuyuTokenException(this.message);
+  @override
+  String toString() => message;
 }

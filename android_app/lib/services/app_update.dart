@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../core/app_meta.dart';
 import 'source_config.dart';
+import 'wuyu_gateway.dart';
 
 /// 检查更新：数据源走 GitHub Releases。
 ///

@@ -1,14 +1,25 @@
 import Foundation
+import CryptoKit
+import CommonCrypto
 
-/// v2.2.6 · 唔语付费网关客户端（配置驱动）。
+/// v2.2.6 · 唔语付费网关客户端（本地签名 + 302 直链解析）。
 ///
-/// 设计要点：网关地址、路径、请求方法、鉴权头、响应字段全部由云函数 /latest
-/// 下发的 `gateway` 配置提供，App 不写死任何端点——第三方网关随时改版，
-/// 配置改一次即可生效，无需重发 App。
+/// 链路（12/12 真实样本验证，见唔语逆向解析报告）：
+///   KEY   = "f40787883820a11zd152c83d63265c40"  (32 字节 ASCII → AES-256)
+///   IV    = md5(utf8(entityId)).hexString.prefix(16)  (16 字节 ASCII)
+///   param = 蜻蜓: type=qt&trackId=<channelId>&section=<programId>
+///           喜马: type=xm&trackId=<trackId>&title=<urlencoded>&entityId=<albumId>
+///   t     = 毫秒时间戳
+///   blob  = percentEncode(base64(AES-256-CBC(param + "&now=" + t, KEY, IV, PKCS7)))
+///   s     = md5(entityId + param + t)
+///   URL   = http://47.76.165.64:8891/bp/url2/<entityId>/<blob>?s=<s>&t=<t>
 ///
-/// token 为服务端 HS256 签发的 Bearer JWT，App 端不能本地生成；
-/// 通过 `tingshu://settoken?jwt=...` 深链写入（TG /settoken 机器人回链）。
-/// 无 token / 无网关配置时，付费章节沿用原「到 App 内收听」提示，行为不变。
+/// 播放：signPlayUrl → resolveToCdn（只跟随 302，Bearer 只发第一跳，剥离后不泄露给 CDN）。
+/// token 由深链 tingshu://settoken?jwt= 或「我的 → 网关鉴权 Token」写入，不随云函数下发。
+/// 网关地址/签名算法是协议固定的，不依赖云端配置；无 token 时付费章沿用原「到 App 内收听」提示。
+
+// MARK: - 网关配置模型（保留以兼容云端下发的可选覆盖 + 白名单合并）
+
 struct GatewayConfig: Sendable, Equatable {
     let baseURL: String
     let path: String
@@ -62,7 +73,7 @@ struct GatewayConfig: Sendable, Equatable {
     }
 }
 
-/// 网关配置缓存：跟随 SourceConfig 一起从 /latest 下发，落 UserDefaults。
+/// 网关配置缓存：仅供白名单合并/兼容云端下发；真实签名链路用内置协议常量。
 enum GatewayConfigStore {
     static let cacheKey = "tingyouGatewayConfigV1"
 
@@ -75,7 +86,10 @@ enum GatewayConfigStore {
 
     static func apply(_ json: [String: Any]) {
         guard let cfg = GatewayConfig.from(json),
-              let data = try? JSONEncoder().encode(cfg) else { return }
+              let data = try? JSONEncoder().encode(cfg) else {
+            UserDefaults.standard.removeObject(forKey: cacheKey)
+            return
+        }
         UserDefaults.standard.set(data, forKey: cacheKey)
     }
 }
@@ -87,7 +101,7 @@ extension GatewayConfig: Codable {
     }
 }
 
-/// 网关 token 存储：UserDefaults + 深链写入。
+/// 网关 token 存储：UserDefaults + 深链/设置页写入。
 enum GatewayTokenStore {
     static let key = "tingyouGatewayJwtV1"
 
@@ -97,7 +111,8 @@ enum GatewayTokenStore {
     }
 
     static func save(_ jwt: String) {
-        UserDefaults.standard.set(jwt, forKey: key)
+        let t = jwt.trimmingCharacters(in: .whitespacesAndNewlines)
+        UserDefaults.standard.set(t, forKey: key)
     }
 
     static func clear() {
@@ -122,8 +137,108 @@ enum GatewayError: LocalizedError {
     }
 }
 
-/// 唔语网关客户端。用 URLSession（不走 pinning 会话——网关域名由配置下发，
-/// 其证书链可能不在内置锚点内；域名白名单仍由 PinnedDomainAllowlist 运行时合并管控）。
+// MARK: - 真实签名 + 302 解析
+
+enum WuyuSigner {
+    static let host = "http://47.76.165.64:8891"
+    private static let key = "f40787883820a11zd152c83d63265c40"
+    private static let ua = "Dart/3.12 (dart:io)"
+
+    struct SignError: LocalizedError {
+        let detail: String
+        var errorDescription: String? { detail }
+    }
+
+    static func md5Hex(_ s: String) -> String {
+        // CryptoKit 的 Insecure.MD5 在 iOS 13+ 可用
+        let digest = Insecure.MD5.hash(data: Data(s.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func iv(for entityId: String) -> String {
+        String(md5Hex(entityId).prefix(16))
+    }
+
+    /// 构造加密前明文参数串（不含 &now=）
+    static func buildParam(entityId: String, trackId: String,
+                           source: String, title: String? = nil,
+                           section: String? = nil) throws -> String {
+        if source == "qt" {
+            guard let section else { throw SignError(detail: "蜻蜓需 programId") }
+            return "type=qt&trackId=\(entityId)&section=\(section)"
+        }
+        if source == "xm" {
+            guard let title else { throw SignError(detail: "喜马需 title") }
+            let q = title.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? title
+            return "type=xm&trackId=\(trackId)&title=\(q)&entityId=\(entityId)"
+        }
+        throw SignError(detail: "未知来源 \(source)")
+    }
+
+    /// AES-256-CBC + PKCS7 → base64（CommonCrypto）
+    private static func aesCbcBase64(_ plain: String, iv: String) throws -> String {
+        guard let keyData = key.data(using: .utf8),
+              let ivData = iv.data(using: .utf8) else {
+            throw SignError(detail: "密钥编码失败")
+        }
+        let data = Data(plain.utf8)
+        let keyBytes = [UInt8](keyData)
+        let ivBytes = [UInt8](ivData)
+        var out = [UInt8](repeating: 0, count: data.count + kCCBlockSizeAES128)
+        var outLen = 0
+        let status = data.withUnsafeBytes { dataBytes -> CCCryptorStatus in
+            keyBytes.withUnsafeBufferPointer { keyBuf in
+                ivBytes.withUnsafeBufferPointer { ivBuf in
+                    CCCrypt(CCOperation(kCCEncrypt),
+                            CCAlgorithm(kCCAlgorithmAES),
+                            CCOptions(kCCOptionPKCS7Padding),
+                            keyBuf.baseAddress, keyBuf.count,
+                            ivBuf.baseAddress,
+                            dataBytes.baseAddress, data.count,
+                            &out, out.count, &outLen)
+                }
+            }
+        }
+        guard status == kCCSuccess else { throw SignError(detail: "AES 加密失败 \(status)") }
+        return Data(out.prefix(outLen)).base64EncodedString()
+    }
+
+    /// 生成 (blobUrlEncoded, s, t)
+    static func sign(_ entityId: String, _ param: String,
+                     t: Int64? = nil) throws -> (blob: String, s: String, t: Int64) {
+        let ts = t ?? Int64(Date().timeIntervalSince1970 * 1000)
+        let tstr = String(ts)
+        let ivStr = iv(for: entityId)
+        let plain = "\(param)&now=\(tstr)"
+        let b64 = try aesCbcBase64(plain, iv: ivStr)
+        let blob = b64.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? b64
+        let s = md5Hex(entityId + param + tstr)
+        return (blob, s, ts)
+    }
+
+    /// 一步生成网关签名 URL（302 入口，不直接交给播放器）
+    static func signPlayUrl(entityId: String, trackId: String,
+                            source: String, section: String? = nil,
+                            title: String? = nil, t: Int64? = nil) throws -> String {
+        let param = try buildParam(entityId: entityId, trackId: trackId,
+                                   source: source, section: section, title: title)
+        let sig = try sign(entityId, param, t: t)
+        return "\(host)/bp/url2/\(entityId)/\(sig.blob)?s=\(sig.s)&t=\(sig.t)"
+    }
+}
+
+/// 禁用 URLSession 自动重定向，改为手动读取 Location（Bearer 只发第一跳）
+private final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+/// 唔语网关客户端：付费章节先签名 → 带 Bearer 请求 → 跟随 302 拿 CDN 直链。
+/// 用独立 URLSession（网关走明文 HTTP 例外域，不走 pinning 会话）。
 final class WuyuGateway: Sendable {
     private let session: URLSession
 
@@ -132,46 +247,66 @@ final class WuyuGateway: Sendable {
         else {
             let cfg = URLSessionConfiguration.default
             cfg.timeoutIntervalForRequest = 15
-            self.session = URLSession(configuration: cfg)
+            self.session = URLSession(configuration: cfg, delegate: NoRedirectDelegate(), delegateQueue: nil)
         }
     }
 
-    /// 解析付费章节播放地址。配置/token 缺失或请求失败时抛对应 GatewayError。
-    func resolve(source: String, albumId: Int64, chapterId: Int64) async throws -> String {
-        guard let config = GatewayConfigStore.current, config.enabled else {
-            throw GatewayError.notConfigured
-        }
-        guard let token = GatewayTokenStore.token else {
-            throw GatewayError.noToken
-        }
-        guard var components = URLComponents(string: config.baseURL) else {
+    /// 只跟随 302 拿最终 CDN 直链，不下载音频正文；Bearer 只发第一跳。
+    func resolveToCdn(_ signedUrl: String, token: String, maxHops: Int = 6) async throws -> String {
+        var current = signedUrl
+        var firstHop = true
+        for _ in 0..<maxHops {
+            guard let url = URL(string: current) else { throw GatewayError.resolveFailed }
+            var req = URLRequest(url: url)
+            req.setValue(WuyuSigner.ua, forHTTPHeaderField: "User-Agent")
+            if firstHop && !token.isEmpty {
+                req.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
+            }
+            let resp: URLResponse
+            do {
+                (_, resp) = try await session.data(for: req)
+            } catch {
+                throw GatewayError.resolveFailed
+            }
+            guard let http = resp as? HTTPURLResponse else { throw GatewayError.resolveFailed }
+            if http.statusCode == 401 { throw GatewayError.authExpired }
+            if let loc = http.value(forHTTPHeaderField: "Location"),
+               (301...308).contains(http.statusCode),
+               let resolved = URL(string: loc, relativeTo: url)?.absoluteURL {
+                current = resolved.absoluteString
+                firstHop = false
+                continue
+            }
+            if (200..<300).contains(http.statusCode) { return current }
             throw GatewayError.resolveFailed
         }
-        components.path = config.path
-        components.queryItems = config.queryItems(source: source, albumId: albumId, chapterId: chapterId)
-        guard let url = components.url else { throw GatewayError.resolveFailed }
+        throw GatewayError.resolveFailed
+    }
 
-        var request = URLRequest(url: url)
-        request.httpMethod = config.method
-        request.setValue("\(config.authScheme) \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+    /// 解析付费章节播放地址。source 为 SourceRegistry 值（qingting/wuyu_qingting/ximalaya）。
+    /// 无 token → noToken；签名/解析失败 → resolveFailed；401 → authExpired。
+    func resolve(source: String, albumId: Int64, chapterId: Int64) async throws -> String {
+        guard let token = GatewayTokenStore.token else { throw GatewayError.noToken }
 
-        let data: Data
-        let response: URLResponse
+        let signed: String
         do {
-            (data, response) = try await session.data(for: request)
+            switch source {
+            case "qingting", "wuyu_qingting":
+                // 蜻蜓：entityId = trackId = channelId(albumId)，section = programId(chapterId)
+                signed = try WuyuSigner.signPlayUrl(
+                    entityId: "\(albumId)", trackId: "\(albumId)",
+                    source: "qt", section: "\(chapterId)")
+            case "ximalaya":
+                // 喜马：entityId = albumId，trackId = chapterId，title 不参与校验（占位 "x"）
+                signed = try WuyuSigner.signPlayUrl(
+                    entityId: "\(albumId)", trackId: "\(chapterId)",
+                    source: "xm", title: "x")
+            default:
+                throw GatewayError.resolveFailed
+            }
         } catch {
             throw GatewayError.resolveFailed
         }
-        guard let http = response as? HTTPURLResponse else {
-            throw GatewayError.resolveFailed
-        }
-        if http.statusCode == 401 || http.statusCode == 403 {
-            throw GatewayError.authExpired
-        }
-        guard (200..<300).contains(http.statusCode) else {
-            throw GatewayError.resolveFailed
-        }
-        return try GatewayConfig.extractURL(from: data, field: config.responseURLField)
+        return try await resolveToCdn(signed, token: token)
     }
 }

@@ -2,41 +2,44 @@ import XCTest
 @testable import tingshu
 
 /// v2.2.6 · build 95 守卫（双端同步）：
-/// 1. 付费网关配置驱动：地址/路径/鉴权/响应字段全部来自云函数下发，App 不写死端点；
+/// 1. 付费网关走本地真实签名链路（AES-256-CBC + MD5 + /bp/url2 + 302 解析），
+///    token 由用户深链/手动配置，不随云函数下发（仅自己可用）；
 /// 2. 双端 token 存储 + 深链 tingshu://settoken?jwt= 写入 + 设置页粘贴入口；
 /// 3. 付费章节优先走网关，网关失败回落原「到 App 内收听」提示（行为不变）；
 /// 4. iOS 出站白名单在 fail-closed 前提下合并网关下发域；
 /// 5. 版本落点 2.2.6 / build 95 / Android 2.2.6+44。
 final class Build95FeatureTests: XCTestCase {
 
-    // MARK: - 1. 网关配置驱动
+    // MARK: - 1. 网关真实签名链路 + token 本地配置
 
-    func testGatewayConfigIsCloudDriven() throws {
-        let cloud = try Self.source("../../tingyou-update-proxy/index.js")
-        XCTAssertTrue(cloud.contains("GATEWAY_CONFIG"),
-                      "云函数须下发网关配置常量")
-        XCTAssertTrue(cloud.contains("gateway: GATEWAY_CONFIG"),
-                      "/latest 响应须附带 gateway 字段")
-        XCTAssertTrue(cloud.contains("enabled: false"),
-                      "网关默认关闭：未抓包确认前不得发起请求")
-        XCTAssertFalse(cloud.contains("47.76.165.64"),
-                       "云函数不得写死网关 IP（改版即失效，须抓包后配置）")
-    }
-
-    func testIOSGatewayClientHasNoHardcodedEndpoint() throws {
+    func testGatewayLocalSigningAlgorithm() throws {
         let gw = try Self.source("tingshu/Services/WuyuGateway.swift")
-        XCTAssertTrue(gw.contains("struct GatewayConfig"),
-                      "须有配置模型")
-        XCTAssertTrue(gw.contains("baseUrl"), "配置须含网关地址")
-        XCTAssertTrue(gw.contains("resolvePath"), "配置须含解析路径")
-        XCTAssertTrue(gw.contains("responseURLField"), "配置须含响应字段路径")
-        XCTAssertFalse(gw.contains("47.76"), "App 不得写死网关地址")
-        XCTAssertFalse(gw.contains("/bp/url2"), "App 不得写死已失效的网关路径")
-        XCTAssertTrue(gw.contains("GatewayError.noToken"), "须区分未配置 token")
-        XCTAssertTrue(gw.contains("GatewayError.authExpired"), "须区分鉴权过期")
+        // 签名密钥与算法（12/12 真实样本验证）
+        XCTAssertTrue(gw.contains("f40787883820a11zd152c83d63265c40"),
+                      "须内置已验证的 AES 密钥")
+        XCTAssertTrue(gw.contains("kCCAlgorithmAES"), "须用 AES 加密")
+        XCTAssertTrue(gw.contains("Insecure.MD5"), "须用 MD5 生成 IV 与签名")
+        XCTAssertTrue(gw.contains("/bp/url2/"), "须走网关 url2 签名端点")
+        XCTAssertTrue(gw.contains("47.76.165.64:8891"), "须指向已验证的网关地址")
+        // Bearer 只发第一跳，跳转后剥离
+        XCTAssertTrue(gw.contains("firstHop"), "须区分首跳以剥离 Bearer")
+        XCTAssertTrue(gw.contains("noToken"), "须区分未配置 token")
+        XCTAssertTrue(gw.contains("authExpired"), "须区分鉴权过期")
     }
 
-    func testGatewayConfigParsingAndExtraction() throws {
+    func testOrderPublicSigningAlgorithm() throws {
+        let gw = try Self.source("../../android_app/lib/services/wuyu_gateway.dart")
+        XCTAssertTrue(gw.contains("f40787883820a11zd152c83d63265c40"),
+                      "Android 须内置同一 AES 密钥")
+        XCTAssertTrue(gw.contains("AESMode.cbc"), "Android 须用 AES-CBC")
+        XCTAssertTrue(gw.contains("md5.convert"), "Android 须用 MD5")
+        XCTAssertTrue(gw.contains("/bp/url2/"))
+        XCTAssertTrue(gw.contains("47.76.165.64:8891"))
+        XCTAssertTrue(gw.contains("firstHop"), "Bearer 只发第一跳")
+        XCTAssertTrue(gw.contains("GatewayException.authExpired"))
+    }
+
+    func testGatewayConfigModelAndExtraction() throws {
         let cfg = GatewayConfig.from([
             "baseUrl": "https://gw.example.com",
             "resolvePath": "/api/resolve",
@@ -50,10 +53,7 @@ final class Build95FeatureTests: XCTestCase {
         let items = cfg?.queryItems(source: "ximalaya", albumId: 42, chapterId: 7)
         XCTAssertEqual(items?.first(where: { $0.name == "source" })?.value, "ximalaya")
         XCTAssertEqual(items?.first(where: { $0.name == "albumId" })?.value, "42")
-
-        // 缺 baseUrl 的配置须被拒绝（fail-closed）
         XCTAssertNil(GatewayConfig.from(["resolvePath": "/api"]))
-        // 非 http 直链须拒绝
         let json = Data("{\"data\":{\"url\":\"file:///etc/passwd\"}}".utf8)
         XCTAssertThrowsError(try GatewayConfig.extractURL(from: json, field: "data.url"))
         let ok = Data("{\"data\":{\"url\":\"https://cdn.example.com/a.m4a\"}}".utf8)
@@ -61,14 +61,25 @@ final class Build95FeatureTests: XCTestCase {
                        "https://cdn.example.com/a.m4a")
     }
 
-    func testAndroidGatewayClientMirror() throws {
-        let gw = try Self.source("../../android_app/lib/services/wuyu_gateway.dart")
-        XCTAssertTrue(gw.contains("class GatewayConfig"))
-        XCTAssertTrue(gw.contains("class WuyuGateway"))
-        XCTAssertTrue(gw.contains("responseUrlField"))
-        XCTAssertFalse(gw.contains("47.76"), "Android 不得写死网关地址")
-        XCTAssertFalse(gw.contains("/bp/url2"))
-        XCTAssertTrue(gw.contains("GatewayException.authExpired"))
+    func testTokenNotShippedViaCloud() throws {
+        let cloud = try Self.source("../../tingyou-update-proxy/index.js")
+        XCTAssertTrue(cloud.contains("gateway: GATEWAY_CONFIG"),
+                      "/latest 响应保留 gateway 兼容字段")
+        XCTAssertFalse(cloud.contains("jwt"), "云函数不得下发 token（须用户自己配置）")
+        XCTAssertFalse(cloud.contains("Bearer eyJ"), "云函数不得内置 JWT")
+    }
+
+    func testIOSGatewayATSException() throws {
+        let plist = try Self.source("tingshu/Info.plist")
+        XCTAssertTrue(plist.contains("NSExceptionDomains"), "ATS 须为网关 IP 开明文例外")
+        XCTAssertTrue(plist.contains("47.76.165.64"))
+        XCTAssertTrue(plist.contains("NSAllowsArbitraryLoads"))
+    }
+
+    func testAndroidGatewayCleartext() throws {
+        let manifest = try Self.source("../../android_app/android/app/src/main/AndroidManifest.xml")
+        XCTAssertTrue(manifest.contains("usesCleartextTraffic=\"true\""),
+                      "Android 须允许明文 HTTP 访问网关")
     }
 
     // MARK: - 2. token 存储 + 深链 + 设置入口

@@ -67,6 +67,17 @@
     <dict>
         <key>NSAllowsArbitraryLoads</key>
         <false/>
+        <!-- v2.2.6 唔语播放网关为明文 HTTP，仅对该固定 IP 开例外，其余仍强制 HTTPS -->
+        <key>NSExceptionDomains</key>
+        <dict>
+            <key>47.76.165.64</key>
+            <dict>
+                <key>NSExceptionAllowsInsecureHTTPLoads</key>
+                <true/>
+                <key>NSIncludesSubdomains</key>
+                <false/>
+            </dict>
+        </dict>
     </dict>
 </dict>
 </plist>
