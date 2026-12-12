@@ -14,6 +14,7 @@ import '../services/app_update.dart';
 import '../services/auto_update_checker.dart';
 import '../services/browser.dart';
 import '../services/home_shortcuts.dart';
+import '../services/source_config.dart';
 import 'audio_handler.dart';
 import 'discover_screen.dart';
 import 'hot_screen.dart';
@@ -29,6 +30,10 @@ Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+
+  // v2.2.2：启动即加载持久化的音源配置（主域/fallback/白名单），使首批音源
+  // 请求就用上换域后的新端点；随后 autoCheckOnLaunch 拉取云函数新配置覆盖。
+  await SourceConfigStore.load();
 
   // v2.1.3：启动自动更新检测前置到最前面——原实现在 bootstrap 尾部，被
   // AudioService.init 的 6s 超时、本地存储加载等串行阻塞，冷启动进入「我的」

@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../services/source_config.dart';
 import 'models.dart';
 import 'source_registry.dart';
 
@@ -78,18 +79,53 @@ class TingYouApi {
     }
   }
 
-  /// 统一重试出口：最多 2 次重试（共 3 次尝试），退避 0.5s / 1s。
-  Future<T> _requestWithRetry<T>(Future<T> Function() request) async {
-    for (var attempt = 0; attempt <= _retryBackoffs.length; attempt++) {
-      try {
-        return await request();
-      } on DioException catch (e) {
-        final canRetry = _isRetryableDioError(e);
-        if (!canRetry || attempt >= _retryBackoffs.length) {
-          throw ApiException('听友FM 请求失败：${e.message ?? e.type.name}');
+  /// 会话内探测到的可用端点（内存，不持久化——换网络后主域可能恢复）。
+  String? _preferredBase;
+
+  /// 端点候选顺序：会话内已验证可用的优先，其后按配置（主域 → fallback）。
+  List<String> get _orderedBases {
+    final all = SourceConfigStore.current.bases;
+    final pref = _preferredBase;
+    if (pref != null && all.contains(pref)) {
+      return <String>[pref, ...all.where((b) => b != pref)];
+    }
+    return all;
+  }
+
+  /// 合并请求头：配置头（含 x-listening-timezone）为基线，调用方覆盖。
+  Map<String, String> _mergedHeaders(Map<String, String> extra) {
+    final h = <String, String>{...SourceConfigStore.current.headers};
+    h.addAll(extra);
+    return h;
+  }
+
+  /// 统一请求出口（v2.2.2）：逐端点尝试，每端点内部最多 2 次连接级重试（0.5s/1s）。
+  /// 成功即记入本会话优先端点；DNS/连接/TLS/502-504 失败切下一个端点。
+  Future<T> _requestWithRetry<T>(
+    Future<T> Function() request, {
+    Map<String, String> headers = const <String, String>{},
+  }) async {
+    Object? lastError;
+    for (final base in _orderedBases) {
+      _dio.options.baseUrl = base;
+      _dio.options.headers.addAll(_mergedHeaders(headers));
+      for (var attempt = 0; attempt <= _retryBackoffs.length; attempt++) {
+        try {
+          final result = await request();
+          _preferredBase = base;
+          return result;
+        } on DioException catch (e) {
+          final canRetry = _isRetryableDioError(e);
+          if (!canRetry || attempt >= _retryBackoffs.length) {
+            lastError = e;
+            break; // 该端点重试耗尽，切下一个端点
+          }
+          await Future<void>.delayed(_retryBackoffs[attempt]);
         }
-        await Future<void>.delayed(_retryBackoffs[attempt]);
       }
+    }
+    if (lastError is DioException) {
+      throw ApiException('听友FM 请求失败：${lastError.message ?? lastError.type.name}');
     }
     throw ApiException('听友FM 请求失败：重试耗尽');
   }

@@ -19,7 +19,7 @@
 - **本地化**：收听历史与续播进度全部保存在本机（云同步功能已移除），不依赖账号。
 - **持续迭代**：双端同版本发布，测试作为出包门禁，打 `v*` tag 自动生成 Release；启动静默检测更新，「我的 → 检查更新」显示「有更新」提示。
 
-当前版本：**v2.2.1**（iOS 2.2.1 build 90 / Android 2.2.1+39）。
+当前版本：**v2.2.2**（iOS 2.2.2 build 91 / Android 2.2.2+40）。
 
 ---
 
@@ -178,6 +178,7 @@ xcodebuild -project tingshu.xcodeproj \
 
 ## 更新日志
 
+- **v2.2.2**：音源配置化下发，避免今后换域再次导致音源不可用。新增单一配置源 `source_config.json`（主域 / fallback / 必需请求头 / 出站白名单），由 `tools/gen_source_config.py` 生成双端内置基线；云函数 `/latest` 附带同构 `source_config`，双端检查更新时顺带刷新并持久化到缓存。听友 FM 请求改为运行时按「主域 → fallback」顺序切换端点，并在本会话记忆可用端点；iOS 出站白名单改为「内置基线 ∪ 运行时配置」，fail-closed 语义不变（配置只来自固定云函数域、只放行已登记音源域）。今后站点换域只需改云函数配置并重新部署，已安装用户冷启动自动生效、无需更新 App；音频直链不走代理。新增 Build91FeatureTests 双端守卫。
 - **v2.2.1**：检查更新设置全面对齐「读书」App 形式。数据源改为「自有中转优先 + GitHub 兜底、取较高版本」，中转滞后不再误判「已是最新」；「我的」页检查更新改为页内常驻面板，展示「当前版本 → 最新版本」、更新说明与三按钮（立即更新 / GitHub 备用直链 / 暂不更新），「暂不更新」记忆同版本不再主动弹窗，红点与面板同源。Android「立即更新」改为**应用内直接下载并安装 APK**（`tingyou/apk_installer` Channel + FileProvider，下载失败回退浏览器直链；Android 8+ 引导「安装未知应用」授权）；iOS 因 IPA 未签名仍跳直链自签。新增 6 小时音源巡检（v2.2.0）。
 - **v2.2.0**：修复听友 FM 音源整体不可用——根因是站点主域由 `tingyou.fm` 迁至 `tingyoufm.com`，旧域已下线（502 / TLS 握手失败），而双端仍写死旧域。现双端 API 主域切至 `https://tingyoufm.com/listening-api/`；iOS 出站白名单补 `tingyoufm.com`（新 API 域）与 `fdhtbz.cn`（新音频直链域 `fmfm.fdhtbz.cn`），Android 补 `x-listening-timezone: Asia/Shanghai` 头（新域 play 接口必需，缺失返回 404）。封面域 `tingyou8.vip` 未变。新增 Build89FeatureTests 双端守卫，并新增每 6 小时音源健康巡检工作流。
 - **v2.1.10**：修复 iOS 发现页听友 FM「加载失败：bad URL」——网络层偶发的 `URLError.badURL(-1000)` 此前未做文案映射、以英文原文透出且不在重试集合内；现映射为「网络异常，请重试或切换网络」并纳入一次应用层自动重试，双端同步实现。新增 Build88FeatureTests 双端守卫。

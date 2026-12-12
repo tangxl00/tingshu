@@ -35,11 +35,16 @@ enum PinnedDomainAllowlist {
         "imge.kugou.com",
     ]
 
-    /// host 是否在白名单内（对等安卓 includeSubdomains 匹配）
+    /// host 是否在白名单内（对等安卓 includeSubdomains 匹配）。
+    /// v2.2.2：内置基线 ∪ 运行时下发配置（SourceConfigStore）。运行时配置只来自
+    /// 固定云函数域且经 HTTPS + 内置锚点校验，仅用于放行音源域；空/坏配置时
+    /// SourceConfigStore.current 回落内置基线，fail-closed 语义不变。
     static func isAllowed(_ host: String) -> Bool {
         let h = host.lowercased()
         if exactDomains.contains(h) { return true }
-        return suffixDomains.contains { h == $0 || h.hasSuffix(".\($0)") }
+        if suffixDomains.contains(where: { h == $0 || h.hasSuffix(".\($0)") }) { return true }
+        let runtime = SourceConfigStore.current.allowedHosts
+        return runtime.contains { h == $0 || h.hasSuffix(".\($0)") }
     }
 }
 

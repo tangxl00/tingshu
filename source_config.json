@@ -1,0 +1,19 @@
+{
+  "_comment": "听友FM 音源配置单一真源。改这里后运行 python tools/gen_source_config.py 重新生成双端内置基线；运行时云函数 /latest 会下发同构配置覆盖内置值，换域只需改云函数配置并部署，已安装用户无需更新 App。音频直链域随 play_url 变化，必须保留在 allowedHosts。",
+  "version": 1,
+  "tingyou": {
+    "apiBase": "https://tingyoufm.com/listening-api/",
+    "fallback": [
+      "https://tingyou.fm/listening-api/"
+    ],
+    "headers": {
+      "x-listening-timezone": "Asia/Shanghai"
+    },
+    "allowedHosts": [
+      "tingyoufm.com",
+      "tingyou.fm",
+      "tingyou8.vip",
+      "fdhtbz.cn"
+    ]
+  }
+}

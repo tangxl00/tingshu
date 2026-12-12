@@ -1,11 +1,11 @@
 import XCTest
 @testable import tingshu
 
-/// v2.2.1 守卫：检查更新对齐「读书」形式（双端对称）。
+/// v2.2.2 守卫：检查更新对齐「读书」形式（双端对称）。
 /// - 数据源：中转优先 + GitHub 兜底，取较高版本（两端 check 遍历全部源取 max）
 /// - 「暂不更新」记忆：同版本不再主动弹窗（dismissedVersion）
 /// - Android：应用内直接下载并安装 APK（tingyou/apk_installer Channel + FileProvider）
-/// - 版本号 2.2.1 / build 90 / Android build 39
+/// - 版本号 2.2.2 / build 91 / Android build 40
 final class Build90FeatureTests: XCTestCase {
 
     // MARK: - 数据源双保险：取较高版本
@@ -91,10 +91,10 @@ final class Build90FeatureTests: XCTestCase {
 
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.2.1</string>"))
-        XCTAssertTrue(plist.contains("<string>90</string>"))
+        XCTAssertTrue(plist.contains("<string>2.2.2</string>"))
+        XCTAssertTrue(plist.contains("<string>91</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.2.1+39"))
+        XCTAssertTrue(pubspec.contains("version: 2.2.2+40"))
     }
 
     // MARK: - Helpers

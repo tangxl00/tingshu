@@ -2,7 +2,7 @@
 
 iOS 原生 SwiftUI 移植版，与安卓 v1.3.3（com.tingyou.app）功能对齐。沙箱内仅完成源码编写，编译与测试由 GitHub Actions macOS runner 执行。
 
-> **版本状态（以本节为准）**：当前版本 **1.4.4 (build 59)**。本文件下方 §1–§10 写于 v1.3.3/build 27 时期，其中版本号、测试数量、音源清单等历史口径已过时；§11 及之后各 build 章节按时间追加，记录了后续变更。**凡与本节冲突之处，以本节及 `ios/tingshu/project.yml`、`Info.plist` 为准。**
+> **版本状态（以本节为准）**：当前版本 **2.2.2 (build 91)**。本文件下方 §1–§10 写于 v1.3.3/build 27 时期，其中版本号、测试数量、音源清单等历史口径已过时；§11 及之后各 build 章节按时间追加，记录了后续变更。**凡与本节冲突之处，以本节及 `ios/tingshu/project.yml`、`Info.plist` 为准。**
 >
 > - 真实版本号：`project.yml` 的 `MARKETING_VERSION: 1.4.4` / `CURRENT_PROJECT_VERSION: 59`，CI 打包产物名由归档 Info.plist 动态生成（`TingYou-unsigned-1.4.4-59.ipa`），不再硬编码。
 > - 在役音源：听友 FM（tingyou）、B 站（bili）、易听书（yitingshu）。ting15 / ting08 / ting59 / mekui / aikeu / 悦听（ytysxs）已陆续下架，§7 中的相关描述为历史状态。
@@ -139,9 +139,11 @@ iOS 没有 Android network-security-config 等价物，本项目通过 `URLSessi
 真正限制出站面的是**域名白名单 fail-closed**（对等安卓 `includeSubdomains` 语义，定义于 `PinnedDomainAllowlist`，与代码一致）：
 
 - **后缀域**（匹配自身与任意子域）：`tingyou.fm`（旧域保留兼容）、`tingyoufm.com`（v2.2.0 听友FM 新 API 主域）、`tingyou8.vip`、`fdhtbz.cn`（v2.2.0 听友FM 新音频直链域）、`guoguo.org.cn`、`kuwo.cn`、`ctyun.cn`、`bilibili.com`、`b23.tv`、`bilivideo.com`、`biliapi.net`、`akamaized.net`、`hdslb.com`
-- **精确域**（仅匹配自身）：`file.hgeuz.cn`、`imge.kugou.com`、`www.yitingshu.com`、`imagev2.xmcdn.com`、`aod.cos.tx.xmcdn.com`（云同步网关域随同步功能移除，已同步清理）
+- **精确域**（仅匹配自身）：`file.hgeuz.cn`、`imge.kugou.com`（已下架源的易听书 / xmcdn 域随 v2.0.1 同步清理，勿再列入）
 
 白名单之外的 host 直接取消连接（`cancelAuthenticationChallenge`），大小写不敏感；后缀匹配要求域名边界（`eviltingyou.fm` 不匹配 `.tingyou.fm`）。清单由 build 51 清理了已下架源（ting15 / ting08 / mekui / aikeu / 悦听 / shuyinfm OSS），并由 `RetryAndPinningTests` 锁定。
+
+**v2.2.2 起**：有效白名单 = 上述内置基线 ∪ 云函数 `/latest` 下发的 `source_config.allowedHosts`（持久化于 `SourceConfigStore`）。运行时配置只来自固定云函数域、经 HTTPS + 内置锚点校验，只放行已登记音源域；配置缺失/损坏时回落内置基线，fail-closed 语义不变。听友 FM 端点（主域 / fallback）同样由该配置驱动，换域只需改云函数配置并重新部署，已安装用户冷启动自动生效。音频直链不走代理。
 
 锚点覆盖当前在役出站域：听友 FM（tingyou.fm 旧域 / tingyoufm.com 新主域 / tingyou8.vip / fdhtbz.cn 新音频域 / guoguo.org.cn 旧音频域）、B 站（bilibili.com / bilivideo.com / hdslb.com 等）、易听书（yitingshu.com / xmcdn.com）、封面与音频 CDN（kugou / kuwo / ctyun 等）。云同步网关已随该功能一并移除。
 

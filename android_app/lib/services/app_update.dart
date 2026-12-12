@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../core/app_meta.dart';
+import 'source_config.dart';
 
 /// 检查更新：数据源走 GitHub Releases。
 ///
@@ -143,6 +144,12 @@ class AppUpdate {
           ),
         );
         final data = resp.data as Map? ?? {};
+        // v2.2.2：顺带刷新音源配置。云函数 /latest 附带 source_config，
+        // 其余源（GitHub/gh-proxy）无此字段，跳过即可。任一次检查拿到新配置
+        // 即覆盖本地缓存；换域时只改云函数配置，已安装用户冷启动即自动切域。
+        if (data['source_config'] != null) {
+          await SourceConfigStore.apply(data['source_config']);
+        }
         String? apkUrl;
         final assets = data['assets'] as List? ?? const [];
         for (final a in assets) {

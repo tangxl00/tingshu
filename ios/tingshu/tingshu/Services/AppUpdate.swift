@@ -188,6 +188,13 @@ enum AppUpdate {
             throw UpdateError.badJSON
         }
 
+        // v2.2.2：顺带刷新音源配置。云函数 /latest 会附带 source_config，
+        // 其余源（GitHub/gh-proxy）无此字段，跳过即可。任一次检查拿到新配置
+        // 即覆盖本地缓存；换域时只改云函数配置，已安装用户冷启动即自动切域。
+        if let sourceCfg = json["source_config"] as? [String: Any] {
+            SourceConfigStore.apply(sourceCfg)
+        }
+
         let rawTag = json["tag_name"] as? String ?? ""
         let latest = rawTag.hasPrefix("v") ? String(rawTag.dropFirst()) : rawTag
         let assets = json["assets"] as? [[String: Any]] ?? []

@@ -167,36 +167,85 @@ actor APIClient {
         throw lastError
     }
 
+    // MARK: - 音源配置驱动的端点切换（v2.2.2）
+
+    /// 会话内探测到的可用端点：仅内存、不持久化——地区/运营商解析结果不同，
+    /// 永久固化会误伤（换网络后主域可能恢复，fallback 反而失效）。
+    private var sessionPreferredBase: String?
+
+    /// 端点候选顺序：会话内已验证可用的优先，其后按配置顺序（主域 → fallback）。
+    /// 配置来自 SourceConfigStore（云函数下发，冷启动刷新；失败用内置基线）。
+    private func orderedBases() -> [String] {
+        let all = SourceConfigStore.current.bases
+        guard let pref = sessionPreferredBase, all.contains(pref) else { return all }
+        return [pref] + all.filter { $0 != pref }
+    }
+
+    /// 合并请求头：配置文件头（含 x-listening-timezone）为基线，调用方指定的覆盖。
+    private func mergedHeaders(_ extra: [String: String]) -> [String: String] {
+        var h = SourceConfigStore.current.headers
+        for (k, v) in extra { h[k] = v }
+        return h
+    }
+
+    /// 带 fallback 的请求执行：逐端点尝试，成功即记入本会话优先端点（仅内存，
+    /// 不做永久固化），失败切下一个；全部失败抛最后错误。
+    /// DNS/连接/TLS/404/5xx 一并由 execute 抛出后切换。
+    private func executeWithFallback(
+        path: String,
+        queries: [String: String] = [:],
+        method: String = "GET",
+        headers: [String: String] = [:],
+        body: Data? = nil,
+        retry: RetryConfig = .standard
+    ) async throws -> (Data, HTTPURLResponse) {
+        var lastError: Error = URLError(.badServerResponse)
+        for base in orderedBases() {
+            guard var comps = URLComponents(string: base + path) else { continue }
+            if !queries.isEmpty {
+                comps.queryItems = queries.map { URLQueryItem(name: $0.key, value: $0.value) }
+            }
+            guard let finalURL = comps.url else { continue }
+            var req = URLRequest(url: finalURL)
+            req.httpMethod = method
+            for (k, v) in mergedHeaders(headers) { req.setValue(v, forHTTPHeaderField: k) }
+            req.httpBody = body
+            do {
+                let result = try await execute(req, retry: retry)
+                sessionPreferredBase = base
+                return result
+            } catch {
+                lastError = error
+                continue
+            }
+        }
+        throw lastError
+    }
+
     // MARK: - 听友 FM JSON API
 
     func get<T: Decodable>(_ path: String, queries: [String: String] = [:]) async throws -> T {
-        var comps = URLComponents(string: Self.baseURL + path)!
-        if !queries.isEmpty {
-            comps.queryItems = queries.map { URLQueryItem(name: $0.key, value: $0.value) }
-        }
-        var req = URLRequest(url: comps.url!)
-        req.setValue("Asia/Shanghai", forHTTPHeaderField: "x-listening-timezone")
-        let (data, _) = try await execute(req)
+        let (data, _) = try await executeWithFallback(path: path, queries: queries)
         return try decoder.decode(T.self, from: data)
     }
 
     func post<T: Decodable, B: Encodable>(_ path: String, body: B) async throws -> T {
-        var req = URLRequest(url: URL(string: Self.baseURL + path)!)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue("Asia/Shanghai", forHTTPHeaderField: "x-listening-timezone")
-        req.httpBody = try encoder.encode(body)
-        let (data, _) = try await execute(req)
+        let (data, _) = try await executeWithFallback(
+            path: path,
+            method: "POST",
+            headers: ["Content-Type": "application/json"],
+            body: try encoder.encode(body)
+        )
         return try decoder.decode(T.self, from: data)
     }
 
     func postForm<T: Decodable>(_ path: String, fields: [String: String]) async throws -> T {
-        var req = URLRequest(url: URL(string: Self.baseURL + path)!)
-        req.httpMethod = "POST"
-        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        req.setValue("Asia/Shanghai", forHTTPHeaderField: "x-listening-timezone")
-        req.httpBody = formBody(fields)
-        let (data, _) = try await execute(req)
+        let (data, _) = try await executeWithFallback(
+            path: path,
+            method: "POST",
+            headers: ["Content-Type": "application/x-www-form-urlencoded"],
+            body: formBody(fields)
+        )
         return try decoder.decode(T.self, from: data)
     }
 
