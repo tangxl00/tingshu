@@ -142,7 +142,7 @@ enum GatewayError: LocalizedError {
 enum WuyuSigner {
     static let host = "http://47.76.165.64:8891"
     private static let key = "f40787883820a11zd152c83d63265c40"
-    private static let ua = "Dart/3.12 (dart:io)"
+    static let ua = "Dart/3.12 (dart:io)"
 
     struct SignError: LocalizedError {
         let detail: String
@@ -221,7 +221,7 @@ enum WuyuSigner {
                             source: String, section: String? = nil,
                             title: String? = nil, t: Int64? = nil) throws -> String {
         let param = try buildParam(entityId: entityId, trackId: trackId,
-                                   source: source, section: section, title: title)
+                                   source: source, title: title, section: section)
         let sig = try sign(entityId, param, t: t)
         return "\(host)/bp/url2/\(entityId)/\(sig.blob)?s=\(sig.s)&t=\(sig.t)"
     }
