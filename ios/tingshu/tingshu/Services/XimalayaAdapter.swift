@@ -320,7 +320,7 @@ enum XimalayaAdapter {
                             keyPtr.baseAddress, kCCKeySizeAES128,
                             nil,
                             inPtr.baseAddress, raw.count,
-                            outPtr.baseAddress, output.count,
+                            outPtr.baseAddress, outPtr.count,
                             &outLength)
                 }
             }
