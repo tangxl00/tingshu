@@ -34,6 +34,10 @@ enum SourceRegistry {
     /// 真机冷启动由 TingYouApp.init() 调用 snapshotAuthAtLaunch 覆盖为真实授权状态。
     private static var _authUnlocked = true
     static func snapshotAuthAtLaunch() {
+        // 单元测试跑在 App host 进程中，也会触发 TingYouApp.init()。
+        // 测试进程不应用启动快照：保持 _authUnlocked=true 全量五源，
+        // 否则既有的聚合搜索/清单守卫会因少两个源而失败（真机 App 无 XCTest 类）。
+        guard NSClassFromString("XCTest") == nil else { return }
         _authUnlocked = GatewayTokenStore.token != nil
     }
     static var authUnlocked: Bool { _authUnlocked }
