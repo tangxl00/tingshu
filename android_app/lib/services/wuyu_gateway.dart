@@ -18,7 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///   URL   = http://47.76.165.64:8891/bp/url2/{entityId}/{blob}?s={s}&t={t}
 ///
 /// 播放：signPlayUrl → resolveToCdn（只跟随 302，Bearer 只发第一跳，剥离后不泄露给 CDN）。
-/// token 由深链 tingshu://settoken?jwt= 或「我的 → 网关鉴权 Token」写入，不随云函数下发。
+/// token 由深链 tingshu://settoken?jwt= 或「我的 → 建议反馈」粘贴写入，不随云函数下发。
 
 // MARK: - 网关配置模型（保留以兼容云端下发的可选覆盖 + 白名单合并）
 
@@ -104,8 +104,8 @@ class GatewayException implements Exception {
   const GatewayException._(this.message);
 
   const GatewayException.notConfigured() : this._('网关尚未配置');
-  const GatewayException.noToken() : this._('尚未设置网关鉴权，请在「我的 → 网关鉴权」配置');
-  const GatewayException.authExpired() : this._('网关鉴权已过期，请重新抓取并配置 token');
+  const GatewayException.noToken() : this._('尚未设置授权码，请在「我的 → 建议反馈」粘贴授权码');
+  const GatewayException.authExpired() : this._('授权码已过期，请在「我的 → 建议反馈」重新粘贴');
   const GatewayException.resolveFailed() : this._('网关解析失败，请稍后重试');
 
   @override
@@ -146,10 +146,19 @@ class GatewayConfigStore {
   static void resetForTest() => _current = null;
 }
 
+/// 网关 token 存储：SharedPreferences + 深链 /「建议反馈」文本框写入。
+/// v2.2.6：用户不单独提供授权码输入框——在「建议反馈」里粘贴 JWT 提交即保存。
 class GatewayTokenStore {
   GatewayTokenStore._();
 
   static const String key = 'tingyouGatewayJwtV1';
+
+  static final RegExp _jwtPattern = RegExp(
+      r'(?:Bearer\s+)?(eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)');
+
+  /// 从任意文本中提取第一段 JWT（eyJ 开头三段式，可带 Bearer 前缀）。
+  /// 反馈框里可能只有授权码，也可能附带说明文字，取第一段合法 JWT 即视为配置。
+  static String? extractJWT(String text) => _jwtPattern.firstMatch(text)?.group(1);
 
   static Future<String?> read() async {
     final prefs = await SharedPreferences.getInstance();

@@ -124,7 +124,8 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
             child: Text('选择搜索时使用的音源',
                 style: Theme.of(context).textTheme.labelLarge),
           ),
-          for (final row in _rows)
+          for (final row in _rows.where(
+              (r) => !SourceRegistry.gatedSources.contains(r.id)))
             ListTile(
               title: Row(
                 children: [

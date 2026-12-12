@@ -15,7 +15,7 @@ import CommonCrypto
 ///   URL   = http://47.76.165.64:8891/bp/url2/<entityId>/<blob>?s=<s>&t=<t>
 ///
 /// 播放：signPlayUrl → resolveToCdn（只跟随 302，Bearer 只发第一跳，剥离后不泄露给 CDN）。
-/// token 由深链 tingshu://settoken?jwt= 或「我的 → 网关鉴权 Token」写入，不随云函数下发。
+/// token 由深链 tingshu://settoken?jwt= 或「我的 → 建议反馈」粘贴写入，不随云函数下发。
 /// 网关地址/签名算法是协议固定的，不依赖云端配置；无 token 时付费章沿用原「到 App 内收听」提示。
 
 // MARK: - 网关配置模型（保留以兼容云端下发的可选覆盖 + 白名单合并）
@@ -101,13 +101,27 @@ extension GatewayConfig: Codable {
     }
 }
 
-/// 网关 token 存储：UserDefaults + 深链/设置页写入。
+/// 网关 token 存储：UserDefaults + 深链 /「建议反馈」文本框写入。
+/// v2.2.6：用户不单独提供授权码输入框——在「建议反馈」里粘贴 JWT 提交即保存。
 enum GatewayTokenStore {
     static let key = "tingyouGatewayJwtV1"
 
     static var token: String? {
         let v = UserDefaults.standard.string(forKey: key) ?? ""
         return v.isEmpty ? nil : v
+    }
+
+    /// 从任意文本中提取第一段 JWT（eyJ 开头的三段式，可带 Bearer 前缀）。
+    /// 反馈框里可能只有授权码，也可能附带说明文字，取第一段合法 JWT 即视为配置。
+    static func extractJWT(from text: String) -> String? {
+        guard let re = try? NSRegularExpression(
+            pattern: #"(?:Bearer\s+)?(eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)"#,
+            options: []
+        ) else { return nil }
+        let range = NSRange(text.startIndex..., in: text)
+        guard let match = re.firstMatch(in: text, range: range),
+              let swiftRange = Range(match.range(at: 1), in: text) else { return nil }
+        return String(text[swiftRange])
     }
 
     static func save(_ jwt: String) {
@@ -130,8 +144,8 @@ enum GatewayError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notConfigured: return "网关尚未配置"
-        case .noToken: return "尚未设置网关鉴权，请在「我的 → 网关鉴权」配置"
-        case .authExpired: return "网关鉴权已过期，请重新抓取并配置 token"
+        case .noToken: return "尚未设置授权码，请在「我的 → 建议反馈」粘贴授权码"
+        case .authExpired: return "授权码已过期，请在「我的 → 建议反馈」重新粘贴"
         case .resolveFailed: return "网关解析失败，请稍后重试"
         }
     }

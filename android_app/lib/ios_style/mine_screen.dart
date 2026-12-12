@@ -30,8 +30,6 @@ class _MineScreenState extends State<MineScreen> {
   bool _checking = false;
   bool _sendingFeedback = false;
   int _cacheBytes = 0;
-  // v2.2.6：付费网关鉴权 token（Bearer JWT，唔语抓包获得）
-  bool _gatewayConfigured = false;
   /// v2.0.13：检查更新发现新版本后记住目标版本，在「检查更新」行常驻「有更新」提示。
   String _updateAvailableVersion = '';
 
@@ -53,7 +51,6 @@ class _MineScreenState extends State<MineScreen> {
     super.initState();
     _refreshCacheSize();
     _loadUpdateFlag();
-    _loadGatewayFlag();
     // v2.1.1：监听启动自动检测结果，检测完成时即时刷新「有更新」徽标。
     AutoUpdateChecker.instance.availableVersion.addListener(_onAutoUpdateChanged);
   }
@@ -74,51 +71,6 @@ class _MineScreenState extends State<MineScreen> {
     await AutoUpdateChecker.instance.loadFlag();
     if (!mounted) return;
     setState(() => _updateAvailableVersion = AutoUpdateChecker.instance.availableVersion.value);
-  }
-
-  Future<void> _loadGatewayFlag() async {
-    final token = await GatewayTokenStore.read();
-    if (!mounted) return;
-    setState(() => _gatewayConfigured = token != null);
-  }
-
-  /// v2.2.6：网关 token 配置弹窗（支持整串 JWT 或 Bearer 前缀）。
-  Future<void> _configureGateway(BuildContext context) async {
-    final controller = TextEditingController(text: '');
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('网关鉴权 Token'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-            hintText: '粘贴 eyJ... 开头的 JWT，留空清除',
-            border: OutlineInputBorder(),
-          ),
-          maxLines: 3,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('保存'),
-          ),
-        ],
-      ),
-    );
-    if (saved != true) return;
-    var jwt = controller.text.trim();
-    if (jwt.startsWith('Bearer ')) jwt = jwt.substring(7).trim();
-    if (jwt.isEmpty) {
-      await GatewayTokenStore.clear();
-    } else {
-      await GatewayTokenStore.save(jwt);
-    }
-    if (!mounted) return;
-    setState(() => _gatewayConfigured = jwt.isNotEmpty);
   }
 
   bool get _hasNewerVersion =>
@@ -390,6 +342,7 @@ class _MineScreenState extends State<MineScreen> {
 
   Future<void> _openFeedback(BuildContext context) async {
     final controller = TextEditingController();
+    var savedAuthCode = false;
     final sent = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -399,7 +352,7 @@ class _MineScreenState extends State<MineScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('写下你的建议或问题，我们会通过 Telegram 收到。',
+              const Text('写下你的建议或问题，我们会通过 Telegram 收到。\n也可在此粘贴授权码（eyJ…），提交后本地保存，重启 App 生效。',
                   style: TextStyle(fontSize: 12)),
               const SizedBox(height: 10),
               TextField(
@@ -425,6 +378,15 @@ class _MineScreenState extends State<MineScreen> {
                       final text = controller.text.trim();
                       if (text.isEmpty) {
                         _toast(ctx, '请先输入反馈内容');
+                        return;
+                      }
+                      // v2.2.6：反馈框即授权码入口——粘贴 eyJ 三段式 JWT 提交时本地保存，
+                      // 不上传 Telegram（token 只留在用户设备）；下次启动生效。
+                      final jwt = GatewayTokenStore.extractJWT(text);
+                      if (jwt != null) {
+                        await GatewayTokenStore.save(jwt);
+                        savedAuthCode = true;
+                        if (ctx.mounted) Navigator.pop(ctx, true);
                         return;
                       }
                       setDialogState(() => _sendingFeedback = true);
@@ -453,7 +415,9 @@ class _MineScreenState extends State<MineScreen> {
     );
     controller.dispose();
     if (sent == true && context.mounted) {
-      _toast(context, '反馈已发送，感谢你的建议');
+      _toast(context, savedAuthCode
+          ? '授权码已保存，重启 App 后生效'
+          : '反馈已发送，感谢你的建议');
     }
   }
 
@@ -520,16 +484,6 @@ class _MineScreenState extends State<MineScreen> {
                 builder: (_) => const SourceManageScreen(),
               ),
             ),
-          ),
-          // v2.2.6：付费网关鉴权入口（配置驱动，token 由唔语抓包获得）
-          ListTile(
-            leading: const Icon(Icons.key),
-            title: const Text('网关鉴权 Token'),
-            subtitle: Text(_gatewayConfigured ? '已配置' : '未配置',
-                style: TextStyle(
-                    color: _gatewayConfigured ? Colors.green : null)),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _configureGateway(context),
           ),
           const Divider(),
           Padding(

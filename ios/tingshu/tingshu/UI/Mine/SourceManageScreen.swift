@@ -24,7 +24,9 @@ struct SourceManageScreen: View {
     var body: some View {
         List {
             Section {
-                ForEach(model.rows) { row in
+                ForEach(SourceRegistry.visible(model.rows.map(\.id)).compactMap { id in
+                    model.rows.first(where: { $0.id == id })
+                }) { row in
                     Toggle(isOn: Binding(
                         get: { model.isEnabled(row.id) },
                         set: { model.setEnabled(row.id, $0) }

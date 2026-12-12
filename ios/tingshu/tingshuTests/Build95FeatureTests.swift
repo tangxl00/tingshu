@@ -4,7 +4,8 @@ import XCTest
 /// v2.2.6 · build 95 守卫（双端同步）：
 /// 1. 付费网关走本地真实签名链路（AES-256-CBC + MD5 + /bp/url2 + 302 解析），
 ///    token 由用户深链/手动配置，不随云函数下发（仅自己可用）；
-/// 2. 双端 token 存储 + 深链 tingshu://settoken?jwt= 写入 + 设置页粘贴入口；
+/// 2. 双端 token 存储 + 深链 tingshu://settoken?jwt= 写入 +「建议反馈」文本框粘贴 JWT 即保存；
+/// 2b. 喜马拉雅/蜻蜓FM 默认隐藏，授权码仅在启动快照读取，重启后生效（一次配置永久有效）；
 /// 3. 付费章节优先走网关，网关失败回落原「到 App 内收听」提示（行为不变）；
 /// 4. iOS 出站白名单在 fail-closed 前提下合并网关下发域；
 /// 5. 版本落点 2.2.6 / build 95 / Android 2.2.6+44。
@@ -82,13 +83,16 @@ final class Build95FeatureTests: XCTestCase {
                       "Android 须允许明文 HTTP 访问网关")
     }
 
-    // MARK: - 2. token 存储 + 深链 + 设置入口
+    // MARK: - 2. token 存储 + 深链 + 建议反馈文本框入口
 
     func testGatewayTokenStoreAndDeeplinkIOS() throws {
         let store = try Self.source("tingshu/Services/WuyuGateway.swift")
         XCTAssertTrue(store.contains("enum GatewayTokenStore"), "iOS 须有 token 存储")
         XCTAssertTrue(store.contains("static func save"), "须支持保存")
         XCTAssertTrue(store.contains("static func clear"), "须支持清除")
+        XCTAssertTrue(store.contains("static func extractJWT(from text: String)"),
+                      "须能从反馈文本提取 JWT")
+        XCTAssertTrue(store.contains(#"eyJ[A-Za-z0-9_-]+"#), "须识别 eyJ 三段式 JWT")
 
         let shortcuts = try Self.source("tingshu/Services/HomeShortcuts.swift")
         XCTAssertTrue(shortcuts.contains("gatewayToken(from url:"), "须有深链解析")
@@ -98,7 +102,11 @@ final class Build95FeatureTests: XCTestCase {
         XCTAssertTrue(content.contains("GatewayTokenStore.save(jwt)"), "深链须写入 token")
 
         let mine = try Self.source("tingshu/UI/Mine/MineScreen.swift")
-        XCTAssertTrue(mine.contains("网关鉴权 Token"), "设置页须有配置入口")
+        XCTAssertTrue(mine.contains("GatewayTokenStore.extractJWT(from: text)"),
+                      "提交反馈时须识别授权码")
+        XCTAssertTrue(mine.contains("授权码已保存，重启 App 后生效"), "须提示重启生效")
+        XCTAssertFalse(mine.contains("Section(\"授权码\")"), "不得再保留独立授权码入口")
+        XCTAssertFalse(mine.contains("showGatewayInput"), "不得再保留独立授权码弹窗")
     }
 
     func testGatewayTokenStoreAndDeeplinkAndroid() throws {
@@ -116,8 +124,61 @@ final class Build95FeatureTests: XCTestCase {
         XCTAssertTrue(app.contains("consumeGatewayToken"), "Dart 冷启动须拉取深链 token")
         XCTAssertTrue(app.contains("GatewayTokenStore.save"), "深链 token 须落本地")
 
+        let gw = try Self.source("../../android_app/lib/services/wuyu_gateway.dart")
+        XCTAssertTrue(gw.contains("static String? extractJWT(String text)"),
+                      "Android 须能从反馈文本提取 JWT")
+
         let mine = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
-        XCTAssertTrue(mine.contains("网关鉴权 Token"), "设置页须有配置入口")
+        XCTAssertTrue(mine.contains("GatewayTokenStore.extractJWT(text)"),
+                      "提交反馈时须识别授权码")
+        XCTAssertTrue(mine.contains("授权码已保存，重启 App 后生效"), "须提示重启生效")
+        XCTAssertFalse(mine.contains("_configureGateway"), "不得再保留独立授权码入口")
+    }
+
+    // MARK: - 2b. 音源默认隐藏 + 启动快照（重启才生效，一次配置永久解锁）
+
+    func testGatedSourcesHiddenByLaunchSnapshotIOS() throws {
+        let reg = try Self.source("tingshu/Services/SourceRegistry.swift")
+        XCTAssertTrue(reg.contains("gatedSources: Set<String> = [XIMALAYA, WUYU_QINGTING]"),
+                      "默认隐藏喜马拉雅/蜻蜓FM")
+        XCTAssertTrue(reg.contains("snapshotAuthAtLaunch()"), "须有启动快照")
+        XCTAssertTrue(reg.contains("visibleDiscoverSources"), "发现页须按快照过滤")
+        XCTAssertTrue(reg.contains("static func visible(_ sources: [String])"),
+                      "搜索须按快照过滤")
+        XCTAssertTrue(reg.contains("_authUnlocked = true"),
+                      "测试态默认全量，避免旧清单守卫失效")
+        let app = try Self.source("tingshu/App/TingYouApp.swift")
+        XCTAssertTrue(app.contains("SourceRegistry.snapshotAuthAtLaunch()"),
+                      "真机启动须覆盖快照")
+        let discover = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
+        XCTAssertTrue(discover.contains("SourceRegistry.visibleDiscoverSources.compactMap"),
+                      "发现页下拉须走可见清单")
+        let data = try Self.source("tingshu/Data/DataStore.swift")
+        XCTAssertTrue(data.contains("SourceRegistry.visible(Self.searchSources)"),
+                      "搜索聚合须走可见清单")
+    }
+
+    func testGatedSourcesHiddenByLaunchSnapshotAndroid() throws {
+        let reg = try Self.source("../../android_app/lib/ios_style/source_registry.dart")
+        XCTAssertTrue(reg.contains("gatedSources = {ximalaya, wuyuQingting}"),
+                      "默认隐藏喜马拉雅/蜻蜓FM")
+        XCTAssertTrue(reg.contains("snapshotAuthAtLaunch"), "须有启动快照")
+        XCTAssertTrue(reg.contains("visibleDiscoverSources"), "发现页须按快照过滤")
+        XCTAssertTrue(reg.contains("List<String> visible(List<String> sources)"),
+                      "搜索须按快照过滤")
+        XCTAssertTrue(reg.contains("_authUnlocked = true"),
+                      "测试态默认全量，避免旧清单守卫失效")
+        let app = try Self.source("../../android_app/lib/ios_style/app.dart")
+        XCTAssertTrue(app.contains("SourceRegistry.snapshotAuthAtLaunch("),
+                      "真机启动须覆盖快照")
+        let discover = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
+        XCTAssertTrue(discover.contains("SourceRegistry.visibleDiscoverSources"),
+                      "发现页下拉须走可见清单")
+        XCTAssertTrue(discover.contains("SourceRegistry.visible(store.enabledSearchSources())"),
+                      "搜索聚合须走可见清单")
+        let manage = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")
+        XCTAssertTrue(manage.contains("SourceRegistry.gatedSources.contains(r.id)"),
+                      "音源管理须隐藏未授权源")
     }
 
     // MARK: - 3. 付费分流 + 回落

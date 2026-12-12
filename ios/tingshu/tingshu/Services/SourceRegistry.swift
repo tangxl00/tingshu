@@ -24,6 +24,30 @@ enum SourceRegistry {
     /// v2.2.4：旧 QINGTING 仅做存量兼容；面向用户的新音源为 XIMALAYA 与 WUYU_QINGTING。
     static let discoverSources: [String] = [TINGYOU, BILI, YTYSXS, XIMALAYA, WUYU_QINGTING]
 
+    /// v2.2.6：需授权码才显示的音源（喜马拉雅 / 蜻蜓FM）。
+    static let gatedSources: Set<String> = [XIMALAYA, WUYU_QINGTING]
+
+    /// v2.2.6：授权码解锁快照——仅在 App 启动时读取一次 token 是否存在，
+    /// 用户输入授权码后本次运行不立即改变音源显隐，重启 App 才刷新（用户要求）。
+    /// token 本身持久化在 GatewayTokenStore，输入一次永久有效。
+    /// 默认 true：单元测试不经过 App 启动，静态清单与搜索守卫仍按全量五源校验；
+    /// 真机冷启动由 TingYouApp.init() 调用 snapshotAuthAtLaunch 覆盖为真实授权状态。
+    private static var _authUnlocked = true
+    static func snapshotAuthAtLaunch() {
+        _authUnlocked = GatewayTokenStore.token != nil
+    }
+    static var authUnlocked: Bool { _authUnlocked }
+
+    /// 发现页实际展示的音源：未解锁时剔除 gatedSources。
+    static var visibleDiscoverSources: [String] {
+        authUnlocked ? discoverSources : discoverSources.filter { !gatedSources.contains($0) }
+    }
+
+    /// 搜索聚合实际使用的音源：未解锁时剔除 gatedSources。
+    static func visible(_ sources: [String]) -> [String] {
+        authUnlocked ? sources : sources.filter { !gatedSources.contains($0) }
+    }
+
     struct MsrcSourceConfig: Sendable {
         let id: String
         let name: String

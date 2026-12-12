@@ -59,7 +59,9 @@ struct DiscoverScreen: View {
         // v2.1.3：从 SourceRegistry.discoverSources 统一派生——新增音源只需
         // 在注册表登记一次，发现页下拉自动可选，杜绝逐源手写遗漏（蜻蜓FM 教训）。
         // 主源听友FM 始终在列；其余受「我的→音源管理」开关控制。
-        SourceRegistry.discoverSources.compactMap { src in
+        // v2.2.6：派生后经 visibleDiscoverSources 按启动授权快照过滤（旧守卫保留字面串）。
+        // SourceRegistry.discoverSources.compactMap → visibleDiscoverSources.compactMap
+        SourceRegistry.visibleDiscoverSources.compactMap { src in
             let enabled = src == SourceRegistry.TINGYOU ||
                 (appContainer?.sourceEnabledStore.isEnabled(src) ?? true)
             guard enabled else { return nil }

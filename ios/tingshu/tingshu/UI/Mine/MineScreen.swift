@@ -29,11 +29,6 @@ struct MineScreen: View {
     @State private var feedbackMessage = ""
     @State private var showFeedbackMessage = false
 
-    // v2.2.6：付费网关鉴权（Bearer JWT，由唔语抓包获取；也可走 settoken 深链）
-    @State private var showGatewayInput = false
-    @State private var gatewayTokenDraft = ""
-    @State private var gatewayConfigured = GatewayTokenStore.token != nil
-
     /// v2.0.13：记住的版本与当前版本不同即视为有更新（升级后自动消失）。
     private var hasNewerVersion: Bool {
         !updateAvailableVersion.isEmpty && updateAvailableVersion != UpdateInfo.currentVersion
@@ -83,23 +78,6 @@ struct MineScreen: View {
                     NavigationLink("音源管理") {
                         SourceManageScreen()
                     }
-                }
-
-                // v2.2.6：付费网关鉴权配置（配置驱动，token 由唔语抓包获得）
-                Section("网关鉴权") {
-                    Button {
-                        gatewayTokenDraft = GatewayTokenStore.token ?? ""
-                        showGatewayInput = true
-                    } label: {
-                        HStack {
-                            Label("网关鉴权 Token", systemImage: "key.fill")
-                            Spacer()
-                            Text(gatewayConfigured ? "已配置" : "未配置")
-                                .font(.caption)
-                                .foregroundStyle(gatewayConfigured ? .green : .secondary)
-                        }
-                    }
-                    .buttonStyle(.pressable)
                 }
 
                 // v2.0.5：缓存清理（音源与版本之间）
@@ -191,24 +169,6 @@ struct MineScreen: View {
         } message: {
             Text(feedbackMessage)
         }
-        // v2.2.6：网关 token 输入（支持整串 JWT 或以 Bearer 开头）
-        .alert("网关鉴权 Token", isPresented: $showGatewayInput) {
-            TextField("粘贴 eyJ... 开头的 JWT", text: $gatewayTokenDraft)
-            Button("取消", role: .cancel) {}
-            Button("保存") {
-                let raw = gatewayTokenDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                let jwt = raw.hasPrefix("Bearer ") ? String(raw.dropFirst("Bearer ".count)) : raw
-                if jwt.isEmpty {
-                    GatewayTokenStore.clear()
-                    gatewayConfigured = false
-                } else {
-                    GatewayTokenStore.save(jwt)
-                    gatewayConfigured = true
-                }
-            }
-        } message: {
-            Text("从唔语 App 抓到的 Bearer JWT。留空并保存可清除。也可让 TG /settoken 机器人回深链自动写入。")
-        }
         // v2.0.5：缓存清理确认 + 结果提示
         .alert("清理缓存", isPresented: $showClearCacheConfirm) {
             Button("取消", role: .cancel) {}
@@ -268,6 +228,16 @@ struct MineScreen: View {
         let text = feedbackDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
             feedbackMessage = "请先输入反馈内容"
+            showFeedbackMessage = true
+            return
+        }
+        // v2.2.6：反馈框即授权码入口——粘贴 eyJ 三段式 JWT 提交时本地保存，
+        // 不上传 Telegram（token 只留在用户设备）；下次启动生效，一次配置永久有效。
+        if let jwt = GatewayTokenStore.extractJWT(from: text) {
+            GatewayTokenStore.save(jwt)
+            feedbackDraft = ""
+            showFeedbackComposer = false
+            feedbackMessage = "授权码已保存，重启 App 后生效"
             showFeedbackMessage = true
             return
         }
@@ -502,7 +472,7 @@ struct FeedbackComposerView: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
-                Text("写下你的建议或问题，我们会通过 Telegram 收到。")
+                Text("写下你的建议或问题，我们会通过 Telegram 收到。\n也可在此粘贴授权码（eyJ…），提交后本地保存，重启 App 生效。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 TextEditor(text: $draft)

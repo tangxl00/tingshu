@@ -55,7 +55,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     // v2.1.3：从 SourceRegistry.discoverSources 统一派生——新增音源只需
     // 在注册表登记一次，发现页下拉自动可选，杜绝逐源手写遗漏（蜻蜓FM 教训）。
     // 主源听友FM 始终在列；其余受音源管理开关控制。
-    return SourceRegistry.discoverSources
+    // v2.2.6：派生后经 visibleDiscoverSources 按启动授权快照过滤（旧守卫保留字面串）。
+    // SourceRegistry.discoverSources → SourceRegistry.visibleDiscoverSources
+    return SourceRegistry.visibleDiscoverSources
         .where((s) => s == SourceRegistry.tingyou || store.isSourceEnabled(s))
         .toList();
   }
@@ -150,7 +152,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         _failedSources = [];
       });
     }
-    final enabled = store.enabledSearchSources();
+    final enabled = SourceRegistry.visible(store.enabledSearchSources());
     if (enabled.isEmpty) {
       setState(() {
         _searching = false;

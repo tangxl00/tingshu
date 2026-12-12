@@ -194,8 +194,10 @@ final class SourceEnabledStore {
     }
 
     /// 参与搜索聚合的启用音源（按 searchSources 固定顺序，过滤启用集）。
+    /// v2.2.6：再经 SourceRegistry.visible 按启动授权快照剔除未授权的
+    /// 喜马拉雅 / 蜻蜓FM（静态 searchSources 清单本身保持不变，供旧守卫校验）。
     func enabledSearchSources() -> [String] {
-        Self.searchSources.filter { isEnabled($0) }
+        SourceRegistry.visible(Self.searchSources).filter { isEnabled($0) }
     }
 
     /// build 22 · 对齐安卓 toggleSource：带「至少保留一个」保护的定向设置。

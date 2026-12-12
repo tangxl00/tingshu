@@ -27,6 +27,28 @@ class SourceRegistry {
     tingyou, bili, ytysxs, ximalaya, wuyuQingting
   ];
 
+  /// v2.2.6：需授权码才显示的音源（喜马拉雅 / 蜻蜓FM）。
+  static const Set<String> gatedSources = {ximalaya, wuyuQingting};
+
+  /// v2.2.6：授权码解锁快照——仅在 App 启动时读取一次 token 是否存在，
+  /// 用户粘贴授权码后本次运行不立即改变音源显隐，重启 App 才刷新（用户要求）。
+  /// token 本身持久化在 GatewayTokenStore，输入一次永久有效。
+  /// 默认 true：单元测试不经过 bootstrap，清单守卫仍按全量五源校验；
+  /// 真机冷启动由 bootstrap 调用 snapshotAuthAtLaunch 覆盖为真实授权状态。
+  static bool _authUnlocked = true;
+  static void snapshotAuthAtLaunch(bool unlocked) => _authUnlocked = unlocked;
+  static bool get authUnlocked => _authUnlocked;
+
+  /// 发现页实际展示的音源：未解锁时剔除 gatedSources。
+  static List<String> get visibleDiscoverSources => _authUnlocked
+      ? discoverSources
+      : discoverSources.where((s) => !gatedSources.contains(s)).toList();
+
+  /// 搜索聚合实际使用的音源：未解锁时剔除 gatedSources。
+  static List<String> visible(List<String> sources) => _authUnlocked
+      ? sources
+      : sources.where((s) => !gatedSources.contains(s)).toList();
+
   static String displayName(String src) {
     switch (src) {
       case tingyou:
