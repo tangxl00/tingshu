@@ -138,7 +138,7 @@ iOS 没有 Android network-security-config 等价物，本项目通过 `URLSessi
 
 真正限制出站面的是**域名白名单 fail-closed**（对等安卓 `includeSubdomains` 语义，定义于 `PinnedDomainAllowlist`，与代码一致）：
 
-- **后缀域**（匹配自身与任意子域）：`tingyou.fm`（旧域保留兼容）、`tingyoufm.com`（v2.1.11 听友FM 新 API 主域）、`tingyou8.vip`、`fdhtbz.cn`（v2.1.11 听友FM 新音频直链域）、`guoguo.org.cn`、`kuwo.cn`、`ctyun.cn`、`bilibili.com`、`b23.tv`、`bilivideo.com`、`biliapi.net`、`akamaized.net`、`hdslb.com`
+- **后缀域**（匹配自身与任意子域）：`tingyou.fm`（旧域保留兼容）、`tingyoufm.com`（v2.2.0 听友FM 新 API 主域）、`tingyou8.vip`、`fdhtbz.cn`（v2.2.0 听友FM 新音频直链域）、`guoguo.org.cn`、`kuwo.cn`、`ctyun.cn`、`bilibili.com`、`b23.tv`、`bilivideo.com`、`biliapi.net`、`akamaized.net`、`hdslb.com`
 - **精确域**（仅匹配自身）：`file.hgeuz.cn`、`imge.kugou.com`、`www.yitingshu.com`、`imagev2.xmcdn.com`、`aod.cos.tx.xmcdn.com`（云同步网关域随同步功能移除，已同步清理）
 
 白名单之外的 host 直接取消连接（`cancelAuthenticationChallenge`），大小写不敏感；后缀匹配要求域名边界（`eviltingyou.fm` 不匹配 `.tingyou.fm`）。清单由 build 51 清理了已下架源（ting15 / ting08 / mekui / aikeu / 悦听 / shuyinfm OSS），并由 `RetryAndPinningTests` 锁定。

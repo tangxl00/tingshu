@@ -1,6 +1,6 @@
 name: Source Health Check
 
-# v2.1.11：音源健康巡检。每 6 小时探测听友FM 主域 API / play / 音频直链，
+# v2.2.0：音源健康巡检。每 6 小时探测听友FM 主域 API / play / 音频直链，
 # 任一异常自动建 Issue，把「换域导致不可用」从用户反馈前移到系统告警。
 on:
   schedule:

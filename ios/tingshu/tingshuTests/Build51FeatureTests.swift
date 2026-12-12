@@ -125,7 +125,7 @@ final class Build51FeatureTests: XCTestCase {
     func testBuild51Version() throws {
         let plist = try Self.source("tingshu/Info.plist")
         XCTAssertTrue(plist.contains("<string>89</string>"), "Info.plist CFBundleVersion 必须为 89")
-        XCTAssertTrue(plist.contains("<string>2.1.11</string>"), "CFBundleShortVersionString 维持 2.1.11")
+        XCTAssertTrue(plist.contains("<string>2.2.0</string>"), "CFBundleShortVersionString 维持 2.2.0")
     }
 
     // MARK: - 工具

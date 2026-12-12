@@ -19,7 +19,7 @@
 - **本地化**：收听历史与续播进度全部保存在本机（云同步功能已移除），不依赖账号。
 - **持续迭代**：双端同版本发布，测试作为出包门禁，打 `v*` tag 自动生成 Release；启动静默检测更新，「我的 → 检查更新」显示「有更新」提示。
 
-当前版本：**v2.1.11**（iOS 2.1.11 build 89 / Android 2.1.11+38）。
+当前版本：**v2.2.0**（iOS 2.2.0 build 89 / Android 2.2.0+38）。
 
 ---
 
@@ -178,7 +178,7 @@ xcodebuild -project tingshu.xcodeproj \
 
 ## 更新日志
 
-- **v2.1.11**：修复听友 FM 音源整体不可用——根因是站点主域由 `tingyou.fm` 迁至 `tingyoufm.com`，旧域已下线（502 / TLS 握手失败），而双端仍写死旧域。现双端 API 主域切至 `https://tingyoufm.com/listening-api/`；iOS 出站白名单补 `tingyoufm.com`（新 API 域）与 `fdhtbz.cn`（新音频直链域 `fmfm.fdhtbz.cn`），Android 补 `x-listening-timezone: Asia/Shanghai` 头（新域 play 接口必需，缺失返回 404）。封面域 `tingyou8.vip` 未变。新增 Build89FeatureTests 双端守卫，并新增每 6 小时音源健康巡检工作流。
+- **v2.2.0**：修复听友 FM 音源整体不可用——根因是站点主域由 `tingyou.fm` 迁至 `tingyoufm.com`，旧域已下线（502 / TLS 握手失败），而双端仍写死旧域。现双端 API 主域切至 `https://tingyoufm.com/listening-api/`；iOS 出站白名单补 `tingyoufm.com`（新 API 域）与 `fdhtbz.cn`（新音频直链域 `fmfm.fdhtbz.cn`），Android 补 `x-listening-timezone: Asia/Shanghai` 头（新域 play 接口必需，缺失返回 404）。封面域 `tingyou8.vip` 未变。新增 Build89FeatureTests 双端守卫，并新增每 6 小时音源健康巡检工作流。
 - **v2.1.10**：修复 iOS 发现页听友 FM「加载失败：bad URL」——网络层偶发的 `URLError.badURL(-1000)` 此前未做文案映射、以英文原文透出且不在重试集合内；现映射为「网络异常，请重试或切换网络」并纳入一次应用层自动重试，双端同步实现。新增 Build88FeatureTests 双端守卫。
 - **v2.1.9**：修复「打开 App 没有自动检测更新、必须手动点检查更新才提示」——根因是 6 小时节流把「新版本发布后的首次冷启动」直接跳过（用户 2.1.7 打开没提示、手动检查才弹 2.1.8）。现改为冷启动无条件请求云函数检查更新（自有服务、0.3s、无 GitHub 限流），节流仅保留给从后台恢复前台的场景（30 分钟短节流），双端同步实现。启动时与前台恢复发现新版本均主动弹窗 +「我的」Tab 红点。新增 Build87FeatureTests 双端守卫。
 - **v2.1.8**：修复蜻蜓FM 书籍章节只显示 30 章——站点章节接口每页固定返回 30 条，此前双端 `chapters()` 只请求 `page_index=1`，431 集专辑仅显示前 30 章；现改为按站点 `total` 循环翻页拉取全量章节（含 100 页防御性上限），双端同步实现，章节序号跨页连续。附带修复 v2.1.7 因 `PlaybackManager.swift` 被写成 CRLF 行尾导致 Xcode 26 源码守卫测试批量失败的问题（已恢复 LF 并加行尾守卫）。新增 Build85FeatureTests 双端守卫。

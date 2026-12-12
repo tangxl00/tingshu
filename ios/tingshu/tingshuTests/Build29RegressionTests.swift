@@ -176,8 +176,8 @@ final class Build29RegressionTests: XCTestCase {
             XCTFail("project.yml 不可读：\(ymlPath)")
             return
         }
-        XCTAssertEqual(Self.yamlFirstValue(of: "MARKETING_VERSION", in: yml), "2.1.11",
-                       "project.yml MARKETING_VERSION 必须为 2.1.11（升版本时同步改此断言）")
+        XCTAssertEqual(Self.yamlFirstValue(of: "MARKETING_VERSION", in: yml), "2.2.0",
+                       "project.yml MARKETING_VERSION 必须为 2.2.0（升版本时同步改此断言）")
         XCTAssertEqual(Self.yamlFirstValue(of: "CURRENT_PROJECT_VERSION", in: yml), "89",
                        "project.yml CURRENT_PROJECT_VERSION 必须为 89（升版本时同步改此断言）")
     }
