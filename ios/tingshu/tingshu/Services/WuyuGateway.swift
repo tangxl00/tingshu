@@ -15,7 +15,7 @@ import CommonCrypto
 ///   URL   = http://47.76.165.64:8891/bp/url2/<entityId>/<blob>?s=<s>&t=<t>
 ///
 /// 播放：signPlayUrl → resolveToCdn（只跟随 302，Bearer 只发第一跳，剥离后不泄露给 CDN）。
-/// token 由深链 tingshu://settoken?jwt= 或「我的 → 建议反馈」粘贴写入，不随云函数下发。
+/// token 由「我的 → 授权码」独立入口、深链 tingshu://settoken?jwt= 或「我的 → 建议反馈」粘贴写入，不随云函数下发。
 /// 网关地址/签名算法是协议固定的，不依赖云端配置；无 token 时付费章沿用原「到 App 内收听」提示。
 
 // MARK: - 网关配置模型（保留以兼容云端下发的可选覆盖 + 白名单合并）
@@ -177,8 +177,8 @@ enum GatewayError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notConfigured: return "网关尚未配置"
-        case .noToken: return "尚未设置授权码，请在「我的 → 建议反馈」粘贴授权码"
-        case .authExpired: return "授权码已过期，请在「我的 → 建议反馈」重新粘贴"
+        case .noToken: return "尚未设置授权码，请在「我的 → 授权码」粘贴授权码"
+        case .authExpired: return "授权码已过期，请在「我的 → 授权码」重新粘贴"
         case .resolveFailed: return "网关解析失败，请稍后重试"
         }
     }

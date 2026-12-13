@@ -18,7 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///   URL   = http://47.76.165.64:8891/bp/url2/{entityId}/{blob}?s={s}&t={t}
 ///
 /// 播放：signPlayUrl → resolveToCdn（只跟随 302，Bearer 只发第一跳，剥离后不泄露给 CDN）。
-/// token 由深链 tingshu://settoken?jwt= 或「我的 → 建议反馈」粘贴写入，不随云函数下发。
+/// token 由「我的 → 授权码」独立入口、深链 tingshu://settoken?jwt= 或「我的 → 建议反馈」粘贴写入，不随云函数下发。
 
 // MARK: - 网关配置模型（保留以兼容云端下发的可选覆盖 + 白名单合并）
 
@@ -108,9 +108,9 @@ class GatewayException implements Exception {
   const GatewayException.notConfigured()
       : this._('网关尚未配置', isAuthError: true);
   const GatewayException.noToken()
-      : this._('尚未设置授权码，请在「我的 → 建议反馈」粘贴授权码', isAuthError: true);
+      : this._('尚未设置授权码，请在「我的 → 授权码」粘贴授权码', isAuthError: true);
   const GatewayException.authExpired()
-      : this._('授权码已过期，请在「我的 → 建议反馈」重新粘贴', isAuthError: true);
+      : this._('授权码已过期，请在「我的 → 授权码」重新粘贴', isAuthError: true);
   const GatewayException.resolveFailed() : this._('网关解析失败，请稍后重试');
 
   @override

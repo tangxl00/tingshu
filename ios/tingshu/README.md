@@ -2,7 +2,7 @@
 
 iOS 原生 SwiftUI 移植版，与安卓 v1.3.3（com.tingyou.app）功能对齐。沙箱内仅完成源码编写，编译与测试由 GitHub Actions macOS runner 执行。
 
-> **版本状态（以本节为准）**：当前版本 **2.2.8 (build 97)**。本文件下方 §1–§10 写于 v1.3.3/build 27 时期，其中版本号、测试数量、音源清单等历史口径已过时；§11 及之后各 build 章节按时间追加，记录了后续变更。**凡与本节冲突之处，以本节及 `ios/tingshu/project.yml`、`Info.plist` 为准。**
+> **版本状态（以本节为准）**：当前版本 **2.2.9 (build 98)**。本文件下方 §1–§10 写于 v1.3.3/build 27 时期，其中版本号、测试数量、音源清单等历史口径已过时；§11 及之后各 build 章节按时间追加，记录了后续变更。**凡与本节冲突之处，以本节及 `ios/tingshu/project.yml`、`Info.plist` 为准。**
 >
 > - 真实版本号：`project.yml` 的 `MARKETING_VERSION: 1.4.4` / `CURRENT_PROJECT_VERSION: 59`，CI 打包产物名由归档 Info.plist 动态生成（`TingYou-unsigned-1.4.4-59.ipa`），不再硬编码。
 > - 在役音源：听友 FM（tingyou）、B 站（bili）、易听书（yitingshu）。ting15 / ting08 / ting59 / mekui / aikeu / 悦听（ytysxs）已陆续下架，§7 中的相关描述为历史状态。
@@ -375,3 +375,12 @@ b48 真机复测反馈两项遗留问题，本 build 修复。
 - `PinnedDomainAllowlist.isAllowed` 在 fail-closed 前提下合并网关配置下发的 `allowHosts`（后缀匹配），无配置时为空、行为不变。Android 走 HTTPS 默认网络策略，无需改 network_security_config。
 - 云函数 `index.js`：`/latest` 新增 `gateway: GATEWAY_CONFIG`，默认 `enabled: false`，待抓包拿到新协议与有效 token 后仅需更新云函数配置。
 - 版本落点：MARKETING_VERSION 2.2.6 / CURRENT_PROJECT_VERSION 95 / Android 2.2.6+44；新增 Build95FeatureTests 双端守卫，21 个历史守卫的版本断言同步为新值。
+
+
+## 16. v2.2.9 · build 98：独立授权码入口
+
+- 「我的」页新增「授权 → 授权码」独立入口（iOS `GatewayTokenScreen` / Android `GatewayTokenScreen`），不再只能在「建议反馈」里粘贴长 JWT。
+- 输入时即时显示识别到的字符数、三段长度、uid 尾号与结构校验结果；保存前仍走 JWT 结构校验 + 网关第一跳验签，无效不保存。
+- 支持查看当前已保存状态（尾号）与一键清除；原「建议反馈」粘贴、`tingshu://settoken?jwt=` 深链继续兼容。
+- 鉴权失败文案统一指向「我的 → 授权码」。
+- 版本落点：MARKETING_VERSION 2.2.9 / CURRENT_PROJECT_VERSION 98 / Android 2.2.9+47；新增 Build98FeatureTests 双端守卫。

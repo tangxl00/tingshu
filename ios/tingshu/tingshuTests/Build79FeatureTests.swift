@@ -128,8 +128,8 @@ final class Build79FeatureTests: XCTestCase {
 
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.2.8</string>"))
-        XCTAssertTrue(plist.contains("<string>97</string>"))
+        XCTAssertTrue(plist.contains("<string>2.2.9</string>"))
+        XCTAssertTrue(plist.contains("<string>98</string>"))
     }
 
     // MARK: - Helpers
