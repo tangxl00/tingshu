@@ -56,7 +56,7 @@ struct ContentView: View {
                 // 且 tabItem 快照不随 @AppStorage 变化刷新——用户「有更新仍看不到红点」的根因。
                 // .badge 由系统绘制在 tab bar 角标位，随 hasUpdateBadge 实时刷新，不会被裁剪。
                 MineScreen()
-                .badge(hasUpdateBadge ? Optional(1) : nil)
+                .badge(hasUpdateBadge ? 1 : 0)
                 .tabItem {
                     Image(systemName: "person.crop.circle")
                     Text("我的")
