@@ -45,10 +45,10 @@ final class Build100FeatureTests: XCTestCase {
     // MARK: - 版本落点
 
     func testVersionLanding231() throws {
-        let yml = try Self.source("ios/tingshu/project.yml")
+        let yml = try Self.source("project.yml")
         XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.3.1"))
         XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 100"))
-        let plist = try Self.source("ios/tingshu/tingshu/Info.plist")
+        let plist = try Self.source("tingshu/Info.plist")
         XCTAssertTrue(plist.contains("<string>2.3.1</string>"))
         XCTAssertTrue(plist.contains("<string>100</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
