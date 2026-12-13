@@ -30,10 +30,12 @@ final class Build97FeatureTests: XCTestCase {
 
     func testIOSSubmitRejectsInvalidToken() throws {
         let mine = try Self.source("tingshu/UI/Mine/MineScreen.swift")
-        XCTAssertTrue(mine.contains("await WuyuGateway().verify(token: jwt)"),
-                      "提交时须先验签再保存")
-        XCTAssertTrue(mine.contains("case .invalid:"),
-                      "无效 token 须有独立分支，不得直接保存")
+        // v2.3.4：提交改为 isExact 本地强校验通过即保存，验签不再阻断。
+        // v2.2.8 的「提交先验签再保存」门禁已移除（验签依赖固定章节会误拒正确码）。
+        XCTAssertTrue(mine.contains("guard GatewayTokenStore.isExact(jwt) else"),
+                      "提交须先过 isExact 本地强校验")
+        XCTAssertFalse(mine.contains("await WuyuGateway().verify(token: jwt)"),
+                       "提交不得再以验签为门禁（v2.3.4）")
         // 成功路径文案必须保留（兼容 Build95 守卫）
         XCTAssertTrue(mine.contains("授权码已保存，重启 App 后生效"),
                       "成功路径提示须保留")
@@ -64,10 +66,13 @@ final class Build97FeatureTests: XCTestCase {
 
     func testAndroidSubmitRejectsInvalidToken() throws {
         let mine = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
-        XCTAssertTrue(mine.contains("WuyuGateway().verify(jwt)"),
-                      "Android 提交时须先验签再保存")
-        XCTAssertTrue(mine.contains("TokenVerifyResult.valid"),
-                      "Android 须只在验签通过时保存")
+        // v2.3.4：提交改为 isExact 本地强校验通过即保存，验签不再阻断。
+        XCTAssertTrue(mine.contains("if (!GatewayTokenStore.isExact(jwt))"),
+                      "提交须先过 isExact 本地强校验")
+        XCTAssertFalse(mine.contains("WuyuGateway().verify(jwt)"),
+                       "Android 提交不得再以验签为门禁（v2.3.4）")
+        XCTAssertFalse(mine.contains("TokenVerifyResult.valid"),
+                       "不得再以验签 valid 作为保存条件")
     }
 
     // MARK: - 版本落点
