@@ -217,7 +217,7 @@ final class Build95FeatureTests: XCTestCase {
     func testVersionBumpTo226() throws {
         let yml = try Self.source("project.yml")
         XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.2.7"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 95"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 96"))
         let plist = try Self.source("tingshu/Info.plist")
         XCTAssertTrue(plist.contains("<string>2.2.7</string>"))
         XCTAssertTrue(plist.contains("<string>96</string>"))
