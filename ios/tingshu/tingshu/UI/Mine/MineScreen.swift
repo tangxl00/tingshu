@@ -242,9 +242,10 @@ struct MineScreen: View {
             feedbackDraft = ""
             showFeedbackComposer = false
             sendingFeedback = true
-            Task { @MainActor [weak self] in
-                defer { self?.sendingFeedback = false }
-                guard let self else { return }
+            // MineScreen 是 struct（SwiftUI View），不能 weak 捕获；@State 为引用语义包装，
+            // 直接捕获 self 即可正确回写，且闭包一次性执行无循环引用风险。
+            Task { @MainActor in
+                defer { self.sendingFeedback = false }
                 let result = await WuyuGateway().verify(token: jwt)
                 switch result {
                 case .invalid:
