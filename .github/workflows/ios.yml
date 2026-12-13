@@ -76,10 +76,14 @@ jobs:
         working-directory: ios/tingshu
         run: |
           set -uo pipefail
-          # 挑两个不同的可用 iPhone simulator UDID；不足则回退同名（用 -destination 通用名）
-          mapfile -t UDIDS < <(xcrun simctl list devices available | grep -E "iPhone" | sed -nE 's/.*\(([A-F0-9a-f-]{36})\).*/\1/p' | head -2)
-          SIM0="${UDIDS[0]:-}"
-          SIM1="${UDIDS[1]:-${UDIDS[0]:-}}"
+          # 挑两个不同的可用 iPhone simulator UDID；不足则回退同名（用 -destination 通用名）。
+          # 用 while read 逐行读，兼容 runner 自带的 bash 3.2（无 mapfile）。
+          SIM0=""
+          SIM1=""
+          while IFS= read -r udid; do
+            if [ -z "$SIM0" ]; then SIM0="$udid"
+            elif [ -z "$SIM1" ]; then SIM1="$udid"; fi
+          done < <(xcrun simctl list devices available | grep -E "iPhone" | sed -nE 's/.*\(([A-F0-9a-f-]{36})\).*/\1/p' | head -2)
           if [ -n "$SIM0" ]; then DEST0="id=$SIM0"; else DEST0="platform=iOS Simulator,name=iPhone 16"; fi
           if [ -n "$SIM1" ]; then DEST1="id=$SIM1"; else DEST1="platform=iOS Simulator,name=iPhone 16"; fi
           echo "Unit dest: $DEST0 | UI dest: $DEST1"
