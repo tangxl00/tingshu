@@ -201,13 +201,26 @@ enum GatewayError: LocalizedError {
     case signatureInvalid  // 403 PLAY_SIGNATURE_INVALID——签名/时间错，与授权码无关
     case resolveFailed
 
+    /// v2.3.3：网关已明确判定 token 无效（或本地结构不合格），存量码应清除。
+    /// authNotSent（未送达）不在此列——token 可能是对的，清了反而误伤。
+    var invalidatesToken: Bool {
+        switch self {
+        case .authInvalid, .authExpired, .authIncomplete:
+            return true
+        default:
+            return false
+        }
+    }
+
     var errorDescription: String? {
         switch self {
         case .notConfigured: return "网关尚未配置"
         case .noToken: return "尚未设置授权码，请在「我的 → 建议反馈」粘贴授权码"
         case .authExpired: return "授权码已过期，请在「我的 → 建议反馈」重新粘贴"
         case .authNotSent: return "授权码未能送达服务器，请检查网络后重试"
-        case .authInvalid: return "授权码无效或已过期，请在「我的 → 建议反馈」重新粘贴完整授权码"
+        // v2.3.3：明确提示「可能复制时字符损坏」——单字符替换（如 r→z）能通过本地结构校验，
+        // 只有网关验签能识别，用户需重新完整复制，而不是反复重贴同一枚坏码。
+        case .authInvalid: return "授权码无效：可能复制时字符有误或损坏，请在「我的 → 建议反馈」重新完整复制粘贴"
         case .authIncomplete(let diagnostic):
             return "授权码不完整：\(diagnostic)，请在「我的 → 建议反馈」重新粘贴"
         case .signatureInvalid: return "播放签名已失效，请稍后重试"
@@ -410,6 +423,8 @@ final class WuyuGateway: Sendable {
         // v2.3.2：旧版本（v2.2.x）曾放过 331 错版 token 并持久化，升级后提交校验不会重跑。
         // 播放前用严格校验拦截这类存量错码，并把字符数/三段长度回显，避免误报「已过期」。
         guard GatewayTokenStore.isExact(token) else {
+            // v2.3.3：结构不合格的存量码直接清除，强制重贴。
+            GatewayTokenStore.clear()
             throw GatewayError.authIncomplete(GatewayTokenStore.diagnostic(token))
         }
 
@@ -432,6 +447,15 @@ final class WuyuGateway: Sendable {
         } catch {
             throw GatewayError.resolveFailed
         }
-        return try await resolveToCdn(signed, token: token)
+        do {
+            return try await resolveToCdn(signed, token: token)
+        } catch let err as GatewayError {
+            // v2.3.3：网关确认 token 无效时清除本地坏码，使下次启动授权快照变为未解锁，
+            // 音源重新隐藏，用户明确知道要重贴。authNotSent 不清——那只是没送达。
+            if err.invalidatesToken {
+                GatewayTokenStore.clear()
+            }
+            throw err
+        }
     }
 }

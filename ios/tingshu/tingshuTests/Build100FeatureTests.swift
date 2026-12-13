@@ -1,14 +1,14 @@
 import XCTest
 @testable import tingshu
 
-/// v2.3.2 守卫（双端同步）：
+/// v2.3.3 守卫（双端同步）：
 /// 修复 Android 音源管理页写死按 gatedSources 过滤——授权码解锁后
 /// 喜马拉雅/蜻蜓FM 仍被永久剔除，与 iOS 行为不一致。
 /// 1) Android 音源管理页须走 SourceRegistry.visible() 按启动授权快照过滤；
 /// 2) 不得再写死 !gatedSources.contains(r.id)；
 /// 3) iOS 音源管理页继续走 visible()（回归确认，不变）；
 /// 4) 两端 visible()/visibleDiscoverSources 语义保持；
-/// 5) 版本 2.3.2 / iOS build 101 / Android build 50。
+/// 5) 版本 2.3.3 / iOS build 101 / Android build 51。
 final class Build100FeatureTests: XCTestCase {
 
     // MARK: - Android：音源管理页须按授权快照过滤（核心修复）
@@ -46,15 +46,15 @@ final class Build100FeatureTests: XCTestCase {
 
     func testVersionLanding231() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.3.2"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 101"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.3.3"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 102"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.3.2</string>"))
-        XCTAssertTrue(plist.contains("<string>101</string>"))
+        XCTAssertTrue(plist.contains("<string>2.3.3</string>"))
+        XCTAssertTrue(plist.contains("<string>102</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.3.2+50"))
+        XCTAssertTrue(pubspec.contains("version: 2.3.3+51"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.3.2'"))
+        XCTAssertTrue(meta.contains("version = '2.3.3'"))
     }
 
     // MARK: - 工具

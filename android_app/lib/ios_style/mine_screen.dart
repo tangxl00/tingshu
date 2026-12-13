@@ -418,21 +418,19 @@ class _MineScreenState extends State<MineScreen> {
                           setDialogState(() => _sendingFeedback = false);
                         }
                         if (result == TokenVerifyResult.valid) {
-                          await GatewayTokenStore.save(jwt);
-                          savedAuthCode = true;
-                          if (ctx.mounted) Navigator.pop(ctx, true);
-                        } else if (result == TokenVerifyResult.unknown &&
-                            GatewayTokenStore.isWellFormed(jwt)) {
-                          // 网络不可达：结构校验已过则仍保存，不阻断配置
+                          // v2.3.3：只有网关验签通过（302/200）才落库。
                           await GatewayTokenStore.save(jwt);
                           savedAuthCode = true;
                           if (ctx.mounted) Navigator.pop(ctx, true);
                         } else {
+                          // v2.3.3：unknown（网络不可达）不再兜底保存。
+                          // 旧逻辑用 isWellFormed 兜底，放过「长度结构全对、单字符替换」的错码，
+                          // 直到播放时才暴露 401 TOKEN_INVALID。未经网关确认的码一律不落库。
                           authVerifyMessage = result == TokenVerifyResult.authNotSent
                               ? '授权码未能送达验证服务器，请检查网络后重试'
                               : (result == TokenVerifyResult.unknown
-                                  ? '授权码格式不完整，请重新复制完整的 332 字符授权码'
-                                  : '授权码无效：请重新复制完整的 332 字符授权码，不要遗漏字符');
+                                  ? '暂时无法连接验证服务器，请检查网络后重新提交（未保存）'
+                                  : '授权码无效：请重新复制完整的授权码，注意不要遗漏或替换字符');
                           if (ctx.mounted) {
                             _toast(ctx, authVerifyMessage!);
                           }

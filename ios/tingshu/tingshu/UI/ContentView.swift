@@ -86,8 +86,15 @@ struct ContentView: View {
         // v2.0.10：快捷入口 URL 点击 → 广播动作（onOpenURL 只能挂 View，不能挂 Scene）
         .onOpenURL { url in
             // v2.2.6：网关 token 深链优先处理（tingshu://settoken?jwt=...）。
+            // v2.3.3：深链 token 也必须经网关验签通过才落库——旧版无验签直接 save，
+            // 是「单字符损坏的错码」混入的高危路径。unknown/invalid 一律不保存。
             if let jwt = HomeShortcuts.gatewayToken(from: url) {
-                GatewayTokenStore.save(jwt)
+                Task {
+                    let result = await WuyuGateway().verify(token: jwt)
+                    if case .valid = result {
+                        GatewayTokenStore.save(jwt)
+                    }
+                }
                 return
             }
             guard let action = HomeShortcuts.action(for: url) else { return }

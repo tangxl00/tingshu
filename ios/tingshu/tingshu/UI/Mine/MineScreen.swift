@@ -257,20 +257,18 @@ struct MineScreen: View {
                 let result = await WuyuGateway().verify(token: jwt)
                 switch result {
                 case .invalid:
-                    self.feedbackMessage = "授权码无效：请重新复制完整的 332 字符授权码，不要遗漏字符"
+                    self.feedbackMessage = "授权码无效：请重新完整复制，注意不要遗漏或替换字符"
                 case .authNotSent:
                     self.feedbackMessage = "授权码未能送达验证服务器，请检查网络后重新提交"
                 case .valid:
+                    // v2.3.3：只有网关验签通过（302/200）才落库。
                     GatewayTokenStore.save(jwt)
                     self.feedbackMessage = "授权码已保存，重启 App 后生效"
                 case .unknown:
-                    // 网络不可达时不阻断配置：结构校验已过则保存，提示需联网复核
-                    if GatewayTokenStore.isWellFormed(jwt) {
-                        GatewayTokenStore.save(jwt)
-                        self.feedbackMessage = "授权码已保存，重启 App 后生效（当前无法联网验签，若播放提示过期请重新粘贴）"
-                    } else {
-                        self.feedbackMessage = "授权码格式不完整，请重新复制完整的 332 字符授权码"
-                    }
+                    // v2.3.3：unknown（网络不可达）不再兜底保存。
+                    // 旧逻辑用 isWellFormed 兜底，放过「长度结构全对、单字符替换」的错码，
+                    // 直到播放时才暴露 401 TOKEN_INVALID。未经网关确认的码一律不落库。
+                    self.feedbackMessage = "暂时无法连接验证服务器，请检查网络后重新提交（未保存）"
                 }
                 self.showFeedbackMessage = true
             }

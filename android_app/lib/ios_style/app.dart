@@ -38,7 +38,13 @@ Future<void> bootstrap() async {
     final deepLinkToken = await const MethodChannel('tingyou/deeplink')
         .invokeMethod<String>('consumeGatewayToken');
     if (deepLinkToken != null && deepLinkToken.isNotEmpty) {
-      await GatewayTokenStore.save(deepLinkToken);
+      // v2.3.3：深链 token 也必须经网关验签通过才落库。
+      // 旧版无验签直接 save，是「单字符损坏的错码」混入的高危路径。
+      final result = await WuyuGateway().verify(deepLinkToken);
+      if (result == TokenVerifyResult.valid) {
+        await GatewayTokenStore.save(deepLinkToken);
+      }
+      // unknown/invalid/authNotSent 一律不落库，避免坏码潜伏到播放时才暴露。
     }
   } catch (_) {
     // 旧版原生/测试环境无该 channel，忽略即可

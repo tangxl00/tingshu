@@ -103,24 +103,33 @@ class GatewayException implements Exception {
   final String message;
   /// v2.2.7：鉴权类错误（无授权码/已过期）需透传 UI，解析失败则回落付费提示。
   final bool isAuthError;
-  const GatewayException._(this.message, {this.isAuthError = false});
+  /// v2.3.3：网关已明确判定 token 无效，本地存量码应清除（避免坏码潜伏反复失败）。
+  /// 与 isAuthError 区分：authNotSent（未送达）不改这个标记，因为 token 可能是对的。
+  final bool invalidateToken;
+  const GatewayException._(this.message,
+      {this.isAuthError = false, this.invalidateToken = false});
 
   const GatewayException.notConfigured()
       : this._('网关尚未配置', isAuthError: true);
   const GatewayException.noToken()
       : this._('尚未设置授权码，请在「我的 → 建议反馈」粘贴授权码', isAuthError: true);
   const GatewayException.authExpired()
-      : this._('授权码已过期，请在「我的 → 建议反馈」重新粘贴', isAuthError: true);
+      : this._('授权码已过期，请在「我的 → 建议反馈」重新粘贴',
+              isAuthError: true, invalidateToken: true);
   // v2.3.2：鉴权失败按响应码细分，杜绝把 403 签名错/401 未送达一律误报「已过期」。
   /// 401 LOGIN_REQUIRED——授权码未随请求送达（头部被代理剥离等），不是过期。
   const GatewayException.authNotSent()
       : this._('授权码未能送达服务器，请检查网络后重试', isAuthError: true);
   /// 401 TOKEN_INVALID——授权码字符有误或确已过期，需重贴完整 332 字符。
+  /// v2.3.3：明确提示「可能复制时字符损坏」——单字符替换（如 r→z）能通过本地结构校验，
+  /// 只有网关验签能识别，用户需重新完整复制，而不是反复重贴同一枚坏码。
   const GatewayException.authInvalid()
-      : this._('授权码无效或已过期，请在「我的 → 建议反馈」重新粘贴完整授权码', isAuthError: true);
+      : this._('授权码无效：可能复制时字符有误或损坏，请在「我的 → 建议反馈」重新完整复制粘贴',
+              isAuthError: true, invalidateToken: true);
   /// 本地存的授权码结构不完整（如旧版 331 错版）——引导重贴，含诊断信息。
   GatewayException.authIncomplete(String diagnostic)
-      : this._('授权码不完整：$diagnostic，请在「我的 → 建议反馈」重新粘贴', isAuthError: true);
+      : this._('授权码不完整：$diagnostic，请在「我的 → 建议反馈」重新粘贴',
+              isAuthError: true, invalidateToken: true);
   /// 403 PLAY_SIGNATURE_INVALID——签名/时间错误，与授权码无关，重试即可。
   /// 仍标 isAuthError 以便透传 UI（而非静默回落「请到 App 收听」误导用户站点收费）。
   const GatewayException.signatureInvalid()
@@ -420,6 +429,8 @@ class WuyuGateway {
     // v2.3.2：旧版本（v2.2.x）曾放过 331 错版 token 并持久化，升级后提交校验不会重跑。
     // 播放前用严格校验拦截这类存量错码，并把字符数/三段长度回显，避免误报「已过期」。
     if (!GatewayTokenStore.isExact(token)) {
+      // v2.3.3：结构就不合格的存量码直接清除，强制重贴。
+      await GatewayTokenStore.clear();
       throw GatewayException.authIncomplete(GatewayTokenStore.diagnostic(token));
     }
 
@@ -439,7 +450,17 @@ class WuyuGateway {
     } catch (_) {
       throw const GatewayException.resolveFailed();
     }
-    return resolveToCdn(signed, token);
+    try {
+      return await resolveToCdn(signed, token);
+    } on GatewayException catch (e) {
+      // v2.3.3：网关确认 token 无效（401 TOKEN_INVALID）时，本地坏码已无保留价值。
+      // 清除它，使下次启动的授权快照变为「未解锁」，音源重新隐藏，用户明确知道要重贴。
+      // 注意：LOGIN_REQUIRED（authNotSent）的 invalidateToken=false——那只是没送达。
+      if (e.invalidateToken) {
+        await GatewayTokenStore.clear();
+      }
+      rethrow;
+    }
   }
 
   /// 蜻蜓 VIP：签名 + 解析一步到位，返回可直接播的 CDN 直链。
