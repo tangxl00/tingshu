@@ -108,6 +108,9 @@ struct MineScreen: View {
                                 .font(.caption)
                                 .foregroundStyle(.tertiary)
                         }
+                        // v2.2.8：Spacer 透明区默认不参与命中检测——点文字右侧空白无反应。
+                        // contentShape(Rectangle()) 让整行成为可点热区。
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressable)
                 }
@@ -233,12 +236,35 @@ struct MineScreen: View {
         }
         // v2.2.6：反馈框即授权码入口——粘贴 eyJ 三段式 JWT 提交时本地保存，
         // 不上传 Telegram（token 只留在用户设备）；下次启动生效，一次配置永久有效。
+        // v2.2.8：保存前即时验签——先做结构校验，再打网关第一跳；
+        // 401/结构错 → 不保存、明确提示重贴；网络不可达 → 结构通过则仍保存。
         if let jwt = GatewayTokenStore.extractJWT(from: text) {
-            GatewayTokenStore.save(jwt)
             feedbackDraft = ""
             showFeedbackComposer = false
-            feedbackMessage = "授权码已保存，重启 App 后生效"
-            showFeedbackMessage = true
+            sendingFeedback = true
+            Task { @MainActor [weak self] in
+                defer { self?.sendingFeedback = false }
+                guard let self else { return }
+                let result = await WuyuGateway().verify(token: jwt)
+                switch result {
+                case .invalid:
+                    self.feedbackMessage = "授权码无效：请重新复制完整的 332 字符授权码，不要遗漏字符"
+                case .authNotSent:
+                    self.feedbackMessage = "授权码未能送达验证服务器，请检查网络后重新提交"
+                case .valid:
+                    GatewayTokenStore.save(jwt)
+                    self.feedbackMessage = "授权码已保存，重启 App 后生效"
+                case .unknown:
+                    // 网络不可达时不阻断配置：结构校验已过则保存，提示需联网复核
+                    if GatewayTokenStore.isWellFormed(jwt) {
+                        GatewayTokenStore.save(jwt)
+                        self.feedbackMessage = "授权码已保存，重启 App 后生效（当前无法联网验签，若播放提示过期请重新粘贴）"
+                    } else {
+                        self.feedbackMessage = "授权码格式不完整，请重新复制完整的 332 字符授权码"
+                    }
+                }
+                self.showFeedbackMessage = true
+            }
             return
         }
         sendingFeedback = true

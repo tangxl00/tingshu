@@ -12,8 +12,8 @@ import XCTest
 final class Build77FeatureTests: XCTestCase {
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>96</string>"), "Info.plist CFBundleVersion 必须为 96")
-        XCTAssertTrue(plist.contains("<string>2.2.7</string>"), "CFBundleShortVersionString 维持 2.2.7")
+        XCTAssertTrue(plist.contains("<string>97</string>"), "Info.plist CFBundleVersion 必须为 97")
+        XCTAssertTrue(plist.contains("<string>2.2.8</string>"), "CFBundleShortVersionString 维持 2.2.8")
     }
 
     func testQingtingSourceRegistered() {

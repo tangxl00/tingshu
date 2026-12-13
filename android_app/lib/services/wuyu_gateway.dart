@@ -151,12 +151,42 @@ class GatewayConfigStore {
   static void resetForTest() => _current = null;
 }
 
+/// v2.2.8：授权码验签结果（与 iOS TokenVerifyResult 对称）。
+enum TokenVerifyResult { valid, invalid, authNotSent, unknown }
+
 /// 网关 token 存储：SharedPreferences + 深链 /「建议反馈」文本框写入。
 /// v2.2.6：用户不单独提供授权码输入框——在「建议反馈」里粘贴 JWT 提交即保存。
 class GatewayTokenStore {
   GatewayTokenStore._();
 
   static const String key = 'tingyouGatewayJwtV1';
+
+  /// v2.2.8：JWT 结构校验。三段齐全、签名段 base64 解码为 32 字节、
+  /// payload 含非空 uid 且 exp 未过期。拦截少/多字符的截断；字符替换靠网关验签兜底。
+  static bool isWellFormed(String jwt) {
+    final parts = jwt.split('.');
+    if (parts.length != 3 || parts.any((p) => p.isEmpty)) return false;
+    try {
+      String norm(String s) {
+        var t = s.replaceAll('-', '+').replaceAll('_', '/');
+        while (t.length % 4 != 0) { t += '='; }
+        return t;
+      }
+      final sig = base64.decode(norm(parts[2]));
+      if (sig.length != 32) return false;
+      final header = json.decode(utf8.decode(base64.decode(norm(parts[0]))));
+      if (header is! Map || header['alg'] != 'HS256') return false;
+      final payload = json.decode(utf8.decode(base64.decode(norm(parts[1]))));
+      if (payload is! Map) return false;
+      final uid = payload['uid'];
+      final exp = payload['exp'];
+      if (uid is! String || uid.isEmpty) return false;
+      if (exp is! num || exp * 1000 <= DateTime.now().millisecondsSinceEpoch) return false;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   static final RegExp _jwtPattern = RegExp(
       r'(?:Bearer\s+)?(eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)');
@@ -303,6 +333,39 @@ class WuyuGateway {
       throw const GatewayException.resolveFailed();
     }
     throw const GatewayException.resolveFailed();
+  }
+
+  /// v2.2.8：提交授权码时即时验签。固定真实付费章（钱文忠《玄奘西游记》
+  /// cid=505730 / 付费章 29506622）签名请求，只看第一跳：
+  /// 401 → invalid；302/200 → valid；网络失败 → unknown（由结构校验兜底）。
+  Future<TokenVerifyResult> verify(String token) async {
+    if (!GatewayTokenStore.isWellFormed(token)) return TokenVerifyResult.invalid;
+    final signed = signPlayUrl('505730', '505730',
+                               source: 'qt', section: '29506622');
+    try {
+      final res = await _dio.get<dynamic>(
+        signed,
+        options: Options(
+          headers: {'User-Agent': _ua, 'authorization': 'Bearer $token'},
+          followRedirects: false,
+          validateStatus: (_) => true,
+          receiveTimeout: const Duration(seconds: 8),
+          connectTimeout: const Duration(seconds: 8),
+        ),
+      );
+      final status = res.statusCode ?? 0;
+      if (status == 401) {
+        // 区分两种 401：LOGIN_REQUIRED=请求未带 token，TOKEN_INVALID=字符有误。
+        final body = res.data?.toString() ?? '';
+        return body.contains('LOGIN_REQUIRED')
+            ? TokenVerifyResult.authNotSent
+            : TokenVerifyResult.invalid;
+      }
+      if (status >= 200 && status < 400) return TokenVerifyResult.valid;
+      return TokenVerifyResult.unknown;
+    } catch (_) {
+      return TokenVerifyResult.unknown;
+    }
   }
 
   /// 解析付费章节播放地址。source 为 SourceRegistry 值（qingting/wuyuQingting/ximalaya）。

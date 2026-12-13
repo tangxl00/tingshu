@@ -8,7 +8,7 @@ import XCTest
 /// 2b. 喜马拉雅/蜻蜓FM 默认隐藏，授权码仅在启动快照读取，重启后生效（一次配置永久有效）；
 /// 3. 付费章节优先走网关，网关失败回落原「到 App 内收听」提示（行为不变）；
 /// 4. iOS 出站白名单在 fail-closed 前提下合并网关下发域；
-/// 5. 版本落点（升版本时同步断言，当前 2.2.7 / build 96 / Android 2.2.7+45）。
+/// 5. 版本落点（升版本时同步断言，当前 2.2.7 / build 96 / Android 2.2.8+46）。
 final class Build95FeatureTests: XCTestCase {
 
     // MARK: - 1. 网关真实签名链路 + token 本地配置
@@ -216,15 +216,15 @@ final class Build95FeatureTests: XCTestCase {
 
     func testVersionBumpTo226() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.2.7"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 96"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.2.8"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 97"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.2.7</string>"))
-        XCTAssertTrue(plist.contains("<string>96</string>"))
+        XCTAssertTrue(plist.contains("<string>2.2.8</string>"))
+        XCTAssertTrue(plist.contains("<string>97</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.2.7+45"))
+        XCTAssertTrue(pubspec.contains("version: 2.2.8+46"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.2.7'"))
+        XCTAssertTrue(meta.contains("version = '2.2.8'"))
     }
 
     // MARK: - 工具

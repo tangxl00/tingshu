@@ -343,6 +343,7 @@ class _MineScreenState extends State<MineScreen> {
   Future<void> _openFeedback(BuildContext context) async {
     final controller = TextEditingController();
     var savedAuthCode = false;
+    String? authVerifyMessage; // v2.2.8：验签失败时弹窗内提示，不关闭对话框
     final sent = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -382,11 +383,34 @@ class _MineScreenState extends State<MineScreen> {
                       }
                       // v2.2.6：反馈框即授权码入口——粘贴 eyJ 三段式 JWT 提交时本地保存，
                       // 不上传 Telegram（token 只留在用户设备）；下次启动生效。
+                      // v2.2.8：保存前即时验签——结构校验 + 网关第一跳；无效不保存。
                       final jwt = GatewayTokenStore.extractJWT(text);
                       if (jwt != null) {
-                        await GatewayTokenStore.save(jwt);
-                        savedAuthCode = true;
-                        if (ctx.mounted) Navigator.pop(ctx, true);
+                        setDialogState(() => _sendingFeedback = true);
+                        final result = await WuyuGateway().verify(jwt);
+                        if (ctx.mounted) {
+                          setDialogState(() => _sendingFeedback = false);
+                        }
+                        if (result == TokenVerifyResult.valid) {
+                          await GatewayTokenStore.save(jwt);
+                          savedAuthCode = true;
+                          if (ctx.mounted) Navigator.pop(ctx, true);
+                        } else if (result == TokenVerifyResult.unknown &&
+                            GatewayTokenStore.isWellFormed(jwt)) {
+                          // 网络不可达：结构校验已过则仍保存，不阻断配置
+                          await GatewayTokenStore.save(jwt);
+                          savedAuthCode = true;
+                          if (ctx.mounted) Navigator.pop(ctx, true);
+                        } else {
+                          authVerifyMessage = result == TokenVerifyResult.authNotSent
+                              ? '授权码未能送达验证服务器，请检查网络后重试'
+                              : (result == TokenVerifyResult.unknown
+                                  ? '授权码格式不完整，请重新复制完整的 332 字符授权码'
+                                  : '授权码无效：请重新复制完整的 332 字符授权码，不要遗漏字符');
+                          if (ctx.mounted) {
+                            _toast(ctx, authVerifyMessage!);
+                          }
+                        }
                         return;
                       }
                       setDialogState(() => _sendingFeedback = true);

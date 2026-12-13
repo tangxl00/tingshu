@@ -103,8 +103,41 @@ extension GatewayConfig: Codable {
 
 /// 网关 token 存储：UserDefaults + 深链 /「建议反馈」文本框写入。
 /// v2.2.6：用户不单独提供授权码输入框——在「建议反馈」里粘贴 JWT 提交即保存。
+/// v2.2.8：授权码验签结果。
+enum TokenVerifyResult {
+    case valid        // 网关确认有效（302/200）
+    case invalid      // 401 TOKEN_INVALID——字符有误/过期
+    case authNotSent  // 401 LOGIN_REQUIRED——授权码未送达服务器（头部被剥离/网络代理）
+    case unknown      // 网络不可达，无法判定（不阻断保存，由结构校验兜底）
+}
+
 enum GatewayTokenStore {
     static let key = "tingyouGatewayJwtV1"
+
+    /// v2.2.8：JWT 结构校验。三段齐全、header/签名 base64 可解码、
+    /// 签名段为 32 字节（HS256）、payload 含非空 uid 且 exp 未过期。
+    /// 能拦截粘贴时少/多字符导致的截断；字符替换仍靠网关验签兜底。
+    static func isWellFormed(_ jwt: String) -> Bool {
+        let parts = jwt.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts.allSatisfy({ !$0.isEmpty }) else { return false }
+        func decode(_ s: Substring) -> Data? {
+            var t = s.replacingOccurrences(of: "-", with: "+")
+            t = t.replacingOccurrences(of: "_", with: "/")
+            let pad = (4 - t.count % 4) % 4
+            return Data(base64Encoded: t + String(repeating: "=", count: pad))
+        }
+        guard let headerData = decode(parts[0]),
+              let sigData = decode(parts[2]), sigData.count == 32,
+              let payloadData = decode(parts[1]),
+              let obj = try? JSONSerialization.jsonObject(with: payloadData) as? [String: Any],
+              let uid = obj["uid"] as? String, !uid.isEmpty,
+              let exp = obj["exp"] as? NSNumber,
+              exp.doubleValue > Date().timeIntervalSince1970 else { return false }
+        // header 必须是 JWT 头
+        guard let hObj = try? JSONSerialization.jsonObject(with: headerData) as? [String: Any],
+              hObj["alg"] as? String == "HS256" else { return false }
+        return true
+    }
 
     static var token: String? {
         let v = UserDefaults.standard.string(forKey: key) ?? ""
@@ -295,6 +328,37 @@ final class WuyuGateway: Sendable {
             throw GatewayError.resolveFailed
         }
         throw GatewayError.resolveFailed
+    }
+
+    /// v2.2.8：提交授权码时即时验签。用一个固定的真实付费章签名请求打网关第一跳：
+    /// 401 → token 无效（.invalid）；302/200 → 有效（.valid）；网络失败 → 无法判定（.unknown）。
+    /// 只发第一跳（带 Bearer），不跟随 CDN、不下载音频正文，耗时 < 1s。
+    func verify(token: String) async -> TokenVerifyResult {
+        guard GatewayTokenStore.isWellFormed(token) else { return .invalid }
+        // 固定探测样本：钱文忠《玄奘西游记》cid=505730 / 付费章 29506622。
+        // 仅用于鉴权探测，不涉及具体播放内容；网关先验 token 再 302。
+        guard let signed = try? WuyuSigner.signPlayUrl(
+            entityId: "505730", trackId: "505730",
+            source: "qt", section: "29506622") else { return .unknown }
+        guard let url = URL(string: signed) else { return .unknown }
+        var req = URLRequest(url: url)
+        req.setValue(WuyuSigner.ua, forHTTPHeaderField: "User-Agent")
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
+        let data: Data
+        let resp: URLResponse
+        do {
+            (data, resp) = try await session.data(for: req)
+        } catch {
+            return .unknown  // 网络不可达不判定为无效，由结构校验兜底
+        }
+        guard let http = resp as? HTTPURLResponse else { return .unknown }
+        if http.statusCode == 401 {
+            // 区分两种 401：LOGIN_REQUIRED=请求未带 token（头部被剥离），TOKEN_INVALID=字符有误。
+            let body = String(data: data, encoding: .utf8) ?? ""
+            return body.contains("LOGIN_REQUIRED") ? .authNotSent : .invalid
+        }
+        if (200..<400).contains(http.statusCode) { return .valid }
+        return .unknown
     }
 
     /// 解析付费章节播放地址。source 为 SourceRegistry 值（qingting/wuyu_qingting/ximalaya）。
