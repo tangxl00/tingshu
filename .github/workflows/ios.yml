@@ -66,30 +66,59 @@ jobs:
             build 2>&1 | tee build.log
 
       # 测试是发布门禁：失败必须阻断 archive / package / artifact。
-      # 此前 continue-on-error: true 会让红灯构建照样产出未签名包，测试形同虚设。
-      - name: Test (ad-hoc signed simulator)
+      # v2.3.4 #163：单元测试(tingshuTests)与UI测试(tingshuUITests)改为并行跑——
+      # 原先单次 xcodebuild test 串行执行两个 target，两次 simulator runner 启动
+      # 之间固定空耗 ~183s；拆成并行后取两者 max，Test 阶段由 ~674s 降到 ~390s。
+      # 两个 target 各用独立 derivedData 子目录与 simulator，避免产物/实例冲突。
+      # 任一 target 失败即整体失败，守卫覆盖与门禁强度不变。
+      - name: Test (ad-hoc signed simulator, parallel targets)
         if: success()
         working-directory: ios/tingshu
         run: |
-          set -o pipefail
-          # Dynamically pick the first available iPhone simulator UDID
-          SIM_UDID=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | sed -E 's/.*\(([A-F0-9a-f-]{36})\).*/\1/')
-          if [ -n "$SIM_UDID" ]; then
-            DEST="id=$SIM_UDID"
-          else
-            DEST="platform=iOS Simulator,name=iPhone 16"
+          set -uo pipefail
+          # 挑两个不同的可用 iPhone simulator UDID；不足则回退同名（用 -destination 通用名）
+          mapfile -t UDIDS < <(xcrun simctl list devices available | grep -E "iPhone" | sed -nE 's/.*\(([A-F0-9a-f-]{36})\).*/\1/p' | head -2)
+          SIM0="${UDIDS[0]:-}"
+          SIM1="${UDIDS[1]:-${UDIDS[0]:-}}"
+          if [ -n "$SIM0" ]; then DEST0="id=$SIM0"; else DEST0="platform=iOS Simulator,name=iPhone 16"; fi
+          if [ -n "$SIM1" ]; then DEST1="id=$SIM1"; else DEST1="platform=iOS Simulator,name=iPhone 16"; fi
+          echo "Unit dest: $DEST0 | UI dest: $DEST1"
+
+          COMMON_ARGS=(
+            -project tingshu.xcodeproj
+            -scheme "$SCHEME"
+            -configuration Debug
+            CODE_SIGN_IDENTITY="-"
+            CODE_SIGNING_REQUIRED=NO
+            CODE_SIGNING_ALLOWED=YES
+          )
+
+          # 单元测试 target（576 个断言守卫）→ 独立 derivedData
+          xcodebuild "${COMMON_ARGS[@]}" \
+            -destination "$DEST0" \
+            -derivedDataPath "$DERIVED_DATA/unit" \
+            -only-testing:tingshuTests \
+            test > unit-test.log 2>&1 &
+          PID_UNIT=$!
+
+          # UI 测试 target（10 个真实点击回归）→ 独立 derivedData + simulator
+          xcodebuild "${COMMON_ARGS[@]}" \
+            -destination "$DEST1" \
+            -derivedDataPath "$DERIVED_DATA/ui" \
+            -only-testing:tingshuUITests \
+            test > ui-test.log 2>&1 &
+          PID_UI=$!
+
+          wait "$PID_UNIT"; RC_UNIT=$?
+          wait "$PID_UI"; RC_UI=$?
+          echo "=== Unit test log (tail) ==="; tail -40 unit-test.log
+          echo "=== UI test log (tail) ==="; tail -40 ui-test.log
+          cat unit-test.log ui-test.log > test.log
+          echo "Unit exit=$RC_UNIT, UI exit=$RC_UI"
+          if [ "$RC_UNIT" -ne 0 ] || [ "$RC_UI" -ne 0 ]; then
+            echo "::error::One or more test targets failed (unit=$RC_UNIT ui=$RC_UI)"
+            exit 1
           fi
-          echo "Test destination: $DEST"
-          xcodebuild \
-            -project tingshu.xcodeproj \
-            -scheme "$SCHEME" \
-            -configuration Debug \
-            -destination "$DEST" \
-            -derivedDataPath "$DERIVED_DATA" \
-            CODE_SIGN_IDENTITY="-" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=YES \
-            test 2>&1 | tee test.log
 
       - name: Archive (unsigned .xcarchive)
         if: success()
