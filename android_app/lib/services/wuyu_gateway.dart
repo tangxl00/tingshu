@@ -18,7 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///   URL   = http://47.76.165.64:8891/bp/url2/{entityId}/{blob}?s={s}&t={t}
 ///
 /// 播放：signPlayUrl → resolveToCdn（只跟随 302，Bearer 只发第一跳，剥离后不泄露给 CDN）。
-/// token 由「我的 → 授权码」独立入口、深链 tingshu://settoken?jwt= 或「我的 → 建议反馈」粘贴写入，不随云函数下发。
+/// token 由深链 tingshu://settoken?jwt= 或「我的 → 建议反馈」粘贴写入，不随云函数下发。
 
 // MARK: - 网关配置模型（保留以兼容云端下发的可选覆盖 + 白名单合并）
 
@@ -108,9 +108,9 @@ class GatewayException implements Exception {
   const GatewayException.notConfigured()
       : this._('网关尚未配置', isAuthError: true);
   const GatewayException.noToken()
-      : this._('尚未设置授权码，请在「我的 → 授权码」粘贴授权码', isAuthError: true);
+      : this._('尚未设置授权码，请在「我的 → 建议反馈」粘贴授权码', isAuthError: true);
   const GatewayException.authExpired()
-      : this._('授权码已过期，请在「我的 → 授权码」重新粘贴', isAuthError: true);
+      : this._('授权码已过期，请在「我的 → 建议反馈」重新粘贴', isAuthError: true);
   const GatewayException.resolveFailed() : this._('网关解析失败，请稍后重试');
 
   @override
@@ -186,6 +186,23 @@ class GatewayTokenStore {
     } catch (_) {
       return false;
     }
+  }
+
+  /// v2.3.0：严格长度校验——完整授权码 332 字符、三段 36/251/43。
+  /// v2.2.8 的 isWellFormed 放过了 331 错版，这里用整串+三段长度双断言在保存前拦截。
+  static bool isExact(String jwt) {
+    if (jwt.length != 332 || !isWellFormed(jwt)) return false;
+    final parts = jwt.split('.');
+    if (parts.length != 3) return false;
+    return parts[0].length == 36 && parts[1].length == 251 && parts[2].length == 43;
+  }
+
+  /// v2.3.0：授权码诊断文案——实时显示字符数与三段长度是否达标。
+  static String diagnostic(String jwt) {
+    final parts = jwt.split('.');
+    final lengths = parts.map((p) => p.length).join('/');
+    if (isExact(jwt)) return '完整：${jwt.length} 字符 · 三段 $lengths ✓';
+    return '不完整：${jwt.length} 字符 · 三段 $lengths（完整应为 332 · 36/251/43）';
   }
 
   static final RegExp _jwtPattern = RegExp(

@@ -362,11 +362,30 @@ class _MineScreenState extends State<MineScreen> {
                 controller: controller,
                 maxLines: 5,
                 minLines: 3,
+                // v2.3.0：输入时实时刷新严格诊断（字符数/三段长度是否达标）。
+                onChanged: (_) => setDialogState(() {}),
                 decoration: const InputDecoration(
                   hintText: '请输入建议或问题…',
                   border: OutlineInputBorder(),
                 ),
               ),
+              // v2.3.0：反馈框内即时诊断——粘贴时就标出是否 332/36-251-43，
+              // 杜绝 v2.2.8「331 错版仍显示结构有效」的误导。
+              if (GatewayTokenStore.extractJWT(controller.text) != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  GatewayTokenStore.diagnostic(
+                      GatewayTokenStore.extractJWT(controller.text)!),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: GatewayTokenStore.isExact(
+                            GatewayTokenStore.extractJWT(controller.text)!)
+                        ? Colors.green
+                        : Colors.red,
+                  ),
+                ),
+              ],
             ],
           ),
           actions: [
@@ -385,9 +404,14 @@ class _MineScreenState extends State<MineScreen> {
                       }
                       // v2.2.6：反馈框即授权码入口——粘贴 eyJ 三段式 JWT 提交时本地保存，
                       // 不上传 Telegram（token 只留在用户设备）；下次启动生效。
-                      // v2.2.8：保存前即时验签——结构校验 + 网关第一跳；无效不保存。
+                      // v2.3.0：保存前先严格长度校验（332 字符 + 三段 36/251/43），
+                      // 在验签前就拦截 331 错版并把实际字符数/三段长度回显给用户。
                       final jwt = GatewayTokenStore.extractJWT(text);
                       if (jwt != null) {
+                        if (!GatewayTokenStore.isExact(jwt)) {
+                          _toast(ctx, '授权码不完整：' + GatewayTokenStore.diagnostic(jwt));
+                          return;
+                        }
                         setDialogState(() => _sendingFeedback = true);
                         final result = await WuyuGateway().verify(jwt);
                         if (ctx.mounted) {
@@ -525,23 +549,7 @@ class _MineScreenState extends State<MineScreen> {
             onTap: () => _clearCache(context),
           ),
           const Divider(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child:
-                Text('授权', style: Theme.of(context).textTheme.labelLarge),
-          ),
-          ListTile(
-            leading: const Icon(Icons.key),
-            title: const Text('授权码'),
-            subtitle: const Text('粘贴授权码并即时验签，一次保存长期生效'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const GatewayTokenScreen(),
-              ),
-            ),
-          ),
-          const Divider(),
+          // v2.3.0：撤销 v2.2.9 独立授权码入口——授权码回归「建议反馈」粘贴。
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child:
@@ -621,181 +629,6 @@ class _MineScreenState extends State<MineScreen> {
                 builder: (_) => const DisclaimerScreen(),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// v2.2.9：独立授权码入口——粘贴时即时显示长度/uid 校验，保存前网关验签。
-/// 建议反馈与深链入口保持兼容，用户仍可在旧位置配置。
-class GatewayTokenScreen extends StatefulWidget {
-  const GatewayTokenScreen({super.key});
-
-  @override
-  State<GatewayTokenScreen> createState() => _GatewayTokenScreenState();
-}
-
-class _GatewayTokenScreenState extends State<GatewayTokenScreen> {
-  final TextEditingController _controller = TextEditingController();
-  String? _saved;
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller.addListener(() => setState(() {}));
-    GatewayTokenStore.read().then((v) {
-      if (mounted) setState(() => _saved = v);
-    });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  String get _jwt => GatewayTokenStore.extractJWT(_controller.text) ?? '';
-
-  bool get _wellFormed => _jwt.isNotEmpty && GatewayTokenStore.isWellFormed(_jwt);
-
-  String get _status {
-    final text = _controller.text.trim();
-    if (_jwt.isEmpty) {
-      return text.isEmpty
-          ? '粘贴或输入以 eyJ 开头的授权码'
-          : '未识别到授权码（需 eyJ 开头的三段式）';
-    }
-    final parts = _jwt.split('.');
-    final shape = parts.map((p) => p.length).join('/');
-    final suffix = _uidSuffix == null ? '' : ' · uid 尾号 $_uidSuffix';
-    return _wellFormed
-        ? '已识别 ${_jwt.length} 字符 · 三段 $shape$suffix · 结构有效'
-        : '已识别 ${_jwt.length} 字符 · 三段 $shape$suffix · 结构不完整';
-  }
-
-  String? get _uidSuffix {
-    if (_jwt.isEmpty) return null;
-    final parts = _jwt.split('.');
-    if (parts.length != 3) return null;
-    try {
-      var t = parts[1].replaceAll('-', '+').replaceAll('_', '/');
-      while (t.length % 4 != 0) { t += '='; }
-      final payload = jsonDecode(utf8.decode(base64.decode(t)));
-      final uid = payload is Map ? payload['uid'] : null;
-      return uid is String && uid.isNotEmpty ? uid.substring(uid.length - 4) : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<void> _save() async {
-    final jwt = _jwt;
-    if (jwt.isEmpty) {
-      _toast(context, '请先粘贴授权码');
-      return;
-    }
-    setState(() => _saving = true);
-    final result = await WuyuGateway().verify(jwt);
-    if (!mounted) return;
-    setState(() => _saving = false);
-    if (result == TokenVerifyResult.valid) {
-      await GatewayTokenStore.save(jwt);
-      if (!mounted) return;
-      setState(() => _saved = jwt);
-      _toast(context, '授权码已保存，重启 App 后生效');
-      return;
-    }
-    if (result == TokenVerifyResult.unknown && GatewayTokenStore.isWellFormed(jwt)) {
-      await GatewayTokenStore.save(jwt);
-      if (!mounted) return;
-      setState(() => _saved = jwt);
-      _toast(context, '授权码已保存，重启 App 后生效（当前无法联网验签）');
-      return;
-    }
-    _toast(context, result == TokenVerifyResult.authNotSent
-        ? '授权码未能送达验证服务器，请检查网络后重试'
-        : (result == TokenVerifyResult.invalid
-            ? '授权码无效：请重新复制完整的 332 字符授权码，不要遗漏字符'
-            : '授权码格式不完整，请重新复制完整的 332 字符授权码'));
-  }
-
-  Future<void> _clear() async {
-    await GatewayTokenStore.clear();
-    if (!mounted) return;
-    setState(() {
-      _saved = null;
-      _controller.clear();
-    });
-    _toast(context, '授权码已清除');
-  }
-
-  void _toast(BuildContext context, String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('授权码')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('当前状态', style: theme.textTheme.labelLarge),
-                  const SizedBox(height: 6),
-                  Text(_saved == null
-                      ? '尚未保存授权码'
-                      : '已保存 · 尾号 ${_saved!.substring(_saved!.length - 8)}',
-                      style: theme.textTheme.bodyMedium),
-                  if (_saved != null)
-                    TextButton.icon(
-                      onPressed: _clear,
-                      icon: const Icon(Icons.delete_outline),
-                      label: const Text('清除授权码'),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text('输入授权码', style: theme.textTheme.labelLarge),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _controller,
-            maxLines: 6,
-            minLines: 4,
-            autocorrect: false,
-            enableSuggestions: false,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-            decoration: const InputDecoration(
-              hintText: '粘贴以 eyJ 开头的授权码…',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(_status,
-              style: theme.textTheme.bodySmall?.copyWith(
-                  color: _wellFormed ? theme.colorScheme.primary : null)),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _saving ? null : _save,
-            icon: _saving
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.save),
-            label: Text(_saving ? '正在验签…' : '保存授权码'),
           ),
         ],
       ),

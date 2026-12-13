@@ -2,7 +2,7 @@
 
 iOS 原生 SwiftUI 移植版，与安卓 v1.3.3（com.tingyou.app）功能对齐。沙箱内仅完成源码编写，编译与测试由 GitHub Actions macOS runner 执行。
 
-> **版本状态（以本节为准）**：当前版本 **2.2.9 (build 98)**。本文件下方 §1–§10 写于 v1.3.3/build 27 时期，其中版本号、测试数量、音源清单等历史口径已过时；§11 及之后各 build 章节按时间追加，记录了后续变更。**凡与本节冲突之处，以本节及 `ios/tingshu/project.yml`、`Info.plist` 为准。**
+> **版本状态（以本节为准）**：当前版本 **2.3.0 (build 99)**。本文件下方 §1–§10 写于 v1.3.3/build 27 时期，其中版本号、测试数量、音源清单等历史口径已过时；§11 及之后各 build 章节按时间追加，记录了后续变更。**凡与本节冲突之处，以本节及 `ios/tingshu/project.yml`、`Info.plist` 为准。**
 >
 > - 真实版本号：`project.yml` 的 `MARKETING_VERSION: 1.4.4` / `CURRENT_PROJECT_VERSION: 59`，CI 打包产物名由归档 Info.plist 动态生成（`TingYou-unsigned-1.4.4-59.ipa`），不再硬编码。
 > - 在役音源：听友 FM（tingyou）、B 站（bili）、易听书（yitingshu）。ting15 / ting08 / ting59 / mekui / aikeu / 悦听（ytysxs）已陆续下架，§7 中的相关描述为历史状态。
@@ -384,3 +384,12 @@ b48 真机复测反馈两项遗留问题，本 build 修复。
 - 支持查看当前已保存状态（尾号）与一键清除；原「建议反馈」粘贴、`tingshu://settoken?jwt=` 深链继续兼容。
 - 鉴权失败文案统一指向「我的 → 授权码」。
 - 版本落点：MARKETING_VERSION 2.2.9 / CURRENT_PROJECT_VERSION 98 / Android 2.2.9+47；新增 Build98FeatureTests 双端守卫。
+
+
+## 17. v2.3.0 · build 99：更新红点修复 + 授权码回归反馈框
+
+- 「我的」Tab 更新红点由 tabItem 内 overlay 自绘圆点（iOS 17 会被 UITabBar 裁剪而不可见）改为系统原生 `.badge(hasUpdateBadge ? 1 : nil)`，挂在 tab 内容视图上，随 `@AppStorage updateAvailableVersion` 自动刷新。Android 端继续用 Material 3 `Badge` 角标。
+- 撤销 v2.2.9 新增的独立「授权码」入口：iOS `GatewayTokenScreen` / Android `GatewayTokenScreen` 均移除；授权码回归「我的 → 建议反馈」文本框粘贴，`tingshu://settoken?jwt=` 深链继续兼容。
+- `GatewayTokenStore.isExact(_:)` / `GatewayTokenStore.isExact(String:)`：严格长度校验（332 字符 + 三段 36/251/43），在网关验签前拦截 331 错版；`diagnostic` 实时回显字符数与三段长度，反馈框粘贴时即标红提示。
+- 鉴权失败文案统一改回「我的 → 建议反馈」。
+- 版本落点：MARKETING_VERSION 2.3.0 / CURRENT_PROJECT_VERSION 99 / Android 2.3.0+48；改写 Build83（红点写法）与 Build98（入口回归/严格校验/版本）守卫。

@@ -80,12 +80,7 @@ struct MineScreen: View {
                     }
                 }
 
-                // v2.2.9：独立授权码入口——直接在专用页输入/粘贴，即时显示识别长度与结构校验。
-                Section("授权") {
-                    NavigationLink("授权码") {
-                        GatewayTokenScreen()
-                    }
-                }
+                // v2.3.0：撤销 v2.2.9 独立授权码入口——授权码回归「建议反馈」粘贴。
 
                 // v2.0.5：缓存清理（音源与版本之间）
                 Section("缓存") {
@@ -243,9 +238,15 @@ struct MineScreen: View {
         }
         // v2.2.6：反馈框即授权码入口——粘贴 eyJ 三段式 JWT 提交时本地保存，
         // 不上传 Telegram（token 只留在用户设备）；下次启动生效，一次配置永久有效。
-        // v2.2.8：保存前即时验签——先做结构校验，再打网关第一跳；
-        // 401/结构错 → 不保存、明确提示重贴；网络不可达 → 结构通过则仍保存。
+        // v2.3.0：保存前先做严格长度校验（332 字符 + 三段 36/251/43）。
+        // v2.2.8 的 isWellFormed 放过了 331 错版，这里用 isExact 在验签前就拦截，
+        // 并把实际字符数/三段长度回显给用户，直接指出差在哪里。
         if let jwt = GatewayTokenStore.extractJWT(from: text) {
+            guard GatewayTokenStore.isExact(jwt) else {
+                feedbackMessage = "授权码不完整：" + GatewayTokenStore.diagnostic(jwt)
+                showFeedbackMessage = true
+                return
+            }
             feedbackDraft = ""
             showFeedbackComposer = false
             sendingFeedback = true
@@ -503,6 +504,17 @@ struct FeedbackComposerView: View {
     let onSend: () -> Void
     @Environment(\.dismiss) private var dismiss
 
+    /// v2.3.0：反馈框内即时严格诊断——粘贴过程中就显示字符数/三段长度是否达标。
+    private var tokenDiagnostic: String? {
+        guard let jwt = GatewayTokenStore.extractJWT(from: draft) else { return nil }
+        return GatewayTokenStore.diagnostic(jwt)
+    }
+
+    private var tokenIsExact: Bool {
+        guard let jwt = GatewayTokenStore.extractJWT(from: draft) else { return false }
+        return GatewayTokenStore.isExact(jwt)
+    }
+
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
@@ -510,10 +522,15 @@ struct FeedbackComposerView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 TextEditor(text: $draft)
-                    .frame(minHeight: 180)
+                    .frame(minHeight: 160)
                     .padding(8)
                     .background(Color(uiColor: .secondarySystemBackground))
                     .clipShape(RoundedRectangle(cornerRadius: 12))
+                if let diagnostic = tokenDiagnostic {
+                    Text(diagnostic)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(tokenIsExact ? Color.green : Color.red)
+                }
                 Spacer()
             }
             .padding(16)
@@ -532,135 +549,5 @@ struct FeedbackComposerView: View {
                 if isSending { ProgressView().scaleEffect(1.2) }
             }
         }
-    }
-}
-
-// v2.2.9：独立授权码入口——粘贴后即时显示长度/三段结构/uid 尾号，
-// 保存前仍走结构校验 + 网关第一跳验签；一次保存长期生效。
-struct GatewayTokenScreen: View {
-    @State private var draft = ""
-    @State private var savedToken: String? = GatewayTokenStore.token
-    @State private var saving = false
-    @State private var message = ""
-    @State private var showMessage = false
-
-    private var extractedJWT: String? {
-        GatewayTokenStore.extractJWT(from: draft)
-    }
-
-    private var uidSuffix: String? {
-        guard let jwt = extractedJWT else { return nil }
-        let parts = jwt.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 3 else { return nil }
-        var t = String(parts[1]).replacingOccurrences(of: "-", with: "+")
-        t = t.replacingOccurrences(of: "_", with: "/")
-        let pad = (4 - t.count % 4) % 4
-        guard let data = Data(base64Encoded: t + String(repeating: "=", count: pad)),
-              let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let uid = obj["uid"] as? String, !uid.isEmpty else { return nil }
-        return String(uid.suffix(4))
-    }
-
-    private var tokenStatus: String {
-        guard let jwt = extractedJWT else {
-            return draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? "粘贴或输入以 eyJ 开头的授权码"
-                : "未识别到授权码：需 eyJ 开头的三段式文本"
-        }
-        let parts = jwt.split(separator: ".", omittingEmptySubsequences: false)
-        let shape = parts.map { "\($0.count)" }.joined(separator: "/")
-        let uid = uidSuffix.map { " · uid 尾号 \($0)" } ?? ""
-        if GatewayTokenStore.isWellFormed(jwt) {
-            return "已识别 \(jwt.count) 字符 · 三段 \(shape)\(uid) · 结构有效"
-        }
-        return "已识别 \(jwt.count) 字符 · 三段 \(shape) · 结构不完整（完整授权码为 332 字符）"
-    }
-
-    private var statusIsValid: Bool {
-        guard let jwt = extractedJWT else { return false }
-        return GatewayTokenStore.isWellFormed(jwt)
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("当前状态") {
-                    if let token = savedToken {
-                        Text("已保存 · 尾号 \(String(token.suffix(8)))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Button("清除授权码", role: .destructive) { clearToken() }
-                    } else {
-                        Text("尚未保存授权码")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Section("输入授权码") {
-                    TextEditor(text: $draft)
-                        .frame(minHeight: 120)
-                        .font(.system(.caption, design: .monospaced))
-                        .autocapitalization(.none)
-                        .autocorrectionDisabled(true)
-                        .textSelection(.enabled)
-                    Text(tokenStatus)
-                        .font(.caption)
-                        .foregroundStyle(statusIsValid ? Color.accentColor : .secondary)
-                }
-            }
-            .navigationTitle("授权码")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        Task { await saveToken() }
-                    }
-                    .disabled(saving || extractedJWT == nil)
-                }
-            }
-            .alert("授权码", isPresented: $showMessage) {
-                Button("好", role: .cancel) {}
-            } message: {
-                Text(message)
-            }
-            .overlay {
-                if saving { ProgressView().scaleEffect(1.2) }
-            }
-        }
-    }
-
-    @MainActor
-    private func saveToken() async {
-        guard !saving, let jwt = extractedJWT else { return }
-        saving = true
-        defer { saving = false }
-        let result = await WuyuGateway().verify(token: jwt)
-        switch result {
-        case .valid:
-            GatewayTokenStore.save(jwt)
-            savedToken = GatewayTokenStore.token
-            message = "授权码已保存，重启 App 后生效"
-        case .authNotSent:
-            message = "授权码未能送达验证服务器，请检查网络后重新保存"
-        case .invalid:
-            message = "授权码无效：请重新复制完整的 332 字符授权码，不要遗漏字符"
-        case .unknown:
-            if GatewayTokenStore.isWellFormed(jwt) {
-                GatewayTokenStore.save(jwt)
-                savedToken = GatewayTokenStore.token
-                message = "授权码已保存，重启 App 后生效（当前无法联网验签）"
-            } else {
-                message = "授权码格式不完整，请重新复制完整的 332 字符授权码"
-            }
-        }
-        showMessage = true
-    }
-
-    private func clearToken() {
-        GatewayTokenStore.clear()
-        savedToken = nil
-        draft = ""
-        message = "授权码已清除"
-        showMessage = true
     }
 }

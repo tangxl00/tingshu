@@ -50,18 +50,15 @@ struct ContentView: View {
                 }
                 .tag(2)
 
+                // v2.3.0：更新红点改用 iOS 17 原生 `.badge`，挂在 tab 内容视图上。
+                // 旧实现在 tabItem 的 Image 上 .overlay + .offset(x:5,y:-4) 画 Circle：
+                // tabItem 图标由系统按 template 渲染并裁剪到图标 bounds，overlay 超出部分被裁掉，
+                // 且 tabItem 快照不随 @AppStorage 变化刷新——用户「有更新仍看不到红点」的根因。
+                // .badge 由系统绘制在 tab bar 角标位，随 hasUpdateBadge 实时刷新，不会被裁剪。
                 MineScreen()
+                .badge(hasUpdateBadge ? 1 : nil)
                 .tabItem {
-                    // v2.1.5：有新版本时「我的」Tab 显示红点（与「检查更新」行徽标同源）。
                     Image(systemName: "person.crop.circle")
-                        .overlay(alignment: .topTrailing) {
-                            if hasUpdateBadge {
-                                Circle()
-                                    .fill(Color.red)
-                                    .frame(width: 8, height: 8)
-                                    .offset(x: 5, y: -4)
-                            }
-                        }
                     Text("我的")
                 }
                 .tag(3)

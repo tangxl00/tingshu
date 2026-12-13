@@ -116,13 +116,18 @@ final class Build83FeatureTests: XCTestCase {
                       "须有更新红点判定")
         XCTAssertTrue(src.contains("@AppStorage(\"updateAvailableVersion\")"),
                       "红点须与 MineScreen 同源更新标记")
-        // 红点须挂在「我的」tabItem 上（person.crop.circle 之后）。
-        let mineIdx = src.range(of: "Image(systemName: \"person.crop.circle\")")?.lowerBound
-        let badgeIdx = src.range(of: "Circle()\n                                    .fill(Color.red)")?.lowerBound
+        // v2.3.0：红点改用 iOS 17 原生 .badge 挂在「我的」tab 内容视图上。
+        // 旧实现在 tabItem 的 Image 上 .overlay + .offset 画 Circle，被系统裁剪不可见。
+        XCTAssertTrue(src.contains(".badge(hasUpdateBadge ? 1 : nil)"),
+                      "红点须用原生 .badge，勿回退到 tabItem 内 overlay Circle")
+        XCTAssertFalse(src.contains(".offset(x: 5, y: -4)"),
+                       "不得再用 .offset 画红点（会被 UITabBar 裁剪）")
+        let mineIdx = src.range(of: "MineScreen()")?.lowerBound
+        let badgeIdx = src.range(of: ".badge(hasUpdateBadge ? 1 : nil)")?.lowerBound
         XCTAssertNotNil(mineIdx)
         XCTAssertNotNil(badgeIdx)
         if let m = mineIdx, let b = badgeIdx {
-            XCTAssertLessThan(m, b, "红点须挂在「我的」Tab 图标上")
+            XCTAssertLessThan(m, b, "红点 badge 须挂在「我的」tab 内容视图上")
         }
     }
 
@@ -140,10 +145,10 @@ final class Build83FeatureTests: XCTestCase {
 
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.2.9</string>"))
-        XCTAssertTrue(plist.contains("<string>98</string>"))
+        XCTAssertTrue(plist.contains("<string>2.3.0</string>"))
+        XCTAssertTrue(plist.contains("<string>99</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.2.9+47"))
+        XCTAssertTrue(pubspec.contains("version: 2.3.0+48"))
     }
 
     // MARK: - Helpers

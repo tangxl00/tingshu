@@ -15,7 +15,7 @@ import CommonCrypto
 ///   URL   = http://47.76.165.64:8891/bp/url2/<entityId>/<blob>?s=<s>&t=<t>
 ///
 /// 播放：signPlayUrl → resolveToCdn（只跟随 302，Bearer 只发第一跳，剥离后不泄露给 CDN）。
-/// token 由「我的 → 授权码」独立入口、深链 tingshu://settoken?jwt= 或「我的 → 建议反馈」粘贴写入，不随云函数下发。
+/// token 由深链 tingshu://settoken?jwt= 或「我的 → 建议反馈」粘贴写入，不随云函数下发。
 /// 网关地址/签名算法是协议固定的，不依赖云端配置；无 token 时付费章沿用原「到 App 内收听」提示。
 
 // MARK: - 网关配置模型（保留以兼容云端下发的可选覆盖 + 白名单合并）
@@ -139,6 +139,28 @@ enum GatewayTokenStore {
         return true
     }
 
+    /// v2.3.0：严格长度校验——完整授权码必须 332 字符、三段 36/251/43。
+    /// v2.2.8 的 isWellFormed 只验 base64 可解 + 签名 32 字节 + exp，
+    /// 331 错版（payload 少一个 e）仍会通过并被误标「结构有效」。严格校验
+    /// 用整串长度 + 三段长度双断言，把这类截断在保存前就拦下。
+    static func isExact(_ jwt: String) -> Bool {
+        guard jwt.count == 332, isWellFormed(jwt) else { return false }
+        let parts = jwt.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 3 else { return false }
+        return parts[0].count == 36 && parts[1].count == 251 && parts[2].count == 43
+    }
+
+    /// v2.3.0：授权码诊断文案——实时显示字符数与三段长度，明确标出
+    /// 是否达到 332/36-251-43 的完整标准，杜绝「331 却显示结构有效」的误导。
+    static func diagnostic(_ jwt: String) -> String {
+        let parts = jwt.split(separator: ".", omittingEmptySubsequences: false)
+        let shape = parts.map { "\($0.count)" }.joined(separator: "/")
+        if isExact(jwt) {
+            return "完整：\(jwt.count) 字符 · 三段 \(shape) ✓"
+        }
+        return "不完整：\(jwt.count) 字符 · 三段 \(shape)（完整应为 332 · 36/251/43）"
+    }
+
     static var token: String? {
         let v = UserDefaults.standard.string(forKey: key) ?? ""
         return v.isEmpty ? nil : v
@@ -177,8 +199,8 @@ enum GatewayError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notConfigured: return "网关尚未配置"
-        case .noToken: return "尚未设置授权码，请在「我的 → 授权码」粘贴授权码"
-        case .authExpired: return "授权码已过期，请在「我的 → 授权码」重新粘贴"
+        case .noToken: return "尚未设置授权码，请在「我的 → 建议反馈」粘贴授权码"
+        case .authExpired: return "授权码已过期，请在「我的 → 建议反馈」重新粘贴"
         case .resolveFailed: return "网关解析失败，请稍后重试"
         }
     }
