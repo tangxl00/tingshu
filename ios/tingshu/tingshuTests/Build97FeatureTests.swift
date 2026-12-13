@@ -41,10 +41,11 @@ final class Build97FeatureTests: XCTestCase {
 
     func testIOSFeedbackRowContentShape() throws {
         let mine = try Self.source("tingshu/UI/Mine/MineScreen.swift")
-        guard let idx = mine.range(of: "建议反馈") else {
-            return XCTFail("建议反馈入口缺失")
+        // 精确定位入口 Label（"建议反馈" 在文件注释/alert 标题里也出现，不能取第一个）
+        guard let idx = mine.range(of: "Label(\"建议反馈\"") else {
+            return XCTFail("建议反馈入口 Label 缺失")
         }
-        let snippet = String(mine[idx.lowerBound...].prefix(500))
+        let snippet = String(mine[idx.lowerBound...].prefix(600))
         XCTAssertTrue(snippet.contains("contentShape(Rectangle())"),
                       "反馈入口整行须可点，Spacer 空白区不能漏点")
     }
