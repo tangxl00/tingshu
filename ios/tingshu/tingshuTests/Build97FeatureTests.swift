@@ -79,7 +79,7 @@ final class Build97FeatureTests: XCTestCase {
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
         XCTAssertTrue(pubspec.contains("version: 2.2.9+47"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.2.8'"))
+        XCTAssertTrue(meta.contains("version = '2.2.9'"))
     }
 
     // MARK: - 工具
