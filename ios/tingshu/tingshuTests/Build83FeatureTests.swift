@@ -118,12 +118,12 @@ final class Build83FeatureTests: XCTestCase {
                       "红点须与 MineScreen 同源更新标记")
         // v2.3.0：红点改用 iOS 17 原生 .badge 挂在「我的」tab 内容视图上。
         // 旧实现在 tabItem 的 Image 上 .overlay + .offset 画 Circle，被系统裁剪不可见。
-        XCTAssertTrue(src.contains(".badge(hasUpdateBadge ? 1 : nil)"),
+        XCTAssertTrue(src.contains(".badge(hasUpdateBadge ? Optional(1) : nil)"),
                       "红点须用原生 .badge，勿回退到 tabItem 内 overlay Circle")
         XCTAssertFalse(src.contains(".offset(x: 5, y: -4)"),
                        "不得再用 .offset 画红点（会被 UITabBar 裁剪）")
         let mineIdx = src.range(of: "MineScreen()")?.lowerBound
-        let badgeIdx = src.range(of: ".badge(hasUpdateBadge ? 1 : nil)")?.lowerBound
+        let badgeIdx = src.range(of: ".badge(hasUpdateBadge ? Optional(1) : nil)")?.lowerBound
         XCTAssertNotNil(mineIdx)
         XCTAssertNotNil(badgeIdx)
         if let m = mineIdx, let b = badgeIdx {

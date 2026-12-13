@@ -58,7 +58,7 @@ final class Build98FeatureTests: XCTestCase {
 
     func testIOSUpdateBadgeUsesNativeBadge() throws {
         let cv = try Self.source("tingshu/UI/ContentView.swift")
-        XCTAssertTrue(cv.contains(".badge(hasUpdateBadge ? 1 : nil)"),
+        XCTAssertTrue(cv.contains(".badge(hasUpdateBadge ? Optional(1) : nil)"),
                       "更新红点须用 iOS 17 原生 .badge")
         XCTAssertFalse(cv.contains(".offset(x: 5, y: -4)"),
                        "不得保留被裁剪的 overlay 红点写法")
