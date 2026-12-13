@@ -70,7 +70,12 @@ struct SourceManageScreen: View {
 
     private func startProbing() {
         guard let container = appContainer else { return }
-        Task { await model.probeAll(router: container.sourceRouter) }
+        Task {
+            await model.probeAll(router: container.sourceRouter)
+            // v2.3.2：瞬时抖动（含喜马拉雅分类探测）不再直接标红——
+            // 对首轮「不可用」的源静默重试一次，两次都失败才维持不可用。
+            await model.retryUnavailable(router: container.sourceRouter)
+        }
     }
 
     /// v1.4.2：行内检测状态徽标——绿延迟 / 红「不可用」/ 检测中小菊花
@@ -149,6 +154,26 @@ final class SourceManageModel {
             }
             for await (id, result) in group {
                 probes[id] = result
+            }
+        }
+    }
+
+    /// v2.3.2：首轮探测后对「不可用」的源静默重试一次（含喜马拉雅分类探测），
+    /// 仅两次都失败才维持不可用，消除瞬时抖动导致的误报「不可用」。
+    @MainActor
+    func retryUnavailable(router: SourceRouter) async {
+        let failed = rows.map(\.id).filter { probes[$0] == .unavailable }
+        guard !failed.isEmpty else { return }
+        await withTaskGroup(of: (String, SourceProbe).self) { group in
+            for id in failed {
+                group.addTask {
+                    await (id, Self.probeOne(router: router, id: id))
+                }
+            }
+            for await (id, result) in group {
+                if result != .unavailable {
+                    probes[id] = result
+                }
             }
         }
     }

@@ -53,19 +53,30 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
     });
     await Future.wait(targets.map((id) async {
       final started = DateTime.now().millisecondsSinceEpoch;
-      try {
-        await router
-            .discoverCategory(id, _probeCategory(id), page: 1)
-            .timeout(const Duration(seconds: 10));
-        if (!mounted) return;
-        setState(() {
+      // v2.3.2：瞬时抖动不再直接标红——失败后重试一次（含喜马拉雅），
+      // 两次都失败才判「不可用」，避免用户看到误报后反复手动点检测。
+      var ok = false;
+      for (var attempt = 0; attempt < 2 && !ok; attempt++) {
+        try {
+          await router
+              .discoverCategory(id, _probeCategory(id), page: 1)
+              .timeout(const Duration(seconds: 10));
+          ok = true;
+        } catch (_) {
+          if (attempt == 0) {
+            await Future<void>.delayed(const Duration(milliseconds: 400));
+          }
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        if (ok) {
           _probes[id] = ProbeState.ok;
           _latency[id] = DateTime.now().millisecondsSinceEpoch - started;
-        });
-      } catch (_) {
-        if (!mounted) return;
-        setState(() => _probes[id] = ProbeState.unavailable);
-      }
+        } else {
+          _probes[id] = ProbeState.unavailable;
+        }
+      });
     }));
   }
 

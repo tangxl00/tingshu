@@ -111,6 +111,20 @@ class GatewayException implements Exception {
       : this._('尚未设置授权码，请在「我的 → 建议反馈」粘贴授权码', isAuthError: true);
   const GatewayException.authExpired()
       : this._('授权码已过期，请在「我的 → 建议反馈」重新粘贴', isAuthError: true);
+  // v2.3.2：鉴权失败按响应码细分，杜绝把 403 签名错/401 未送达一律误报「已过期」。
+  /// 401 LOGIN_REQUIRED——授权码未随请求送达（头部被代理剥离等），不是过期。
+  const GatewayException.authNotSent()
+      : this._('授权码未能送达服务器，请检查网络后重试', isAuthError: true);
+  /// 401 TOKEN_INVALID——授权码字符有误或确已过期，需重贴完整 332 字符。
+  const GatewayException.authInvalid()
+      : this._('授权码无效或已过期，请在「我的 → 建议反馈」重新粘贴完整授权码', isAuthError: true);
+  /// 本地存的授权码结构不完整（如旧版 331 错版）——引导重贴，含诊断信息。
+  GatewayException.authIncomplete(String diagnostic)
+      : this._('授权码不完整：$diagnostic，请在「我的 → 建议反馈」重新粘贴', isAuthError: true);
+  /// 403 PLAY_SIGNATURE_INVALID——签名/时间错误，与授权码无关，重试即可。
+  /// 仍标 isAuthError 以便透传 UI（而非静默回落「请到 App 收听」误导用户站点收费）。
+  const GatewayException.signatureInvalid()
+      : this._('播放签名已失效，请稍后重试', isAuthError: true);
   const GatewayException.resolveFailed() : this._('网关解析失败，请稍后重试');
 
   @override
@@ -335,8 +349,18 @@ class WuyuGateway {
         throw const GatewayException.resolveFailed();
       }
       final status = res.statusCode ?? 0;
-      if (status == 401 || status == 403) {
-        throw const GatewayException.authExpired();
+      // v2.3.2：鉴权失败按响应码/响应体细分——403 是签名/时间错误，
+      // 与授权码无关；401 再分 LOGIN_REQUIRED（未送达）与 TOKEN_INVALID（字符错/过期）。
+      // 关键：这里原先把 401/403 一律误报「授权码已过期」，导致用户反复重贴正确的码仍失败。
+      if (status == 401) {
+        final body = res.data?.toString() ?? '';
+        if (body.contains('LOGIN_REQUIRED')) {
+          throw const GatewayException.authNotSent();
+        }
+        throw const GatewayException.authInvalid();
+      }
+      if (status == 403) {
+        throw const GatewayException.signatureInvalid();
       }
       final loc = res.headers.value('Location');
       if ((status == 301 || status == 302 || status == 303 ||
@@ -393,6 +417,11 @@ class WuyuGateway {
   }) async {
     final token = await GatewayTokenStore.read();
     if (token == null) throw const GatewayException.noToken();
+    // v2.3.2：旧版本（v2.2.x）曾放过 331 错版 token 并持久化，升级后提交校验不会重跑。
+    // 播放前用严格校验拦截这类存量错码，并把字符数/三段长度回显，避免误报「已过期」。
+    if (!GatewayTokenStore.isExact(token)) {
+      throw GatewayException.authIncomplete(GatewayTokenStore.diagnostic(token));
+    }
 
     final String signed;
     try {

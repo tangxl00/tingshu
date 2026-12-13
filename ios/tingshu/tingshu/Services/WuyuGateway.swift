@@ -194,6 +194,11 @@ enum GatewayError: LocalizedError {
     case notConfigured
     case noToken
     case authExpired
+    // v2.3.2：鉴权失败按响应码细分，杜绝把 403 签名错/401 未送达一律误报「已过期」。
+    case authNotSent       // 401 LOGIN_REQUIRED——授权码未送达，不是过期
+    case authInvalid       // 401 TOKEN_INVALID——字符有误/过期，需重贴完整码
+    case authIncomplete(String) // 本地存量错版码（如旧版 331）——结构不完整
+    case signatureInvalid  // 403 PLAY_SIGNATURE_INVALID——签名/时间错，与授权码无关
     case resolveFailed
 
     var errorDescription: String? {
@@ -201,6 +206,11 @@ enum GatewayError: LocalizedError {
         case .notConfigured: return "网关尚未配置"
         case .noToken: return "尚未设置授权码，请在「我的 → 建议反馈」粘贴授权码"
         case .authExpired: return "授权码已过期，请在「我的 → 建议反馈」重新粘贴"
+        case .authNotSent: return "授权码未能送达服务器，请检查网络后重试"
+        case .authInvalid: return "授权码无效或已过期，请在「我的 → 建议反馈」重新粘贴完整授权码"
+        case .authIncomplete(let diagnostic):
+            return "授权码不完整：\(diagnostic)，请在「我的 → 建议反馈」重新粘贴"
+        case .signatureInvalid: return "播放签名已失效，请稍后重试"
         case .resolveFailed: return "网关解析失败，请稍后重试"
         }
     }
@@ -331,14 +341,24 @@ final class WuyuGateway: Sendable {
             if firstHop && !token.isEmpty {
                 req.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
             }
+            let data: Data
             let resp: URLResponse
             do {
-                (_, resp) = try await session.data(for: req)
+                (data, resp) = try await session.data(for: req)
             } catch {
                 throw GatewayError.resolveFailed
             }
             guard let http = resp as? HTTPURLResponse else { throw GatewayError.resolveFailed }
-            if http.statusCode == 401 { throw GatewayError.authExpired }
+            // v2.3.2：鉴权失败按响应码/响应体细分——403 是签名/时间错误，
+            // 与授权码无关；401 再分 LOGIN_REQUIRED（未送达）与 TOKEN_INVALID（字符错/过期）。
+            // 关键：这里原先把 401 一律误报「授权码已过期」，403 则落到 resolveFailed
+            // 被 PlaybackRepository 回落成「付费内容」，两者都误导用户反复重贴正确的码。
+            if http.statusCode == 401 {
+                let body = String(data: data, encoding: .utf8) ?? ""
+                throw body.contains("LOGIN_REQUIRED")
+                    ? GatewayError.authNotSent : GatewayError.authInvalid
+            }
+            if http.statusCode == 403 { throw GatewayError.signatureInvalid }
             if let loc = http.value(forHTTPHeaderField: "Location"),
                (301...308).contains(http.statusCode),
                let resolved = URL(string: loc, relativeTo: url)?.absoluteURL {
@@ -387,6 +407,11 @@ final class WuyuGateway: Sendable {
     /// 无 token → noToken；签名/解析失败 → resolveFailed；401 → authExpired。
     func resolve(source: String, albumId: Int64, chapterId: Int64) async throws -> String {
         guard let token = GatewayTokenStore.token else { throw GatewayError.noToken }
+        // v2.3.2：旧版本（v2.2.x）曾放过 331 错版 token 并持久化，升级后提交校验不会重跑。
+        // 播放前用严格校验拦截这类存量错码，并把字符数/三段长度回显，避免误报「已过期」。
+        guard GatewayTokenStore.isExact(token) else {
+            throw GatewayError.authIncomplete(GatewayTokenStore.diagnostic(token))
+        }
 
         let signed: String
         do {
