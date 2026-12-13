@@ -5,7 +5,7 @@ import XCTest
 /// 1) 撤销 v2.2.9 独立授权码入口，授权码回归「建议反馈」粘贴；
 /// 2) 严格长度校验（332 字符 + 三段 36/251/43），拒绝 331 错版；
 /// 3) 更新红点改用 iOS 17 原生 .badge（旧 overlay 写法被 UITabBar 裁剪）。
-/// 版本 2.3.0 / iOS build 99 / Android build 48。
+/// 版本 2.3.1 / iOS build 100 / Android build 49。
 final class Build98FeatureTests: XCTestCase {
 
     // MARK: - iOS：撤销独立入口，回归建议反馈
@@ -100,14 +100,14 @@ final class Build98FeatureTests: XCTestCase {
 
     func testVersionLanding() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.3.0</string>"))
-        XCTAssertTrue(plist.contains("<string>99</string>"))
+        XCTAssertTrue(plist.contains("<string>2.3.1</string>"))
+        XCTAssertTrue(plist.contains("<string>100</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.3.0+48"))
+        XCTAssertTrue(pubspec.contains("version: 2.3.1+49"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.3.0'"))
+        XCTAssertTrue(meta.contains("version = '2.3.1'"))
         let readme = try Self.source("../../README.md")
-        XCTAssertTrue(readme.contains("当前版本：**v2.3.0**（iOS 2.3.0 build 99 / Android 2.3.0+48）。"))
+        XCTAssertTrue(readme.contains("当前版本：**v2.3.1**（iOS 2.3.1 build 100 / Android 2.3.1+49）。"))
     }
 
     // MARK: - 工具

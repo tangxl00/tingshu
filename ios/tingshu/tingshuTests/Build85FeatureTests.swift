@@ -60,10 +60,10 @@ final class Build85FeatureTests: XCTestCase {
 
     func testVersionLanding() throws {
         let plist = try Self.iosSource("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.3.0</string>"))
-        XCTAssertTrue(plist.contains("<string>99</string>"))
+        XCTAssertTrue(plist.contains("<string>2.3.1</string>"))
+        XCTAssertTrue(plist.contains("<string>100</string>"))
         let pubspec = try Self.androidSource("pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.3.0+48"))
+        XCTAssertTrue(pubspec.contains("version: 2.3.1+49"))
     }
 
     // MARK: - Helper

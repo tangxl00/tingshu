@@ -124,8 +124,10 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
             child: Text('选择搜索时使用的音源',
                 style: Theme.of(context).textTheme.labelLarge),
           ),
+          // v2.3.1：音源管理页须按启动授权快照过滤，而非写死剔除 gatedSources。
+          // 否则授权码解锁后这里仍永久隐藏喜马拉雅/蜻蜓FM（与 iOS visible() 对齐）。
           for (final row in _rows.where(
-              (r) => !SourceRegistry.gatedSources.contains(r.id)))
+              (r) => SourceRegistry.visible([r.id]).contains(r.id)))
             ListTile(
               title: Row(
                 children: [
