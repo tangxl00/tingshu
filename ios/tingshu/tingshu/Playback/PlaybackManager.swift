@@ -1662,6 +1662,26 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                     self?.playbackError = notice
                 }
                 box.request.finishLoading(with: URLError(.cancelled))
+            } catch let paid as XimalayaAdapter.PaidError {
+                // v2.2.7 · 喜马付费提示修正：此前只特判蜻蜓 PaidError，喜马的
+                // XimalayaAdapter.PaidError 掉进通用 catch 被 AVPlayer 改写成
+                // -11800「Operation could not be completed」——即用户截图所见。
+                // 与蜻蜓同源处理：直接置人话提示，不交给 AVPlayer。
+                let notice = paid.localizedDescription
+                self?.recordPaidError(notice)
+                Task { @MainActor [weak self] in
+                    self?.playbackError = notice
+                }
+                box.request.finishLoading(with: URLError(.cancelled))
+            } catch let gw as GatewayError {
+                // v2.2.7 · 网关授权错误（无授权码/已过期）同样不能交给 AVPlayer，
+                // 否则也被改写成 -11800。透传人话，引导去建议反馈重新粘贴授权码。
+                let notice = gw.localizedDescription
+                self?.recordPaidError(notice)
+                Task { @MainActor [weak self] in
+                    self?.playbackError = notice
+                }
+                box.request.finishLoading(with: URLError(.cancelled))
             } catch {
                 // build 45 · 反馈 1a（错误透传）：resolve 阶段失败原文先入记录槽
                 //（HTTP 状态/NSURLError 原文 + 阶段标记），供 statusObserver .failed
@@ -1904,6 +1924,11 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// xmcdn 直链已全组合 403/404，带 Referer+cookie 的"正确"请求同样被拒，
     /// 站点自身网页播放器裸用同一 URL，非 App 可修，如实告知换源）。
     static func describePlaybackError(_ error: Error, source: String) -> String {
+        // v2.2.7：网关授权错误透传——无授权码/授权码过期直接显示人话，
+        // 不再被吞成笼统「播放失败」（用户需要知道去「建议反馈」重新粘贴授权码）。
+        if let gw = error as? GatewayError {
+            return gw.localizedDescription
+        }
         let isClientNetworkIssue: (URLError) -> Bool = { ue in
             switch ue.code {
             case .notConnectedToInternet, .networkConnectionLost, .timedOut,

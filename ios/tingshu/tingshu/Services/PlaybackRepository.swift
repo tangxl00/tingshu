@@ -111,11 +111,22 @@ final class PlaybackRepository: Sendable {
             }
             let program = programs[chapterIdx]
             if QingtingAdapter.isPaid(program) {
-                if let gatewayURL = try? await wuyuGateway.resolve(
-                    source: src, albumId: albumId, chapterId: program.programId) {
-                    return gatewayURL
+                // v2.2.7：网关失败原因必须透传——此前 `try?` 把所有失败吞掉，
+                // 无授权码/授权码过期/网络失败全部伪装成「付费内容请到 App 内收听」，
+                // 用户无从判断是没配授权码还是站点真收费。仅「站点明确无直链」才回落付费提示。
+                do {
+                    return try await wuyuGateway.resolve(
+                        source: src, albumId: albumId, chapterId: program.programId)
+                } catch let gw as GatewayError {
+                    switch gw {
+                    case .resolveFailed:
+                        // 解析失败可能是站点侧无此内容——回落付费提示（保持旧行为），
+                        // 但其余（无 token/过期）一律透传人话，避免误导。
+                        throw QingtingAdapter.PaidError(title: program.title)
+                    default:
+                        throw gw
+                    }
                 }
-                throw QingtingAdapter.PaidError(title: program.title)
             }
             return try await QingtingAdapter.playUrl(
                 channelId: albumId, programId: program.programId,
@@ -130,11 +141,19 @@ final class PlaybackRepository: Sendable {
             }
             let track = tracks[chapterIdx]
             if XimalayaAdapter.isPaid(track) {
-                if let gatewayURL = try? await wuyuGateway.resolve(
-                    source: src, albumId: albumId, chapterId: track.trackId) {
-                    return gatewayURL
+                // v2.2.7：同蜻蜓——网关的「无授权码/授权码过期」必须透传，
+                // 不能再用 `try?` 吞成付费提示，否则用户以为站点收费其实只是没配授权码。
+                do {
+                    return try await wuyuGateway.resolve(
+                        source: src, albumId: albumId, chapterId: track.trackId)
+                } catch let gw as GatewayError {
+                    switch gw {
+                    case .resolveFailed:
+                        throw XimalayaAdapter.PaidError(title: track.title)
+                    default:
+                        throw gw
+                    }
                 }
-                throw XimalayaAdapter.PaidError(title: track.title)
             }
             return try await XimalayaAdapter.playUrl(
                 albumId: albumId, trackId: track.trackId, title: track.title)

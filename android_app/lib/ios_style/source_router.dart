@@ -365,10 +365,17 @@ class SourceRouter {
     }
   }
 
-  /// v2.2.6：付费章节优先走唔语网关；任何失败静默返回 null，由调用方回落原付费提示。
+  /// v2.2.6：付费章节优先走唔语网关。
+  /// v2.2.7：鉴权类失败（无授权码/授权码过期）必须透传给 UI，不能再静默返回 null
+  /// 回落「到 App 内收听」——否则用户以为是站点收费，其实是授权码没配/失效。
+  /// 仅「解析失败」（站点侧确实无此内容）静默回落付费提示，保持旧行为。
   Future<String?> _tryGateway(String source, int albumId, int chapterId) async {
     try {
       return await _gateway.resolve(source: source, albumId: albumId, chapterId: chapterId);
+    } on GatewayException catch (e) {
+      if (e.isAuthError) rethrow;
+      debugPrint('[SourceRouter] gateway resolve failed: $e');
+      return null;
     } catch (e) {
       debugPrint('[SourceRouter] gateway resolve failed: $e');
       return null;

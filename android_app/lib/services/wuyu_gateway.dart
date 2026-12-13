@@ -101,11 +101,16 @@ class GatewayConfig {
 
 class GatewayException implements Exception {
   final String message;
-  const GatewayException._(this.message);
+  /// v2.2.7：鉴权类错误（无授权码/已过期）需透传 UI，解析失败则回落付费提示。
+  final bool isAuthError;
+  const GatewayException._(this.message, {this.isAuthError = false});
 
-  const GatewayException.notConfigured() : this._('网关尚未配置');
-  const GatewayException.noToken() : this._('尚未设置授权码，请在「我的 → 建议反馈」粘贴授权码');
-  const GatewayException.authExpired() : this._('授权码已过期，请在「我的 → 建议反馈」重新粘贴');
+  const GatewayException.notConfigured()
+      : this._('网关尚未配置', isAuthError: true);
+  const GatewayException.noToken()
+      : this._('尚未设置授权码，请在「我的 → 建议反馈」粘贴授权码', isAuthError: true);
+  const GatewayException.authExpired()
+      : this._('授权码已过期，请在「我的 → 建议反馈」重新粘贴', isAuthError: true);
   const GatewayException.resolveFailed() : this._('网关解析失败，请稍后重试');
 
   @override
