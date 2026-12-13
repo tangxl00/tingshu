@@ -38,13 +38,14 @@ Future<void> bootstrap() async {
     final deepLinkToken = await const MethodChannel('tingyou/deeplink')
         .invokeMethod<String>('consumeGatewayToken');
     if (deepLinkToken != null && deepLinkToken.isNotEmpty) {
-      // v2.3.3：深链 token 也必须经网关验签通过才落库。
-      // 旧版无验签直接 save，是「单字符损坏的错码」混入的高危路径。
-      final result = await WuyuGateway().verify(deepLinkToken);
-      if (result == TokenVerifyResult.valid) {
+      // v2.3.4：深链 token 用本地强校验 isExact 通过即保存，验签不阻断。
+      // v2.3.3 曾要求 verify 通过才落库，但验签依赖固定章节 section=29506622，
+      // 该章节失效返回 403 → unknown → 拒绝保存，深链彻底失效。
+      // isExact（332 字符/三段 36-251-43/HS256/32 字节签名/uid/exp）已能挡截断错码，
+      // 单字符替换漏网码由播放时 401 TOKEN_INVALID 自动清除兜底。
+      if (GatewayTokenStore.isExact(deepLinkToken)) {
         await GatewayTokenStore.save(deepLinkToken);
       }
-      // unknown/invalid/authNotSent 一律不落库，避免坏码潜伏到播放时才暴露。
     }
   } catch (_) {
     // 旧版原生/测试环境无该 channel，忽略即可

@@ -1,14 +1,14 @@
 import XCTest
 @testable import tingshu
 
-/// v2.3.3 守卫（双端同步）：
+/// v2.3.4 守卫（双端同步）：
 /// 修复「授权码已过期」误报——网关 403（签名/时间错误）与 401 的两种子类型
 /// 被一律翻译成「授权码已过期」，导致用户反复重贴本来就正确的授权码仍失败。
 /// 1) 两端 403 不再映射 authExpired，独立 signatureInvalid 文案；
 /// 2) 两端 401 按响应体区分 LOGIN_REQUIRED（未送达）/ TOKEN_INVALID（字符错）；
 /// 3) 两端 resolve 前用 isExact 拦截存量错版码（旧版 331），回显诊断；
 /// 4) 两端音源探测失败重试一次（含喜马拉雅），抖动不误报「不可用」；
-/// 5) 版本 2.3.3 / iOS build 101 / Android build 51。
+/// 5) 版本 2.3.4 / iOS build 101 / Android build 52。
 final class Build101FeatureTests: XCTestCase {
 
     // MARK: - iOS：网关错误细分
@@ -89,15 +89,15 @@ final class Build101FeatureTests: XCTestCase {
 
     func testVersionLanding232() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.3.3"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 102"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.3.4"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 103"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.3.3</string>"))
-        XCTAssertTrue(plist.contains("<string>102</string>"))
+        XCTAssertTrue(plist.contains("<string>2.3.4</string>"))
+        XCTAssertTrue(plist.contains("<string>103</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.3.3+51"))
+        XCTAssertTrue(pubspec.contains("version: 2.3.4+52"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.3.3'"))
+        XCTAssertTrue(meta.contains("version = '2.3.4'"))
     }
 
     // MARK: - 工具

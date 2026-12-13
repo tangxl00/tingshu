@@ -125,10 +125,10 @@ final class Build93FeatureTests: XCTestCase {
 
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>102</string>"),
+        XCTAssertTrue(plist.contains("<string>103</string>"),
                       "Info.plist CFBundleVersion 必须为 100")
-        XCTAssertTrue(plist.contains("<string>2.3.3</string>"),
-                      "CFBundleShortVersionString 必须为 2.3.3")
+        XCTAssertTrue(plist.contains("<string>2.3.4</string>"),
+                      "CFBundleShortVersionString 必须为 2.3.4")
     }
 
     // MARK: - 工具

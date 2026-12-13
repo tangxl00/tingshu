@@ -177,7 +177,7 @@ final class Build95FeatureTests: XCTestCase {
         XCTAssertTrue(discover.contains("SourceRegistry.visible(store.enabledSearchSources())"),
                       "搜索聚合须走可见清单")
         let manage = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")
-        // v2.3.3：音源管理页须走 visible() 按启动授权快照过滤；
+        // v2.3.4：音源管理页须走 visible() 按启动授权快照过滤；
         // 旧写法 `!gatedSources.contains(r.id)` 写死剔除，解锁后仍不显示，属缺陷。
         XCTAssertTrue(manage.contains("SourceRegistry.visible([r.id]).contains(r.id)"),
                       "音源管理须按授权快照过滤（走 visible），不得写死剔除 gatedSources")
@@ -220,15 +220,15 @@ final class Build95FeatureTests: XCTestCase {
 
     func testVersionBumpTo226() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.3.3"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 102"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.3.4"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 103"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.3.3</string>"))
-        XCTAssertTrue(plist.contains("<string>102</string>"))
+        XCTAssertTrue(plist.contains("<string>2.3.4</string>"))
+        XCTAssertTrue(plist.contains("<string>103</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.3.3+51"))
+        XCTAssertTrue(pubspec.contains("version: 2.3.4+52"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.3.3'"))
+        XCTAssertTrue(meta.contains("version = '2.3.4'"))
     }
 
     // MARK: - 工具

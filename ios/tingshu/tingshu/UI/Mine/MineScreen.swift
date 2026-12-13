@@ -249,29 +249,16 @@ struct MineScreen: View {
             }
             feedbackDraft = ""
             showFeedbackComposer = false
-            sendingFeedback = true
-            // MineScreen 是 struct（SwiftUI View），不能 weak 捕获；@State 为引用语义包装，
-            // 直接捕获 self 即可正确回写，且闭包一次性执行无循环引用风险。
-            Task { @MainActor in
-                defer { self.sendingFeedback = false }
-                let result = await WuyuGateway().verify(token: jwt)
-                switch result {
-                case .invalid:
-                    self.feedbackMessage = "授权码无效：请重新完整复制，注意不要遗漏或替换字符"
-                case .authNotSent:
-                    self.feedbackMessage = "授权码未能送达验证服务器，请检查网络后重新提交"
-                case .valid:
-                    // v2.3.3：只有网关验签通过（302/200）才落库。
-                    GatewayTokenStore.save(jwt)
-                    self.feedbackMessage = "授权码已保存，重启 App 后生效"
-                case .unknown:
-                    // v2.3.3：unknown（网络不可达）不再兜底保存。
-                    // 旧逻辑用 isWellFormed 兜底，放过「长度结构全对、单字符替换」的错码，
-                    // 直到播放时才暴露 401 TOKEN_INVALID。未经网关确认的码一律不落库。
-                    self.feedbackMessage = "暂时无法连接验证服务器，请检查网络后重新提交（未保存）"
-                }
-                self.showFeedbackMessage = true
-            }
+            // v2.3.4：本地强校验通过即保存，验签不阻断。
+            // v2.3.3 曾改为「只有网关验签通过才落库」，但验签依赖固定章节
+            // section=29506622，该章节一旦失效返回 403 → verify 判 unknown →
+            // 拒绝保存，连完全正确的授权码都存不进去，播放时报「尚未设置授权码」。
+            // 现改为纯本地 isExact 强校验（332 字符/三段 36-251-43/HS256/32 字节签名/
+            // uid 非空/exp 未过期）通过即保存，不依赖任何外网章节；
+            // 单字符替换等漏网坏码由播放时的 401 TOKEN_INVALID 自动清除兜底。
+            GatewayTokenStore.save(jwt)
+            feedbackMessage = "授权码已保存，重启 App 后生效"
+            showFeedbackMessage = true
             return
         }
         sendingFeedback = true

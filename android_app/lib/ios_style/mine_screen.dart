@@ -412,29 +412,16 @@ class _MineScreenState extends State<MineScreen> {
                           _toast(ctx, '授权码不完整：' + GatewayTokenStore.diagnostic(jwt));
                           return;
                         }
-                        setDialogState(() => _sendingFeedback = true);
-                        final result = await WuyuGateway().verify(jwt);
-                        if (ctx.mounted) {
-                          setDialogState(() => _sendingFeedback = false);
-                        }
-                        if (result == TokenVerifyResult.valid) {
-                          // v2.3.3：只有网关验签通过（302/200）才落库。
-                          await GatewayTokenStore.save(jwt);
-                          savedAuthCode = true;
-                          if (ctx.mounted) Navigator.pop(ctx, true);
-                        } else {
-                          // v2.3.3：unknown（网络不可达）不再兜底保存。
-                          // 旧逻辑用 isWellFormed 兜底，放过「长度结构全对、单字符替换」的错码，
-                          // 直到播放时才暴露 401 TOKEN_INVALID。未经网关确认的码一律不落库。
-                          authVerifyMessage = result == TokenVerifyResult.authNotSent
-                              ? '授权码未能送达验证服务器，请检查网络后重试'
-                              : (result == TokenVerifyResult.unknown
-                                  ? '暂时无法连接验证服务器，请检查网络后重新提交（未保存）'
-                                  : '授权码无效：请重新复制完整的授权码，注意不要遗漏或替换字符');
-                          if (ctx.mounted) {
-                            _toast(ctx, authVerifyMessage!);
-                          }
-                        }
+                        // v2.3.4：本地强校验通过即保存，验签不阻断。
+                        // v2.3.3 曾改为「只有网关验签通过才落库」，但验签依赖固定章节
+                        // section=29506622，该章节一旦失效返回 403 → verify 判 unknown →
+                        // 拒绝保存，连完全正确的授权码都存不进去，播放时报「尚未设置授权码」。
+                        // 现改为纯本地 isExact 强校验（332 字符/三段 36-251-43/HS256/32 字节签名/
+                        // uid 非空/exp 未过期）通过即保存，不依赖任何外网章节；
+                        // 单字符替换等漏网坏码由播放时的 401 TOKEN_INVALID 自动清除兜底。
+                        await GatewayTokenStore.save(jwt);
+                        savedAuthCode = true;
+                        if (ctx.mounted) Navigator.pop(ctx, true);
                         return;
                       }
                       setDialogState(() => _sendingFeedback = true);
