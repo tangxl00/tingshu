@@ -174,6 +174,9 @@ final class DiscoverNavigationUITests: XCTestCase {
                       "用例 C 失败：点分类标签键盘不收——收焦未生效")
 
         // —— 原 G：点搜索栏上方空白收键盘 ——
+        // 必须重新 launch：同一 session 内 UITextField 失焦后立即再 tap，
+        // 模拟器不会重新 becomeFirstResponder（P1 合并 CG 后的实测回归）。
+        _ = launchAndDiscoverRow(app)
         field = searchField(app)
         XCTAssertTrue(field.waitForExistence(timeout: 3), "搜索框未出现——用例 G 前置失败")
         field.tap()
