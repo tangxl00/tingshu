@@ -194,6 +194,9 @@ enum XimalayaAdapter {
         "novel": "有声小说", "radio": "广播剧", "pingshu": "评书",
         "children": "儿童故事", "history": "历史", "mystery": "悬疑推理",
         "romance": "言情", "scifi": "科幻",
+        // 发现页增强：新增 8 类（实测 10 条/页、字段齐全、付费占比 ≤30%）。
+        "xiangsheng": "相声", "caijing": "财经", "xiqu": "戏曲", "yinyue": "音乐",
+        "kepu": "科普", "guoxue": "国学", "lvyou": "旅游", "ertongyingyu": "儿童英语",
     ]
 
     static func categoryBooks(categoryId: String, page: Int = 1) async throws -> [Album] {

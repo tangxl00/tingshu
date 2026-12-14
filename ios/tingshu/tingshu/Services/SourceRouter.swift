@@ -183,7 +183,9 @@ actor SourceRouter {
             return (albums, false)
         case SourceRegistry.XIMALAYA:
             let albums = try await XimalayaAdapter.categoryBooks(categoryId: categoryId, page: page)
-            return (albums, false)
+            // 发现页增强：喜马搜索每页固定 10 条，本页非空即允许继续翻页；
+            // 末页接口返回空数组，hasMore 自然转 false 终止（实测 page=100 返回 0 条）。
+            return (albums, !albums.isEmpty)
         default:
             throw URLError(.unsupportedURL) // 该源暂不支持发现页
         }

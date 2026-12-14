@@ -72,6 +72,8 @@ enum DiscoverCatalog {
             ]
         case SourceRegistry.XIMALAYA:
             // v2.2.4：按站点分类名搜索（免签名），与 Android DiscoverCatalog 逐项一致。
+            // 发现页增强：扩至 16 类——新增 8 类均为实测搜索返回 10 条/页、
+            // 字段齐全、付费占比 ≤30% 的分类名；关键词映射见 XimalayaAdapter.categoryKeywords。
             return [
                 DiscoverCategory(id: "novel", name: "有声小说"),
                 DiscoverCategory(id: "radio", name: "广播剧"),
@@ -81,6 +83,14 @@ enum DiscoverCatalog {
                 DiscoverCategory(id: "mystery", name: "悬疑推理"),
                 DiscoverCategory(id: "romance", name: "言情"),
                 DiscoverCategory(id: "scifi", name: "科幻"),
+                DiscoverCategory(id: "xiangsheng", name: "相声"),
+                DiscoverCategory(id: "caijing", name: "财经"),
+                DiscoverCategory(id: "xiqu", name: "戏曲"),
+                DiscoverCategory(id: "yinyue", name: "音乐"),
+                DiscoverCategory(id: "kepu", name: "科普"),
+                DiscoverCategory(id: "guoxue", name: "国学"),
+                DiscoverCategory(id: "lvyou", name: "旅游"),
+                DiscoverCategory(id: "ertongyingyu", name: "儿童英语"),
             ]
         default:
             return []

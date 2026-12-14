@@ -133,6 +133,7 @@ class DiscoverCatalog {
       DiscoverCategory('3496', '评书'),
     ],
     // v2.2.4：喜马拉雅按站点分类名搜索（免签名），与 iOS DiscoverCatalog 一致。
+    // 发现页增强：扩至 16 类，与 iOS DiscoverCatalog / XimalayaAdapter 同步。
     SourceRegistry.ximalaya: [
       DiscoverCategory('novel', '有声小说'),
       DiscoverCategory('radio', '广播剧'),
@@ -142,6 +143,14 @@ class DiscoverCatalog {
       DiscoverCategory('mystery', '悬疑推理'),
       DiscoverCategory('romance', '言情'),
       DiscoverCategory('scifi', '科幻'),
+      DiscoverCategory('xiangsheng', '相声'),
+      DiscoverCategory('caijing', '财经'),
+      DiscoverCategory('xiqu', '戏曲'),
+      DiscoverCategory('yinyue', '音乐'),
+      DiscoverCategory('kepu', '科普'),
+      DiscoverCategory('guoxue', '国学'),
+      DiscoverCategory('lvyou', '旅游'),
+      DiscoverCategory('ertongyingyu', '儿童英语'),
     ],
   };
 

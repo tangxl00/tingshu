@@ -277,7 +277,9 @@ class SourceRouter {
         return (items: items, hasMore: false);
       case SourceRegistry.ximalaya:
         final items = await _ximalaya.categoryBooks(categoryId, page: page);
-        return (items: items, hasMore: false);
+        // 发现页增强：与 iOS 同步——每页固定 10 条，本页非空即允许继续翻页，
+        // 末页空数组自然终止 hasMore（实测 page=100 返回 0 条）。
+        return (items: items, hasMore: items.isNotEmpty);
       default:
         return (items: const <AppAlbum>[], hasMore: false);
     }

@@ -183,7 +183,11 @@ final class DiscoverViewModel {
         currentPage += 1
         do {
             let result = try await fetch(page: currentPage)
-            albums.append(contentsOf: result.items)
+            // 发现页增强：翻页追加前按 albumId 去重，避免接口偶发重复条目
+            // 在列表里出现两次（首屏 load 不在此路径，无需处理）。
+            let seen = Set(albums.map(\.albumId))
+            let fresh = result.items.filter { !seen.contains($0.albumId) }
+            albums.append(contentsOf: fresh)
             hasMore = result.hasMore
             loadMoreFailed = false
         } catch {

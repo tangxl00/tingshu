@@ -54,6 +54,15 @@ class XimalayaApi {
     'mystery': '悬疑推理',
     'romance': '言情',
     'scifi': '科幻',
+    // 发现页增强：新增 8 类，与 iOS XimalayaAdapter.categoryKeywords 同步。
+    'xiangsheng': '相声',
+    'caijing': '财经',
+    'xiqu': '戏曲',
+    'yinyue': '音乐',
+    'kepu': '科普',
+    'guoxue': '国学',
+    'lvyou': '旅游',
+    'ertongyingyu': '儿童英语',
   };
 
   static String fixCover(String? raw) {

@@ -25,6 +25,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   List<AppAlbum> _albums = [];
   bool _loading = false;
   bool _hasMore = false;
+  /// 发现页增强：独立页码计数器。喜马每页 10 条、听友每页 20 条，
+  /// 旧的 _albums.length ~/ 20 公式对喜马会重复请求同一页。
+  int _currentPage = 1;
   String? _error;
 
   bool _searchMode = false;
@@ -93,7 +96,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     }
     try {
       final router = context.read<SourceRouter>();
-      final page = refresh ? 1 : (_albums.length ~/ 20) + 1;
+      // 发现页增强：用独立页码而非 _albums.length ~/ 20——各音源每页条数不同。
+      final page = refresh ? 1 : _currentPage + 1;
       final result = await router.discoverCategory(
         _source,
         _categoryId,
@@ -101,7 +105,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       );
       if (!mounted) return;
       setState(() {
-        _albums = refresh ? result.items : [..._albums, ...result.items];
+        if (refresh) {
+          _albums = result.items;
+        } else {
+          // 翻页追加按 albumId 去重，避免接口偶发重复条目。
+          final seen = _albums.map((a) => a.albumId).toSet();
+          _albums = [
+            ..._albums,
+            ...result.items.where((a) => !seen.contains(a.albumId)),
+          ];
+        }
+        _currentPage = page;
         _hasMore = result.hasMore;
         _loading = false;
         _autoRetried = false; // 成功后清除，下一轮加载仍可自动重试
