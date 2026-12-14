@@ -67,15 +67,12 @@ jobs:
 
       # 测试是发布门禁：失败必须阻断 archive / package / artifact。
       # 此前 continue-on-error: true 会让红灯构建照样产出未签名包，测试形同虚设。
-      # build 104 · CI 提速实测：把原先「单 scheme 内两个 test target 串行」
-      # 拆成两次 -only-testing，各自独立 runner——原串行在 UI target 结束到
-      # unit target 开始之间有 ~183s 的 runner 重建空档（2026-12-13 日志实测），
-      # 拆分后若该空档消失即为净收益；若变慢则回退本改动。
-      - name: Prepare simulator destination
-        id: sim
+      - name: Test (ad-hoc signed simulator)
         if: success()
         working-directory: ios/tingshu
         run: |
+          set -o pipefail
+          # Dynamically pick the first available iPhone simulator UDID
           SIM_UDID=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | sed -E 's/.*\(([A-F0-9a-f-]{36})\).*/\1/')
           if [ -n "$SIM_UDID" ]; then
             DEST="id=$SIM_UDID"
@@ -83,41 +80,16 @@ jobs:
             DEST="platform=iOS Simulator,name=iPhone 16"
           fi
           echo "Test destination: $DEST"
-          echo "dest=$DEST" >> "$GITHUB_OUTPUT"
-
-      - name: Test unit (tingshuTests only)
-        if: success()
-        working-directory: ios/tingshu
-        run: |
-          set -o pipefail
           xcodebuild \
             -project tingshu.xcodeproj \
             -scheme "$SCHEME" \
             -configuration Debug \
-            -destination "${{ steps.sim.outputs.dest }}" \
+            -destination "$DEST" \
             -derivedDataPath "$DERIVED_DATA" \
-            -only-testing:tingshuTests \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=YES \
             test 2>&1 | tee test.log
-
-      - name: Test UI (tingshuUITests only)
-        if: success()
-        working-directory: ios/tingshu
-        run: |
-          set -o pipefail
-          xcodebuild \
-            -project tingshu.xcodeproj \
-            -scheme "$SCHEME" \
-            -configuration Debug \
-            -destination "${{ steps.sim.outputs.dest }}" \
-            -derivedDataPath "$DERIVED_DATA" \
-            -only-testing:tingshuUITests \
-            CODE_SIGN_IDENTITY="-" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=YES \
-            test 2>&1 | tee -a test.log
 
       - name: Archive (unsigned .xcarchive)
         if: success()
