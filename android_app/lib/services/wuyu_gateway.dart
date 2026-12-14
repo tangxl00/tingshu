@@ -226,7 +226,8 @@ class ServerClock {
       final res = await dio.get<dynamic>(
         '$_host/',
         options: Options(responseType: ResponseType.plain, followRedirects: false,
-                         sendTimeout: 8000, receiveTimeout: 8000),
+                         sendTimeout: Duration(milliseconds: 8000),
+                         receiveTimeout: Duration(milliseconds: 8000)),
       );
       final date = res.headers.value('date');
       if (date == null || date.isEmpty) return false;

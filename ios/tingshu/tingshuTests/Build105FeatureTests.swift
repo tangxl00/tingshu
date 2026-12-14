@@ -104,7 +104,7 @@ final class Build105FeatureTests: XCTestCase {
             }
             i = src.index(after: i)
         }
-        return String(src[start..<end])
+        return String(src[start.lowerBound..<end])
     }
 
     private static func line(of needle: String, in src: String) -> String {

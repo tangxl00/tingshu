@@ -118,6 +118,6 @@ final class Build106FeatureTests: XCTestCase {
             }
             i = src.index(after: i)
         }
-        return String(src[start..<end])
+        return String(src[start.lowerBound..<end])
     }
 }
