@@ -134,6 +134,12 @@ class GatewayException implements Exception {
   /// 仍标 isAuthError 以便透传 UI（而非静默回落「请到 App 收听」误导用户站点收费）。
   const GatewayException.signatureInvalid()
       : this._('播放签名已失效，请稍后重试', isAuthError: true);
+  /// v2.3.6：后续跳（第三方 CDN）返回 401——内容权限问题（如蜻蜓「用户未购买」
+  /// errorno=2007），与授权码无关。isAuthError=true 透传 UI，invalidateToken 保持
+  /// false，绝不清除用户正确的码，避免连累喜马等其它音源。
+  GatewayException.contentUnavailable(String detail)
+      : this._('该章节授权码无播放权限（$detail），授权码已保留，可播放其它已授权章节',
+              isAuthError: true);
   const GatewayException.resolveFailed() : this._('网关解析失败，请稍后重试');
 
   @override
@@ -268,6 +274,18 @@ class WuyuGateway {
   static const String host = 'http://47.76.165.64:8891';
   static const String _ua = 'Dart/3.12 (dart:io)';
 
+  /// v2.3.6：从 CDN 401 响应体提取可读原因（如「用户未购买」），失败回退原始截断文本。
+  static String _contentDetail(String body) {
+    try {
+      final obj = jsonDecode(body);
+      if (obj is Map) {
+        final msg = obj['errormsg'] ?? obj['errorMsg'];
+        if (msg is String && msg.isNotEmpty) return msg;
+      }
+    } catch (_) {}
+    return body.length > 60 ? body.substring(0, 60) : body;
+  }
+
   /// md5 十六进制摘要（小写）
   static String _md5hex(String s) => md5.convert(utf8.encode(s)).toString();
 
@@ -361,12 +379,21 @@ class WuyuGateway {
       // v2.3.2：鉴权失败按响应码/响应体细分——403 是签名/时间错误，
       // 与授权码无关；401 再分 LOGIN_REQUIRED（未送达）与 TOKEN_INVALID（字符错/过期）。
       // 关键：这里原先把 401/403 一律误报「授权码已过期」，导致用户反复重贴正确的码仍失败。
+      // v2.3.6：401 必须按「第几跳」区分，否则会把内容侧错误误判成授权码失效。
+      // - 第一跳是网关本体 47.76.165.64（我们带 Bearer）：401 才是授权码问题。
+      // - 后续跳是第三方 CDN audio.qtfm.cn（Bearer 已剥离）：401 是内容权限
+      //   （实测蜻蜓收费章 errorno=2007「用户未购买」），与授权码无关。
+      //   若判成 authInvalid 会触发 invalidateToken 清掉用户正确的码，
+      //   导致喜马等其它音源跟着报「尚未设置授权码」——必须避免。
       if (status == 401) {
         final body = res.data?.toString() ?? '';
-        if (body.contains('LOGIN_REQUIRED')) {
-          throw const GatewayException.authNotSent();
+        if (firstHop) {
+          if (body.contains('LOGIN_REQUIRED')) {
+            throw const GatewayException.authNotSent();
+          }
+          throw const GatewayException.authInvalid();
         }
-        throw const GatewayException.authInvalid();
+        throw GatewayException.contentUnavailable(_contentDetail(body));
       }
       if (status == 403) {
         throw const GatewayException.signatureInvalid();

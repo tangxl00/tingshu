@@ -199,6 +199,9 @@ enum GatewayError: LocalizedError {
     case authInvalid       // 401 TOKEN_INVALID——字符有误/过期，需重贴完整码
     case authIncomplete(String) // 本地存量错版码（如旧版 331）——结构不完整
     case signatureInvalid  // 403 PLAY_SIGNATURE_INVALID——签名/时间错，与授权码无关
+    // v2.3.6：后续跳（第三方 CDN）返回 401——内容权限问题（如蜻蜓「用户未购买」errorno=2007），
+    // 与授权码无关。必须独立于 authInvalid，避免误清用户正确的码并连累其它音源。
+    case contentUnavailable(String)
     case resolveFailed
 
     /// v2.3.3：网关已明确判定 token 无效（或本地结构不合格），存量码应清除。
@@ -224,6 +227,9 @@ enum GatewayError: LocalizedError {
         case .authIncomplete(let diagnostic):
             return "授权码不完整：\(diagnostic)，请在「我的 → 建议反馈」重新粘贴"
         case .signatureInvalid: return "播放签名已失效，请稍后重试"
+        // v2.3.6：内容侧权限错误——明确告知授权码保留，别让用户误以为码坏了反复重贴。
+        case .contentUnavailable(let detail):
+            return "该章节授权码无播放权限（\(detail)），授权码已保留，可播放其它已授权章节"
         case .resolveFailed: return "网关解析失败，请稍后重试"
         }
     }
@@ -343,6 +349,16 @@ final class WuyuGateway: Sendable {
         }
     }
 
+    /// v2.3.6：从 CDN 401 响应体提取可读原因（如「用户未购买」），失败则回退原始截断文本。
+    static func contentDetail(_ body: String) -> String {
+        if let data = body.data(using: .utf8),
+           let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+           let msg = obj["errormsg"] as? String, !msg.isEmpty {
+            return msg
+        }
+        return String(body.prefix(60)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// 只跟随 302 拿最终 CDN 直链，不下载音频正文；Bearer 只发第一跳。
     func resolveToCdn(_ signedUrl: String, token: String, maxHops: Int = 6) async throws -> String {
         var current = signedUrl
@@ -366,10 +382,21 @@ final class WuyuGateway: Sendable {
             // 与授权码无关；401 再分 LOGIN_REQUIRED（未送达）与 TOKEN_INVALID（字符错/过期）。
             // 关键：这里原先把 401 一律误报「授权码已过期」，403 则落到 resolveFailed
             // 被 PlaybackRepository 回落成「付费内容」，两者都误导用户反复重贴正确的码。
+            // v2.3.6：401 必须按「第几跳」区分，否则会把内容侧错误误判成授权码失效。
+            // - 第一跳是网关本体 47.76.165.64（我们带 Bearer）：401 才是授权码问题。
+            // - 后续跳是第三方 CDN audio.qtfm.cn（Bearer 已剥离）：401 是内容权限
+            //   （实测蜻蜓收费章 errorno=2007「用户未购买」），与授权码无关。
+            //   若判成 authInvalid 会触发 invalidateToken 清掉用户正确的码，
+            //   导致喜马等其它音源跟着报「尚未设置授权码」——必须避免。
             if http.statusCode == 401 {
                 let body = String(data: data, encoding: .utf8) ?? ""
-                throw body.contains("LOGIN_REQUIRED")
-                    ? GatewayError.authNotSent : GatewayError.authInvalid
+                if firstHop {
+                    if body.contains("LOGIN_REQUIRED") {
+                        throw GatewayError.authNotSent
+                    }
+                    throw GatewayError.authInvalid
+                }
+                throw GatewayError.contentUnavailable(Self.contentDetail(body))
             }
             if http.statusCode == 403 { throw GatewayError.signatureInvalid }
             if let loc = http.value(forHTTPHeaderField: "Location"),
