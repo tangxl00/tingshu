@@ -34,9 +34,11 @@ final class Build93FeatureTests: XCTestCase {
     func testXimalayaDiscoverCategoriesMatchAndroid() {
         let cats = DiscoverCatalog.categories(for: SourceRegistry.XIMALAYA)
         XCTAssertEqual(cats.map(\.id),
-                       ["novel", "radio", "pingshu", "children", "history", "mystery", "romance", "scifi"])
+                       ["novel", "radio", "pingshu", "children", "history", "mystery", "romance", "scifi",
+                        "xiangsheng", "caijing", "xiqu", "yinyue", "kepu", "guoxue", "lvyou", "ertongyingyu"])
         XCTAssertEqual(cats.map(\.name),
-                       ["有声小说", "广播剧", "评书", "儿童故事", "历史", "悬疑推理", "言情", "科幻"])
+                       ["有声小说", "广播剧", "评书", "儿童故事", "历史", "悬疑推理", "言情", "科幻",
+                        "相声", "财经", "戏曲", "音乐", "科普", "国学", "旅游", "儿童英语"])
     }
 
     // MARK: - 喜马拉雅适配器链路
