@@ -111,6 +111,69 @@ enum TokenVerifyResult {
     case unknown      // 网络不可达，无法判定（不阻断保存，由结构校验兜底）
 }
 
+/// v2.3.6：服务端时间校准（与 Android ServerClock 对称）。
+/// 根因：部分设备系统时钟偏差达数十分钟，签名时间戳 t 落在网关 ±5 分钟窗口外，
+/// 被判 403 PLAY_SIGNATURE_INVALID（expired_or_future），表现为「播放签名已失效」。
+/// 方案：网关每个响应都带 nginx 的 Date 头（可信服务器时间）。首次/过期时请求
+/// 网关根路径读 Date，算 offset = 服务器ms − 本地ms 存入 UserDefaults；
+/// sign() 用 now+offset。校准失败静默降级为本地时间，不阻断播放。
+enum ServerClock {
+    static let offsetKey = "tingyouClockOffsetV1"
+    static let atKey = "tingyouClockOffsetAtV1"
+    static let host = "http://47.76.165.64:8891"
+    /// 校准有效期 5 分钟；超时后下次 resolve/verify 重新校准。
+    static let maxAgeMs: Int64 = 5 * 60 * 1000
+
+    static var offsetMs: Int64 {
+        Int64(UserDefaults.standard.integer(forKey: offsetKey))
+    }
+
+    /// 签名用的"当前服务器时间"（毫秒）。未校准时 offset=0 → 等价本地时间。
+    static func nowMs() -> Int64 {
+        Int64(Date().timeIntervalSince1970 * 1000) + offsetMs
+    }
+
+    private static func dateFormatter() -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        f.timeZone = TimeZone(secondsFromGMT: 0)
+        return f
+    }
+
+    /// 请求网关读 Date 头校准。返回是否成功；失败不改 offset。
+    static func calibrate(session: URLSession) async -> Bool {
+        guard let url = URL(string: host + "/") else { return false }
+        var req = URLRequest(url: url)
+        req.setValue("Dart/3.12 (dart:io)", forHTTPHeaderField: "User-Agent")
+        req.timeoutInterval = 8
+        let data: Data
+        let resp: URLResponse
+        do {
+            (data, resp) = try await session.data(for: req)
+        } catch { return false }
+        guard let http = resp as? HTTPURLResponse,
+              let dateStr = http.value(forHTTPHeaderField: "Date"),
+              let serverDate = dateFormatter().date(from: dateStr) else { return false }
+        let serverMs = Int64(serverDate.timeIntervalSince1970 * 1000)
+        let localMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let next = serverMs - localMs
+        UserDefaults.standard.set(next, forKey: offsetKey)
+        UserDefaults.standard.set(localMs, forKey: atKey)
+        _ = data
+        return true
+    }
+
+    /// 入口调用：offset 为 0 或已过期则校准一次。
+    static func calibrateIfNeeded(session: URLSession) async {
+        let at = Int64(UserDefaults.standard.integer(forKey: atKey))
+        let localMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let fresh = at > 0 && (localMs - at) <= maxAgeMs
+        if offsetMs != 0 && fresh { return }
+        _ = await calibrate(session: session)
+    }
+}
+
 enum GatewayTokenStore {
     static let key = "tingyouGatewayJwtV1"
 
@@ -304,7 +367,9 @@ enum WuyuSigner {
     /// 生成 (blobUrlEncoded, s, t)
     static func sign(_ entityId: String, _ param: String,
                      t: Int64? = nil) throws -> (blob: String, s: String, t: Int64) {
-        let ts = t ?? Int64(Date().timeIntervalSince1970 * 1000)
+        // v2.3.6：默认时间源改为服务端校准时间，规避设备时钟偏差导致的 403。
+        // 显式传 t 时仍用调用方给定值。
+        let ts = t ?? ServerClock.nowMs()
         let tstr = String(ts)
         let ivStr = iv(for: entityId)
         let plain = "\(param)&now=\(tstr)"
@@ -417,6 +482,8 @@ final class WuyuGateway: Sendable {
     /// 只发第一跳（带 Bearer），不跟随 CDN、不下载音频正文，耗时 < 1s。
     func verify(token: String) async -> TokenVerifyResult {
         guard GatewayTokenStore.isWellFormed(token) else { return .invalid }
+        // v2.3.6：设备时钟偏差会让固定样本签名落在时间窗外、误判 token 无效。
+        await ServerClock.calibrateIfNeeded(session: session)
         // 固定探测样本：钱文忠《玄奘西游记》cid=505730 / 付费章 29506622。
         // 仅用于鉴权探测，不涉及具体播放内容；网关先验 token 再 302。
         guard let signed = try? WuyuSigner.signPlayUrl(
@@ -454,6 +521,8 @@ final class WuyuGateway: Sendable {
             GatewayTokenStore.clear()
             throw GatewayError.authIncomplete(GatewayTokenStore.diagnostic(token))
         }
+        // v2.3.6：签名前先校准服务端时间。失败静默降级为本地时间，不阻断播放。
+        await ServerClock.calibrateIfNeeded(session: session)
 
         let signed: String
         do {

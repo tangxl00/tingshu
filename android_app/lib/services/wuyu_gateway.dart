@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show HttpDate;
 
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
@@ -183,6 +184,88 @@ class GatewayConfigStore {
 /// v2.2.8：授权码验签结果（与 iOS TokenVerifyResult 对称）。
 enum TokenVerifyResult { valid, invalid, authNotSent, unknown }
 
+/// v2.3.6：服务端时间校准。
+/// 根因：部分设备系统时钟偏差达数十分钟，签名时间戳 t 落在网关 ±5 分钟窗口外，
+/// 被判 403 PLAY_SIGNATURE_INVALID（expired_or_future），表现为「播放签名已失效」。
+/// 方案：网关每个响应都带 nginx 的 Date 头（可信服务器时间）。首次/过期时请求
+/// 网关根路径读 Date，算 offset = 服务器ms − 本地ms 并持久化；sign() 用 now+offset。
+/// 校准失败静默降级为本地时间，不阻断播放；成功才刷新，避免错误值污染。
+class ServerClock {
+  ServerClock._();
+
+  static const String _offsetKey = 'tingyouClockOffsetV1';
+  static const String _atKey = 'tingyouClockOffsetAtV1';
+  static const String _host = 'http://47.76.165.64:8891';
+  /// 校准有效期：5 分钟。过期后下次 resolve/verify 会重新校准。
+  static const Duration _maxAge = Duration(minutes: 5);
+  static int _offsetMs = 0;
+  static bool _loaded = false;
+
+  /// 签名用的"当前服务器时间"（毫秒）。offset 未校准时为 0 → 等价本地时间。
+  static int nowMs() => DateTime.now().millisecondsSinceEpoch + _offsetMs;
+
+  static Future<void> load() async {
+    if (_loaded) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _offsetMs = prefs.getInt(_offsetKey) ?? 0;
+      final at = prefs.getInt(_atKey) ?? 0;
+      // 超过有效期则视为未校准（保留 offset 供离线降级用）
+      if (DateTime.now().millisecondsSinceEpoch - at > _maxAge.inMilliseconds) {
+        _offsetMs = 0;
+      }
+      _loaded = true;
+    } catch (_) {
+      _loaded = true;
+    }
+  }
+
+  /// 请求网关读 Date 头校准。返回是否成功。失败不抛、不改 offset。
+  static Future<bool> calibrate(Dio dio) async {
+    try {
+      final res = await dio.get<dynamic>(
+        '$_host/',
+        options: Options(responseType: ResponseType.plain, followRedirects: false,
+                         sendTimeout: 8000, receiveTimeout: 8000),
+      );
+      final date = res.headers.value('date');
+      if (date == null || date.isEmpty) return false;
+      final serverMs = HttpDate.parse(date).millisecondsSinceEpoch;
+      final localMs = DateTime.now().millisecondsSinceEpoch;
+      final next = serverMs - localMs;
+      _offsetMs = next;
+      _loaded = true;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setInt(_offsetKey, next);
+        await prefs.setInt(_atKey, localMs);
+      } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 入口处调用：未加载则加载；offset 为 0 或已过期则校准一次。
+  static Future<void> calibrateIfNeeded(Dio dio) async {
+    await load();
+    if (_offsetMs != 0) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final at = prefs.getInt(_atKey) ?? 0;
+        if (DateTime.now().millisecondsSinceEpoch - at <= _maxAge.inMilliseconds) return;
+      } catch (_) {}
+    }
+    await calibrate(dio);
+  }
+
+  /// 仅测试用：注入 offset 与加载态，避免网络依赖。
+  static void setForTest(int offsetMs) {
+    _offsetMs = offsetMs;
+    _loaded = true;
+  }
+}
+
 /// 网关 token 存储：SharedPreferences + 深链 /「建议反馈」文本框写入。
 /// v2.2.6：用户不单独提供授权码输入框——在「建议反馈」里粘贴 JWT 提交即保存。
 class GatewayTokenStore {
@@ -326,7 +409,9 @@ class WuyuGateway {
     String param, {
     int? t,
   }) {
-    final ts = t ?? DateTime.now().millisecondsSinceEpoch;
+    // v2.3.6：默认时间源改为服务端校准时间，规避设备时钟偏差导致的 403。
+    // 显式传 t 时仍用调用方给定值（verify/测试的固定样本不受影响）。
+    final ts = t ?? ServerClock.nowMs();
     final tstr = ts.toString();
     final iv = _ivFor(entityId);
     final plain = '$param&now=$tstr';
@@ -417,6 +502,8 @@ class WuyuGateway {
   /// 401 → invalid；302/200 → valid；网络失败 → unknown（由结构校验兜底）。
   Future<TokenVerifyResult> verify(String token) async {
     if (!GatewayTokenStore.isWellFormed(token)) return TokenVerifyResult.invalid;
+    // v2.3.6：设备时钟偏差会让固定样本的签名落在时间窗外、误判 token 无效。
+    await ServerClock.calibrateIfNeeded(_dio);
     final signed = signPlayUrl('505730', '505730',
                                source: 'qt', section: '29506622');
     try {
@@ -460,6 +547,8 @@ class WuyuGateway {
       await GatewayTokenStore.clear();
       throw GatewayException.authIncomplete(GatewayTokenStore.diagnostic(token));
     }
+    // v2.3.6：签名前先校准服务端时间。失败静默降级为本地时间，不阻断播放。
+    await ServerClock.calibrateIfNeeded(_dio);
 
     final String signed;
     try {
