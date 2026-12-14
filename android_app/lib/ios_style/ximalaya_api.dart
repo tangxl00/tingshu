@@ -77,10 +77,25 @@ class XimalayaApi {
     }
   }
 
+  /// v2.3.5：喜马 search/detail/chapters 返回 Content-Type: text/plain，
+  /// Dio 5 不会自动解析 JSON，get<Map> 得到 String 后 root['data'] 崩溃。
+  /// 统一 get<dynamic> + 显式 jsonDecode，兼容 text/plain 与 application/json。
+  Map<String, dynamic> _asJsonMap(Object? body) {
+    if (body == null) return <String, dynamic>{};
+    if (body is Map<String, dynamic>) return body;
+    if (body is Map) return Map<String, dynamic>.from(body);
+    if (body is String) {
+      if (body.isEmpty) return <String, dynamic>{};
+      final decoded = jsonDecode(body);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    }
+    throw FormatException('ximalaya unexpected response: ${body.runtimeType}');
+  }
+
   // MARK: - 搜索
 
   Future<List<AppAlbum>> search(String keyword, {int page = 1}) async {
-    final res = await _dio.get<Map<String, dynamic>>(
+    final res = await _dio.get<dynamic>(
       '/revision/search',
       queryParameters: {
         'core': 'album',
@@ -91,7 +106,7 @@ class XimalayaApi {
         'device': 'iPhone',
       },
     );
-    final root = res.data ?? {};
+    final root = _asJsonMap(res.data);
     _requireRet(root['ret']);
     final data = (root['data'] as Map?) ?? {};
     final result = (data['result'] as Map?) ?? {};
@@ -127,11 +142,11 @@ class XimalayaApi {
   // MARK: - 详情
 
   Future<AppAlbum> detail(int albumId) async {
-    final res = await _dio.get<Map<String, dynamic>>(
+    final res = await _dio.get<dynamic>(
       '/revision/album',
       queryParameters: {'albumId': albumId},
     );
-    final root = res.data ?? {};
+    final root = _asJsonMap(res.data);
     _requireRet(root['ret']);
     final data = (root['data'] as Map?) ?? {};
     final main = (data['mainInfo'] as Map?) ?? {};
@@ -159,7 +174,7 @@ class XimalayaApi {
 
   /// 非 v1 接口免 webtk；每页固定 30 条，按 trackTotalCount 翻全。
   Future<Map<String, dynamic>> chaptersPage(int albumId, {int page = 1}) async {
-    final res = await _dio.get<Map<String, dynamic>>(
+    final res = await _dio.get<dynamic>(
       '/revision/album/getTracksList',
       queryParameters: {
         'albumId': albumId,
@@ -167,7 +182,7 @@ class XimalayaApi {
         'sort': 0,
       },
     );
-    final root = res.data ?? {};
+    final root = _asJsonMap(res.data);
     _requireRet(root['ret']);
     final data = (root['data'] as Map?) ?? {};
     return {
@@ -239,7 +254,7 @@ class XimalayaApi {
   /// reqId 不可省略：站点 du_web_sdk 风控对无 reqId 的 baseInfo 返回 1001。
   Future<String> playUrl(int albumId, int trackId, String title) async {
     final reqId = DateTime.now().millisecondsSinceEpoch;
-    final res = await _dio.get<Map<String, dynamic>>(
+    final res = await _dio.get<dynamic>(
       '/mobile-playpage/track/v3/baseInfo/$albumId',
       queryParameters: {
         'device': 'web',
@@ -248,7 +263,7 @@ class XimalayaApi {
         'reqId': reqId,
       },
     );
-    final root = res.data ?? {};
+    final root = _asJsonMap(res.data);
     _requireRet(root['ret']);
     final info = (root['trackInfo'] as Map?) ?? {};
     if (info['isAuthorized'] == false) throw XimalayaPaidException(title);
