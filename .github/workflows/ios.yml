@@ -190,7 +190,7 @@ jobs:
 
   test:
     name: Test (macOS)
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 40
 
     env:
