@@ -1,7 +1,7 @@
 import XCTest
 @testable import tingshu
 
-/// v2.3.6 守卫：部分设备系统时钟偏差达数十分钟，签名时间戳 t 落在网关 ±5 分钟
+/// v2.3.7 守卫：部分设备系统时钟偏差达数十分钟，签名时间戳 t 落在网关 ±5 分钟
 /// 窗口外被判 403 PLAY_SIGNATURE_INVALID（expired_or_future），表现为「播放签名已失效」。
 /// 修复：ServerClock 从网关响应的 Date 头算 offset，sign() 默认时间源改为 now+offset。
 /// 两端对称：iOS ServerClock enum / Android ServerClock class。
@@ -62,19 +62,19 @@ final class Build106FeatureTests: XCTestCase {
                       "Android 校准失败须静默降级")
     }
 
-    // MARK: - 版本落点（合入未发版的 2.3.6）
+    // MARK: - 版本落点（合入未发版的 2.3.7）
 
     func testVersionLanding() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.3.6"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 105"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.3.7"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 106"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.3.6</string>"))
-        XCTAssertTrue(plist.contains("<string>105</string>"))
+        XCTAssertTrue(plist.contains("<string>2.3.7</string>"))
+        XCTAssertTrue(plist.contains("<string>106</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.3.6+54"))
+        XCTAssertTrue(pubspec.contains("version: 2.3.7+55"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.3.6'"))
+        XCTAssertTrue(meta.contains("version = '2.3.7'"))
     }
 
     // MARK: - 工具
