@@ -16,7 +16,7 @@ final class Build108FeatureTests: XCTestCase {
         let ios = try Self.source("tingshu/Services/SourceRegistry.swift")
         XCTAssertTrue(ios.contains("static let CHILDREN = \"children\""))
         XCTAssertTrue(ios.contains("case CHILDREN: return \"儿童\""))
-        XCTAssertTrue(ios.contains("WUYU_QINGTING, TINGYOU_WEB, CHILDREN]"))
+        XCTAssertTrue(ios.contains("WUYU_QINGTING, CHILDREN]"))
         let store = try Self.source("tingshu/Data/DataStore.swift")
         XCTAssertTrue(store.contains("SourceRegistry.CHILDREN,"))
         XCTAssertTrue(SourceEnabledStore.searchSources.contains(SourceRegistry.CHILDREN))
@@ -24,7 +24,7 @@ final class Build108FeatureTests: XCTestCase {
         let android = try Self.source("../../android_app/lib/ios_style/source_registry.dart")
         XCTAssertTrue(android.contains("static const String children = 'children'"))
         XCTAssertTrue(android.contains("case children:"))
-        XCTAssertTrue(android.contains("tingyouWeb, children"))
+        XCTAssertTrue(android.contains("wuyuQingting, children"))
     }
 
     func testAdapterUsesPaginatedChildrenEndpointOnBothPlatforms() throws {

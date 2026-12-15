@@ -28,7 +28,7 @@ class SourceRegistry {
   /// _browseSources 里逐源手写 if（蜻蜓FM v2.0.13 接入时漏掉下拉项的教训）。
   /// 与 iOS SourceRegistry.discoverSources 必须逐项一致（守卫测试校验）。
   static const List<String> discoverSources = [
-    tingyou, bili, ytysxs, ximalaya, wuyuQingting, tingyouWeb, children
+    tingyou, bili, ytysxs, ximalaya, wuyuQingting, children
   ];
 
   /// v2.2.6：需授权码才显示的音源（喜马拉雅 / 蜻蜓FM）。

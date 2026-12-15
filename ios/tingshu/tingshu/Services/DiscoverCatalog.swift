@@ -23,7 +23,6 @@ enum DiscoverCatalog {
         // v2.2.4：喜马拉雅 + 唔语蜻蜓接入；旧 QINGTING 仅存量书架兼容，不进入可选清单。
         (SourceRegistry.XIMALAYA, "喜马拉雅"),
         (SourceRegistry.WUYU_QINGTING, "蜻蜓FM"),
-        (SourceRegistry.TINGYOU_WEB, "听友FM网站"),
         (SourceRegistry.CHILDREN, "儿童"),
     ]
 
