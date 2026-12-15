@@ -22,12 +22,16 @@ final class Build93FeatureTests: XCTestCase {
         XCTAssertEqual(search, [SourceRegistry.TINGYOU, SourceRegistry.BILI,
                                 SourceRegistry.YTYSXS, SourceRegistry.XIMALAYA,
                                 SourceRegistry.WUYU_QINGTING,
-                                SourceRegistry.TINGYOU_WEB,
                                 SourceRegistry.CHILDREN])
         XCTAssertFalse(search.contains(SourceRegistry.QINGTING),
                        "旧 qingting 必须隐藏，不参与搜索聚合")
-        XCTAssertEqual(SourceRegistry.discoverSources, search,
-                       "发现页清单须与搜索清单逐项一致")
+        XCTAssertEqual(SourceRegistry.discoverSources,
+                       [SourceRegistry.TINGYOU, SourceRegistry.BILI, SourceRegistry.YTYSXS,
+                        SourceRegistry.XIMALAYA, SourceRegistry.WUYU_QINGTING,
+                        SourceRegistry.CHILDREN],
+                       "发现页下拉不含听友FM网站；两清单故意不同")
+        XCTAssertTrue(search.contains(SourceRegistry.TINGYOU_WEB),
+                      "听友FM网站仍参与搜索聚合")
         XCTAssertFalse(DiscoverCatalog.sourceOptions.map(\.id).contains(SourceRegistry.QINGTING))
         XCTAssertTrue(DiscoverCatalog.sourceOptions.map(\.id).contains(SourceRegistry.XIMALAYA))
         XCTAssertTrue(DiscoverCatalog.sourceOptions.map(\.id).contains(SourceRegistry.WUYU_QINGTING))

@@ -28,7 +28,10 @@ final class Build77FeatureTests: XCTestCase {
         XCTAssertFalse(DiscoverCatalog.sourceOptions.map(\.id).contains("qingting"))
         XCTAssertTrue(SourceEnabledStore.searchSources.contains("wuyu_qingting"))
         XCTAssertTrue(DiscoverCatalog.sourceOptions.map(\.id).contains("wuyu_qingting"))
-        XCTAssertTrue(DiscoverCatalog.sourceOptions.map(\.id).contains("tingyou_web"))
+        XCTAssertFalse(DiscoverCatalog.sourceOptions.map(\.id).contains("tingyou_web"),
+                       "听友FM网站已从发现页下拉移除")
+        XCTAssertTrue(SourceEnabledStore.searchSources.contains("tingyou_web"),
+                      "听友FM网站仍参与搜索聚合")
     }
 
     func testQingtingDiscoverCategories() {
