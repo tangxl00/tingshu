@@ -14,6 +14,7 @@ import 'source_registry.dart';
 import 'tingyou_api.dart';
 import 'ximalaya_api.dart';
 import 'tingyou_web_api.dart';
+import 'children_api.dart';
 import 'ytysxs_source.dart';
 
 class AggregateOutcome {
@@ -39,6 +40,7 @@ class SourceRouter {
     QingtingApi? wuyuQingting,
     XimalayaApi? ximalaya,
     TingyouWebApi? tingyouWeb,
+    ChildrenApi? children,
     WuyuGateway? gateway,
     List<ImportedBook> Function()? importedBooks,
   })  : _tingyou = tingyou ?? TingYouApi(),
@@ -49,6 +51,7 @@ class SourceRouter {
             QingtingApi(source: SourceRegistry.wuyuQingting),
         _ximalaya = ximalaya ?? XimalayaApi(),
         _tingyouWeb = tingyouWeb ?? TingyouWebApi(),
+        _children = children ?? ChildrenApi(),
         _gateway = gateway ?? WuyuGateway(),
         _importedBooks = importedBooks;
 
@@ -59,6 +62,7 @@ class SourceRouter {
   final QingtingApi _wuyuQingting;
   final XimalayaApi _ximalaya;
   final TingyouWebApi _tingyouWeb;
+  final ChildrenApi _children;
   final WuyuGateway _gateway;
   final List<ImportedBook> Function()? _importedBooks;
 
@@ -117,6 +121,9 @@ class SourceRouter {
         return _ximalaya.search(keyword);
       case SourceRegistry.tingyouWeb:
         return (await _tingyouWeb.search(keyword)).items;
+      case SourceRegistry.children:
+        // 儿童音源关键词由服务端固定，忽略外部 keyword。
+        return (await _children.search()).items;
       case SourceRegistry.importSource:
         final kw = keyword.trim().toLowerCase();
         return (_importedBooks?.call() ?? const <ImportedBook>[])
@@ -190,6 +197,8 @@ class SourceRouter {
         return _ximalaya.detail(album.albumId);
       case SourceRegistry.tingyouWeb:
         return _tingyouWeb.detail(album.albumId);
+      case SourceRegistry.children:
+        return _children.detail(album.albumId);
       case SourceRegistry.importSource:
         final books = _importedBooks?.call() ?? const <ImportedBook>[];
         for (final b in books) {
@@ -238,6 +247,14 @@ class SourceRouter {
       case SourceRegistry.ximalaya:
         // v2.2.4：chapterId = trackId，index 0 基。
         return _ximalaya.chapters(album.albumId);
+      case SourceRegistry.children:
+        final rows = await _children.chapters(album.albumId);
+        return rows.asMap().entries.map((e) => AppChapter(
+              chapterId: (e.value['index'] as num?)?.toInt() ?? e.key + 1,
+              index: e.key,
+              title: '${e.value['title'] ?? ''}',
+              durationSec: (e.value['duration'] as num?)?.toInt(),
+            )).toList();
       case SourceRegistry.tingyouWeb:
         final rows = await _tingyouWeb.chapters(album.albumId);
         return rows.asMap().entries.map((e) => AppChapter(
@@ -291,6 +308,9 @@ class SourceRouter {
       case SourceRegistry.wuyuQingting:
         final items = await _wuyuQingting.categoryBooks(categoryId);
         return (items: items, hasMore: false);
+      case SourceRegistry.children:
+        final r = await _children.categoryBooks(categoryId, page: page);
+        return (items: r.items, hasMore: r.hasMore);
       case SourceRegistry.tingyouWeb:
         final r = await _tingyouWeb.categoryBooks(categoryId, page: page);
         return (items: r.items, hasMore: r.hasMore);
@@ -367,6 +387,11 @@ class SourceRouter {
           chapter.title,
           paid: chapter.paid,
         ));
+      case SourceRegistry.children:
+        // v2.3.8：儿童音源与听友FM网站同源，播放链路一致。
+        return ResolvedAudio(
+          url: await _children.playUrl(album.albumId, chapter.index + 1),
+        );
       case SourceRegistry.tingyouWeb:
         // 上游 index 为 1-based；App Chapter.index 为 0-based。
         return ResolvedAudio(

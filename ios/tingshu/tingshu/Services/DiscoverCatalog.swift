@@ -24,6 +24,7 @@ enum DiscoverCatalog {
         (SourceRegistry.XIMALAYA, "喜马拉雅"),
         (SourceRegistry.WUYU_QINGTING, "蜻蜓FM"),
         (SourceRegistry.TINGYOU_WEB, "听友FM网站"),
+        (SourceRegistry.CHILDREN, "儿童"),
     ]
 
     /// 不支持发现页的源（UI 显示提示而非空列表）
@@ -93,6 +94,9 @@ enum DiscoverCatalog {
                 DiscoverCategory(id: "lvyou", name: "旅游"),
                 DiscoverCategory(id: "ertongyingyu", name: "儿童英语"),
             ]
+        case SourceRegistry.CHILDREN:
+            // v2.3.8：儿童独立音源——/children 双关键词聚合，单一「推荐」分类。
+            return [DiscoverCategory(id: "recommend", name: "推荐")]
         case SourceRegistry.TINGYOU_WEB:
             // v2.3.7：上游 category/rank 的分类参数实测无效，分类走关键词搜索。
             return [

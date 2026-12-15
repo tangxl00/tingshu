@@ -61,7 +61,7 @@ enum TingyouWebAdapter {
 
     // MARK: - 网络
 
-    private static func requestData(_ path: String, query: [URLQueryItem]) async throws -> Data {
+    static func requestData(_ path: String, query: [URLQueryItem]) async throws -> Data {
         var comps = URLComponents(string: base + path)
         comps?.queryItems = query
         guard let url = comps?.url else { throw URLError(.badURL) }
@@ -78,7 +78,7 @@ enum TingyouWebAdapter {
 
     // MARK: - 映射
 
-    private static func album(_ d: AlbumDTO) -> Album {
+    static func album(_ d: AlbumDTO, sourceOverride: String? = nil) -> Album {
         let id = Int64(d.id) ?? 0
         return Album(albumId: id, title: d.title ?? "", author: d.author, teller: d.teller,
                      coverUrl: d.cover_url, intro: d.intro,
@@ -86,7 +86,7 @@ enum TingyouWebAdapter {
                      type: d.category_type, typeId: nil,
                      status: nil, chapterCount: d.chapter_count,
                      updatedAt: d.updated_at, playCount: nil, available: true,
-                     source: source, detailPath: d.id)
+                     source: sourceOverride ?? source, detailPath: d.id)
     }
 
     // MARK: - 搜索
@@ -105,10 +105,15 @@ enum TingyouWebAdapter {
     // MARK: - 详情
 
     static func detail(albumId: Int64) async throws -> Album {
+        return album(try await detailDTO(albumId: albumId))
+    }
+
+    /// v2.3.8：供儿童独立音源复用详情 DTO（source 归属由调用方映射）。
+    static func detailDTO(albumId: Int64) async throws -> AlbumDTO {
         let data = try await requestData("/detail", query: [
             URLQueryItem(name: "albumId", value: String(albumId)),
         ])
-        return album(try JSONDecoder().decode(AlbumDTO.self, from: data))
+        return try JSONDecoder().decode(AlbumDTO.self, from: data)
     }
 
     // MARK: - 章节

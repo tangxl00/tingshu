@@ -70,7 +70,7 @@ class TingyouWebApi {
     return <String, dynamic>{};
   }
 
-  AppAlbum _album(Map<String, dynamic> m) => AppAlbum(
+  AppAlbum toAlbum(Map<String, dynamic> m, {String source = SourceRegistry.tingyouWeb}) => AppAlbum(
         albumId: _asInt(m['id']),
         title: '${m['title'] ?? ''}',
         author: m['author'] as String?,
@@ -79,25 +79,25 @@ class TingyouWebApi {
         intro: m['intro'] as String?,
         chapterCount: m['chapter_count'] == null ? null : _asInt(m['chapter_count']),
         available: true,
-        source: SourceRegistry.tingyouWeb,
+        source: source,
         detailPath: '${m['id'] ?? ''}',
       );
 
-  Future<Map<String, dynamic>> _get(String path, Map<String, dynamic> query) async {
+  Future<Map<String, dynamic>> fetchJson(String path, Map<String, dynamic> query) async {
     final resp = await _dio.get<dynamic>(path, queryParameters: query);
     return _asJsonMap(resp.data);
   }
 
   /// 搜索（支持真实分页）。
   Future<TingyouWebPage> search(String keyword, {int page = 1}) async {
-    final root = await _get('/search', <String, dynamic>{
+    final root = await fetchJson('/search', <String, dynamic>{
       'keyword': keyword,
       'page': page < 1 ? 1 : page,
     });
     final rows = (root['albums'] as List? ?? const <dynamic>[])
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
-        .map(_album)
+        .map(toAlbum)
         .toList();
     final hasMore = root['has_more'] is bool
         ? root['has_more'] as bool
@@ -110,14 +110,14 @@ class TingyouWebApi {
   }
 
   Future<AppAlbum?> detail(int albumId) async {
-    final root = await _get('/detail', <String, dynamic>{'albumId': '$albumId'});
+    final root = await fetchJson('/detail', <String, dynamic>{'albumId': '$albumId'});
     if (root.isEmpty) return null;
-    return _album(root);
+    return toAlbum(root);
   }
 
   /// 返回上游章节：index 为 1-based，title/duration 原样。
   Future<List<Map<String, dynamic>>> chapters(int albumId) async {
-    final root = await _get('/chapters', <String, dynamic>{'albumId': '$albumId'});
+    final root = await fetchJson('/chapters', <String, dynamic>{'albumId': '$albumId'});
     return (root['chapters'] as List? ?? const <dynamic>[])
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
@@ -126,7 +126,7 @@ class TingyouWebApi {
 
   /// - [chapterIdx] 上游 1-based 序号。
   Future<String> playUrl(int albumId, int chapterIdx) async {
-    final root = await _get('/play', <String, dynamic>{
+    final root = await fetchJson('/play', <String, dynamic>{
       'albumId': '$albumId',
       'chapterIdx': chapterIdx,
     });

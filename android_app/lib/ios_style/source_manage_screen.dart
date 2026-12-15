@@ -29,6 +29,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
     // v2.2.4：旧 qingting 不在可选清单展示，仅保留存量书架兼容。
     (id: SourceRegistry.ximalaya, name: '喜马拉雅', note: null),
     (id: SourceRegistry.wuyuQingting, name: '蜻蜓FM', note: null),
+    (id: SourceRegistry.children, name: '儿童', note: null),
     (
       id: SourceRegistry.importSource,
       name: '导入',
