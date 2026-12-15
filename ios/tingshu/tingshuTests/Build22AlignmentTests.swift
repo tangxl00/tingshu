@@ -291,7 +291,8 @@ final class SourceEnabledStoreGuardTests: XCTestCase {
         store.setEnabledGuarded(SourceRegistry.YTYSXS, false)
         store.setEnabledGuarded(SourceRegistry.XIMALAYA, false)
         store.setEnabledGuarded(SourceRegistry.WUYU_QINGTING, false)
-        // v2.2.5 后 5 源，关 B站、悦听、喜马拉雅与蜻蜓后只剩 tingyou，导入仍可自由关闭
+        store.setEnabledGuarded(SourceRegistry.TINGYOU_WEB, false)
+        // 新增听友FM网站后共 6 源；关掉其余 5 个搜索源后只剩 tingyou，导入仍可自由关闭
         XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.IMPORT, false),
                      "导入不受最后源保护")
         XCTAssertFalse(store.isEnabled(SourceRegistry.IMPORT))
