@@ -13,6 +13,7 @@ import 'qingting_api.dart';
 import 'source_registry.dart';
 import 'tingyou_api.dart';
 import 'ximalaya_api.dart';
+import 'tingyou_web_api.dart';
 import 'ytysxs_source.dart';
 
 class AggregateOutcome {
@@ -37,6 +38,7 @@ class SourceRouter {
     QingtingApi? qingting,
     QingtingApi? wuyuQingting,
     XimalayaApi? ximalaya,
+    TingyouWebApi? tingyouWeb,
     WuyuGateway? gateway,
     List<ImportedBook> Function()? importedBooks,
   })  : _tingyou = tingyou ?? TingYouApi(),
@@ -46,6 +48,7 @@ class SourceRouter {
         _wuyuQingting = wuyuQingting ??
             QingtingApi(source: SourceRegistry.wuyuQingting),
         _ximalaya = ximalaya ?? XimalayaApi(),
+        _tingyouWeb = tingyouWeb ?? TingyouWebApi(),
         _gateway = gateway ?? WuyuGateway(),
         _importedBooks = importedBooks;
 
@@ -55,6 +58,7 @@ class SourceRouter {
   final QingtingApi _qingting;
   final QingtingApi _wuyuQingting;
   final XimalayaApi _ximalaya;
+  final TingyouWebApi _tingyouWeb;
   final WuyuGateway _gateway;
   final List<ImportedBook> Function()? _importedBooks;
 
@@ -111,6 +115,8 @@ class SourceRouter {
         return _wuyuQingting.search(keyword);
       case SourceRegistry.ximalaya:
         return _ximalaya.search(keyword);
+      case SourceRegistry.tingyouWeb:
+        return (await _tingyouWeb.search(keyword)).items;
       case SourceRegistry.importSource:
         final kw = keyword.trim().toLowerCase();
         return (_importedBooks?.call() ?? const <ImportedBook>[])
@@ -182,6 +188,8 @@ class SourceRouter {
         return _wuyuQingting.detail(album.albumId);
       case SourceRegistry.ximalaya:
         return _ximalaya.detail(album.albumId);
+      case SourceRegistry.tingyouWeb:
+        return _tingyouWeb.detail(album.albumId);
       case SourceRegistry.importSource:
         final books = _importedBooks?.call() ?? const <ImportedBook>[];
         for (final b in books) {
@@ -230,6 +238,14 @@ class SourceRouter {
       case SourceRegistry.ximalaya:
         // v2.2.4：chapterId = trackId，index 0 基。
         return _ximalaya.chapters(album.albumId);
+      case SourceRegistry.tingyouWeb:
+        final rows = await _tingyouWeb.chapters(album.albumId);
+        return rows.asMap().entries.map((e) => AppChapter(
+              chapterId: (e.value['index'] as num?)?.toInt() ?? e.key + 1,
+              index: e.key,
+              title: '${e.value['title'] ?? ''}',
+              durationSec: (e.value['duration'] as num?)?.toInt(),
+            )).toList();
       case SourceRegistry.importSource:
         final books = _importedBooks?.call() ?? const <ImportedBook>[];
         for (final b in books) {
@@ -275,6 +291,9 @@ class SourceRouter {
       case SourceRegistry.wuyuQingting:
         final items = await _wuyuQingting.categoryBooks(categoryId);
         return (items: items, hasMore: false);
+      case SourceRegistry.tingyouWeb:
+        final r = await _tingyouWeb.categoryBooks(categoryId, page: page);
+        return (items: r.items, hasMore: r.hasMore);
       case SourceRegistry.ximalaya:
         final items = await _ximalaya.categoryBooks(categoryId, page: page);
         // 发现页增强：与 iOS 同步——每页固定 10 条，本页非空即允许继续翻页，
@@ -348,6 +367,11 @@ class SourceRouter {
           chapter.title,
           paid: chapter.paid,
         ));
+      case SourceRegistry.tingyouWeb:
+        // 上游 index 为 1-based；App Chapter.index 为 0-based。
+        return ResolvedAudio(
+          url: await _tingyouWeb.playUrl(album.albumId, chapter.index + 1),
+        );
       case SourceRegistry.ximalaya:
         if (chapter.paid) {
           final g = await _tryGateway(album.source, album.albumId, chapter.chapterId);

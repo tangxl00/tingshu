@@ -14,6 +14,8 @@ enum SourceRegistry {
     static let XIMALAYA = "ximalaya"
     /// v2.2.4：唔语蜻蜓FM 入口（复用已验证 qtfm.cn 链路；替换旧 QINGTING 可选入口）。
     static let WUYU_QINGTING = "wuyu_qingting"
+    /// v2.3.7：听友FM 网站音源（tingyoufm.com/listening-api，经自有云函数代理）。
+    static let TINGYOU_WEB = "tingyou_web"
 
     /// v2.1.3：发现页可选音源唯一真源（用户要求「加入音源后，要在发现页可以
     /// 进行音源的选择」，并写在代码里长期执行）。
@@ -22,7 +24,7 @@ enum SourceRegistry {
     /// FM 接入时漏掉下拉项，直到 v2.1.3 用户反馈才发现）。
     /// 与 Android SourceRegistry.discoverSources 必须逐项一致（守卫测试校验）。
     /// v2.2.4：旧 QINGTING 仅做存量兼容；面向用户的新音源为 XIMALAYA 与 WUYU_QINGTING。
-    static let discoverSources: [String] = [TINGYOU, BILI, YTYSXS, XIMALAYA, WUYU_QINGTING]
+    static let discoverSources: [String] = [TINGYOU, BILI, YTYSXS, XIMALAYA, WUYU_QINGTING, TINGYOU_WEB]
 
     /// v2.2.6：需授权码才显示的音源（喜马拉雅 / 蜻蜓FM）。
     static let gatedSources: Set<String> = [XIMALAYA, WUYU_QINGTING]
@@ -95,13 +97,15 @@ enum SourceRegistry {
         case QINGTING: return "蜻蜓FM" // 存量书架兼容，不在可选清单中展示
         case XIMALAYA: return "喜马拉雅"
         case WUYU_QINGTING: return "蜻蜓FM"
+        case TINGYOU_WEB: return "听友FM网站"
         default: return msrcSources[src]?.name ?? src
         }
     }
 
     static func isKnown(src: String) -> Bool {
         src == TINGYOU || msrcSources[src] != nil || src == BILI || src == YTYSXS ||
-            src == QINGTING || src == XIMALAYA || src == WUYU_QINGTING
+            src == QINGTING || src == XIMALAYA || src == WUYU_QINGTING ||
+            src == TINGYOU_WEB
     }
 
     static func configOf(src: String) -> MsrcSourceConfig? { msrcSources[src] }

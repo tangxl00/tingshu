@@ -215,6 +215,7 @@ final class AggregateSearchTests: XCTestCase {
             SourceRegistry.YTYSXS,
             SourceRegistry.XIMALAYA,
             SourceRegistry.WUYU_QINGTING,
+            SourceRegistry.TINGYOU_WEB,
         ])
         XCTAssertFalse(SourceEnabledStore.searchSources.contains(SourceRegistry.QINGTING),
                        "旧蜻蜓链路仅兼容存量书架，不参与搜索聚合")

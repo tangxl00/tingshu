@@ -13,9 +13,11 @@ class SourceRegistry {
   static const String ximalaya = 'ximalaya';
   /// v2.2.4：唔语蜻蜓FM 入口，复用已验证 qtfm.cn 链路。
   static const String wuyuQingting = 'wuyu_qingting';
+  /// v2.3.7：听友FM 网站音源（tingyoufm.com/listening-api，经自有云函数代理）。
+  static const String tingyouWeb = 'tingyou_web';
 
   static const List<String> searchSources = [
-    tingyou, bili, ytysxs, ximalaya, wuyuQingting
+    tingyou, bili, ytysxs, ximalaya, wuyuQingting, tingyouWeb
   ];
 
   /// v2.1.3：发现页可选音源唯一真源（用户要求「加入音源后，要在发现页可以
@@ -24,7 +26,7 @@ class SourceRegistry {
   /// _browseSources 里逐源手写 if（蜻蜓FM v2.0.13 接入时漏掉下拉项的教训）。
   /// 与 iOS SourceRegistry.discoverSources 必须逐项一致（守卫测试校验）。
   static const List<String> discoverSources = [
-    tingyou, bili, ytysxs, ximalaya, wuyuQingting
+    tingyou, bili, ytysxs, ximalaya, wuyuQingting, tingyouWeb
   ];
 
   /// v2.2.6：需授权码才显示的音源（喜马拉雅 / 蜻蜓FM）。
@@ -63,6 +65,8 @@ class SourceRegistry {
         return '喜马拉雅';
       case wuyuQingting:
         return '蜻蜓FM';
+      case tingyouWeb:
+        return '听友FM网站';
       case importSource:
         return '导入';
       default:
@@ -151,6 +155,19 @@ class DiscoverCatalog {
       DiscoverCategory('guoxue', '国学'),
       DiscoverCategory('lvyou', '旅游'),
       DiscoverCategory('ertongyingyu', '儿童英语'),
+    ],
+    // v2.3.7：上游 category/rank 的分类参数实测无效，分类走关键词搜索。
+    SourceRegistry.tingyouWeb: [
+      DiscoverCategory('novel', '有声小说'),
+      DiscoverCategory('children', '儿童故事'),
+      DiscoverCategory('history', '历史'),
+      DiscoverCategory('mystery', '悬疑推理'),
+      DiscoverCategory('xuanhuan', '玄幻'),
+      DiscoverCategory('wuxia', '武侠'),
+      DiscoverCategory('urban', '都市'),
+      DiscoverCategory('pingshu', '评书'),
+      DiscoverCategory('romance', '言情'),
+      DiscoverCategory('scifi', '科幻'),
     ],
   };
 

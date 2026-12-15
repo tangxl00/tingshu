@@ -58,6 +58,8 @@ actor SourceRouter {
             return try await QingtingAdapter.search(keyword: keyword, source: SourceRegistry.WUYU_QINGTING)
         case SourceRegistry.XIMALAYA:
             return try await XimalayaAdapter.search(keyword: keyword)
+        case SourceRegistry.TINGYOU_WEB:
+            return try await TingyouWebAdapter.search(keyword: keyword).items
         default:
             throw URLError(.unsupportedURL)
         }
@@ -87,6 +89,8 @@ actor SourceRouter {
             return try await QingtingAdapter.detail(albumId: albumId, source: SourceRegistry.WUYU_QINGTING)
         case SourceRegistry.XIMALAYA:
             return try await XimalayaAdapter.detail(albumId: albumId)
+        case SourceRegistry.TINGYOU_WEB:
+            return try await TingyouWebAdapter.detail(albumId: albumId)
         default:
             throw URLError(.unsupportedURL)
         }
@@ -142,6 +146,13 @@ actor SourceRouter {
                 Chapter(chapterId: t.trackId, index: idx,
                         title: t.title, durationSec: t.duration)
             }
+        case SourceRegistry.TINGYOU_WEB:
+            // 上游 index 为 1-based；App Chapter.index 为 0-based。
+            let rows = try await TingyouWebAdapter.chapters(albumId: albumId)
+            return rows.enumerated().map { idx, c in
+                Chapter(chapterId: Int64(c.index), index: idx,
+                        title: c.title ?? "", durationSec: c.duration)
+            }
         default:
             throw URLError(.unsupportedURL)
         }
@@ -181,6 +192,9 @@ actor SourceRouter {
             let albums = try await QingtingAdapter.categoryBooks(categoryId: categoryId,
                                                                   source: SourceRegistry.WUYU_QINGTING)
             return (albums, false)
+        case SourceRegistry.TINGYOU_WEB:
+            let r = try await TingyouWebAdapter.categoryBooks(categoryId: categoryId, page: page)
+            return (r.items, r.hasMore)
         case SourceRegistry.XIMALAYA:
             let albums = try await XimalayaAdapter.categoryBooks(categoryId: categoryId, page: page)
             // 发现页增强：喜马搜索每页固定 10 条，本页非空即允许继续翻页；

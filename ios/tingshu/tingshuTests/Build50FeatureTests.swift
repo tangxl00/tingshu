@@ -17,8 +17,8 @@ final class Build50FeatureTests: XCTestCase {
         XCTAssertEqual(DiscoverCatalog.sourceOptions.map(\.id),
                        [SourceRegistry.TINGYOU, SourceRegistry.BILI,
                         SourceRegistry.YTYSXS, SourceRegistry.XIMALAYA,
-                        SourceRegistry.WUYU_QINGTING],
-                       "发现页音源清单须为五源（v2.2.5）")
+                        SourceRegistry.WUYU_QINGTING, SourceRegistry.TINGYOU_WEB],
+                       "发现页音源清单须为六源（v2.3.7 新增听友FM网站）")
         XCTAssertFalse(DiscoverCatalog.sourceOptions.contains { $0.id == "yitingshu" },
                        "易听书已下架，不得出现在发现页音源清单")
         XCTAssertTrue(DiscoverCatalog.categories(for: "yitingshu").isEmpty,

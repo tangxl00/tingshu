@@ -23,6 +23,7 @@ enum DiscoverCatalog {
         // v2.2.4：喜马拉雅 + 唔语蜻蜓接入；旧 QINGTING 仅存量书架兼容，不进入可选清单。
         (SourceRegistry.XIMALAYA, "喜马拉雅"),
         (SourceRegistry.WUYU_QINGTING, "蜻蜓FM"),
+        (SourceRegistry.TINGYOU_WEB, "听友FM网站"),
     ]
 
     /// 不支持发现页的源（UI 显示提示而非空列表）
@@ -91,6 +92,20 @@ enum DiscoverCatalog {
                 DiscoverCategory(id: "guoxue", name: "国学"),
                 DiscoverCategory(id: "lvyou", name: "旅游"),
                 DiscoverCategory(id: "ertongyingyu", name: "儿童英语"),
+            ]
+        case SourceRegistry.TINGYOU_WEB:
+            // v2.3.7：上游 category/rank 的分类参数实测无效，分类走关键词搜索。
+            return [
+                DiscoverCategory(id: "novel", name: "有声小说"),
+                DiscoverCategory(id: "children", name: "儿童故事"),
+                DiscoverCategory(id: "history", name: "历史"),
+                DiscoverCategory(id: "mystery", name: "悬疑推理"),
+                DiscoverCategory(id: "xuanhuan", name: "玄幻"),
+                DiscoverCategory(id: "wuxia", name: "武侠"),
+                DiscoverCategory(id: "urban", name: "都市"),
+                DiscoverCategory(id: "pingshu", name: "评书"),
+                DiscoverCategory(id: "romance", name: "言情"),
+                DiscoverCategory(id: "scifi", name: "科幻"),
             ]
         default:
             return []

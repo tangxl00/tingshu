@@ -28,6 +28,7 @@ final class Build77FeatureTests: XCTestCase {
         XCTAssertFalse(DiscoverCatalog.sourceOptions.map(\.id).contains("qingting"))
         XCTAssertTrue(SourceEnabledStore.searchSources.contains("wuyu_qingting"))
         XCTAssertTrue(DiscoverCatalog.sourceOptions.map(\.id).contains("wuyu_qingting"))
+        XCTAssertTrue(DiscoverCatalog.sourceOptions.map(\.id).contains("tingyou_web"))
     }
 
     func testQingtingDiscoverCategories() {

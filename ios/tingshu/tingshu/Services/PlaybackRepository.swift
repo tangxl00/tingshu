@@ -157,6 +157,10 @@ final class PlaybackRepository: Sendable {
             }
             return try await XimalayaAdapter.playUrl(
                 albumId: albumId, trackId: track.trackId, title: track.title)
+        case SourceRegistry.TINGYOU_WEB:
+            // v2.3.7：chapterIdx 0-based → 上游 1-based；直链实时取不缓存。
+            return try await TingyouWebAdapter.playUrl(
+                albumId: albumId, chapterIdx: chapterIdx + 1)
         default:
             throw URLError(.unsupportedURL)
         }
