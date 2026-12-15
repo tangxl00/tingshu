@@ -101,19 +101,21 @@ final class AggregateSearchTests: XCTestCase {
             SourceRegistry.YTYSXS: [album(3, "悦听书", src: SourceRegistry.YTYSXS)],
             SourceRegistry.XIMALAYA: [album(4, "喜马拉雅书", src: SourceRegistry.XIMALAYA)],
             SourceRegistry.WUYU_QINGTING: [album(5, "蜻蜓书", src: SourceRegistry.WUYU_QINGTING)],
+            SourceRegistry.TINGYOU_WEB: [album(6, "听友网站书", src: SourceRegistry.TINGYOU_WEB)],
         ]
 
         let outcome = await AggregateSearcher(searcher: searcher, enabledStore: store)
             .search(keyword: "书")
 
         let expected: [String] = [SourceRegistry.TINGYOU, SourceRegistry.YTYSXS,
-                                  SourceRegistry.XIMALAYA, SourceRegistry.WUYU_QINGTING]
+                                  SourceRegistry.XIMALAYA, SourceRegistry.WUYU_QINGTING,
+                                  SourceRegistry.TINGYOU_WEB]
         XCTAssertEqual(Set(searcher.searchedSources), Set(expected),
-                       "v2.2.5 五源；关闭的源不参与搜索，参与集合仍 = 启用集")
-        XCTAssertEqual(searcher.searchedSources.count, 4, "每个启用源恰好搜索一次")
+                       "v2.3.7 六源；关闭的源不参与搜索，参与集合仍 = 启用集")
+        XCTAssertEqual(searcher.searchedSources.count, 5, "每个启用源恰好搜索一次")
         XCTAssertEqual(outcome.searchedSources, expected,
                        "outcome.searchedSources 仍为固定序（结果组装以固定序进行）")
-        XCTAssertEqual(outcome.albums.map(\.title), ["听友书", "悦听书", "喜马拉雅书", "蜻蜓书"],
+        XCTAssertEqual(outcome.albums.map(\.title), ["听友书", "悦听书", "喜马拉雅书", "蜻蜓书", "听友网站书"],
                        "关闭源的结果不出现")
         XCTAssertTrue(outcome.failedSourceNames.isEmpty)
         XCTAssertFalse(outcome.allFailed)
@@ -189,7 +191,7 @@ final class AggregateSearchTests: XCTestCase {
     /// 字段同轮摘除）。
     ///
     /// 全部参与源失败才 allFailed（对齐安卓 anySuccess 语义）。
-    /// v2.2.5：五源——关 B站后剩听友 + 悦听 + 喜马拉雅 + 蜻蜓，四者都失败才 allFailed。
+    /// v2.3.7：六源——关 B站后剩听友 + 悦听 + 喜马拉雅 + 蜻蜓 + 听友FM网站，五者都失败才 allFailed。
     func testAllFailedOnlyWhenEverySourceFailed() async {
         let store = makeStore()
         store.setEnabled(SourceRegistry.BILI, false)   // 关 B站
@@ -198,12 +200,13 @@ final class AggregateSearchTests: XCTestCase {
         searcher.failures[SourceRegistry.YTYSXS] = URLError(.timedOut)
         searcher.failures[SourceRegistry.XIMALAYA] = URLError(.timedOut)
         searcher.failures[SourceRegistry.WUYU_QINGTING] = URLError(.timedOut)
+        searcher.failures[SourceRegistry.TINGYOU_WEB] = URLError(.timedOut)
 
         let outcome = await AggregateSearcher(searcher: searcher, enabledStore: store)
             .search(keyword: "k")
         XCTAssertTrue(outcome.allFailed, "全部参与的源失败 → allFailed")
         XCTAssertEqual(Set(outcome.failedSourceNames),
-                       Set(["听友FM", "悦听", "喜马拉雅", "蜻蜓FM"]))
+                       Set(["听友FM", "悦听", "喜马拉雅", "蜻蜓FM", "听友FM网站"]))
     }
 
     /// searchSources 固定清单：v2.2.5 五源（听友FM / B站 / 悦听 / 喜马拉雅 / 蜻蜓FM），
@@ -259,6 +262,7 @@ final class SourceEnabledStoreGuardTests: XCTestCase {
         XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.YTYSXS, false))
         XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.XIMALAYA, false))
         XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.WUYU_QINGTING, false))
+        XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.TINGYOU_WEB, false))
         XCTAssertEqual(store.enabledSearchSources(), [SourceRegistry.TINGYOU])
 
         // 关最后一个：拒绝
@@ -273,6 +277,7 @@ final class SourceEnabledStoreGuardTests: XCTestCase {
         store.setEnabledGuarded(SourceRegistry.YTYSXS, false)
         store.setEnabledGuarded(SourceRegistry.XIMALAYA, false)
         store.setEnabledGuarded(SourceRegistry.WUYU_QINGTING, false)
+        store.setEnabledGuarded(SourceRegistry.TINGYOU_WEB, false)
         XCTAssertFalse(store.setEnabledGuarded(SourceRegistry.TINGYOU, false)) // 最后一个，拒绝
 
         XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.BILI, true), "重新启用B站允许")
