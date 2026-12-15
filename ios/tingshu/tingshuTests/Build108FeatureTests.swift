@@ -62,7 +62,7 @@ final class Build108FeatureTests: XCTestCase {
 
     func testLoadMoreDeduplicatesAcrossPagesOnBothPlatforms() throws {
         let ios = try Self.source("tingshu/UI/Discover/DiscoverViewModel.swift")
-        XCTAssertTrue(ios.contains("let seen = Set(albums.map(\.albumId))"),
+        XCTAssertTrue(ios.contains("let seen = Set(albums.map(\\.albumId))"),
                       "iOS 翻页去重被移除")
         XCTAssertTrue(ios.contains("result.items.filter { !seen.contains($0.albumId) }"))
         let android = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
