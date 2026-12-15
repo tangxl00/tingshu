@@ -2,8 +2,8 @@ import 'models.dart';
 import 'source_registry.dart';
 import 'tingyou_web_api.dart';
 
-/// 儿童独立音源（v2.3.8）：听友FM 儿童关键词（儿童故事 + 儿童）聚合结果，
-/// 数据源为自有云函数 GET /children?page=N。详情/章节/播放复用 TingyouWebApi。
+/// 儿童独立音源（v2.3.8）：听友FM 儿童关键词聚合结果，10 个分类各自映射关键词。
+/// 数据源为自有云函数 GET /children?page=N&category=X。详情/章节/播放复用 TingyouWebApi。
 class ChildrenPage {
   final List<AppAlbum> items;
   final bool hasMore;
@@ -26,10 +26,11 @@ class ChildrenApi {
     return int.tryParse('$v') ?? 0;
   }
 
-  /// 搜索/发现统一走 /children?page=N，关键词由服务端固定。
-  Future<ChildrenPage> search({int page = 1}) async {
+  /// 搜索/发现统一走 /children?page=N&category=X，关键词由服务端按分类固定。
+  Future<ChildrenPage> search({String category = 'recommend', int page = 1}) async {
     final root = await _web.fetchJson('/children', <String, dynamic>{
       'page': page < 1 ? 1 : page,
+      'category': category,
     });
     final rows = (root['albums'] as List? ?? const <dynamic>[])
         .whereType<Map>()
@@ -57,10 +58,15 @@ class ChildrenApi {
   Future<String> playUrl(int albumId, int chapterIdx) =>
       _web.playUrl(albumId, chapterIdx);
 
+  static const Set<String> categoryIds = <String>{
+    'recommend', 'tonghua', 'shuqian', 'shaoner', 'yuyan',
+    'huiben', 'erge', 'qinzi', 'qimeng', 'yingyu',
+  };
+
   Future<ChildrenPage> categoryBooks(String categoryId, {int page = 1}) async {
-    if (categoryId != 'recommend') {
+    if (!categoryIds.contains(categoryId)) {
       throw FormatException('unknown children category: $categoryId');
     }
-    return search(page: page);
+    return search(category: categoryId, page: page);
   }
 }

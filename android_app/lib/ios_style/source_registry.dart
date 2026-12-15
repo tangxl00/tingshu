@@ -13,7 +13,7 @@ class SourceRegistry {
   static const String ximalaya = 'ximalaya';
   /// v2.2.4：唔语蜻蜓FM 入口，复用已验证 qtfm.cn 链路。
   static const String wuyuQingting = 'wuyu_qingting';
-  /// v2.3.7：听友FM 网站音源（tingyoufm.com/listening-api，经自有云函数代理）。
+  /// v2.3.8：听友FM 网站音源（tingyoufm.com/listening-api，经自有云函数代理）。
   static const String tingyouWeb = 'tingyou_web';
   /// v2.3.8：儿童独立音源（听友FM 儿童故事 + 儿童 双关键词聚合）。
   static const String children = 'children';
@@ -160,10 +160,19 @@ class DiscoverCatalog {
       DiscoverCategory('lvyou', '旅游'),
       DiscoverCategory('ertongyingyu', '儿童英语'),
     ],
-    // v2.3.7：上游 category/rank 的分类参数实测无效，分类走关键词搜索。
-    // v2.3.8：儿童独立音源——/children 双关键词聚合，单一「推荐」分类。
+    // v2.3.8：上游 category/rank 的分类参数实测无效，分类走关键词搜索。
+    // v2.3.8 优化：儿童独立音源扩展为 10 个儿童分类，各自映射上游精准关键词。
     SourceRegistry.children: [
       DiscoverCategory('recommend', '推荐'),
+      DiscoverCategory('tonghua', '童话'),
+      DiscoverCategory('shuqian', '睡前故事'),
+      DiscoverCategory('shaoner', '少儿'),
+      DiscoverCategory('yuyan', '寓言'),
+      DiscoverCategory('huiben', '绘本'),
+      DiscoverCategory('erge', '儿歌'),
+      DiscoverCategory('qinzi', '亲子'),
+      DiscoverCategory('qimeng', '启蒙'),
+      DiscoverCategory('yingyu', '少儿英语'),
     ],
     SourceRegistry.tingyouWeb: [
       DiscoverCategory('novel', '有声小说'),

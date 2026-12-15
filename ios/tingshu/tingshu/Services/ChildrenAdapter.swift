@@ -1,7 +1,7 @@
 import Foundation
 
-/// 儿童独立音源（v2.3.8）：听友FM 儿童关键词（儿童故事 + 儿童）聚合结果，
-/// 数据源为自有云函数 GET /children?page=N（双关键词并发、按 id 去重、分页）。
+/// 儿童独立音源（v2.3.8）：听友FM 儿童关键词聚合结果，10 个分类各自映射关键词。
+/// 数据源为自有云函数 GET /children?page=N&category=X（按分类并发、按 id 去重、分页）。
 /// 详情/章节/播放与听友FM网站同源，复用 TingyouWebAdapter，仅 source 归属改为 children。
 enum ChildrenAdapter {
     static let source = SourceRegistry.CHILDREN
@@ -19,10 +19,11 @@ enum ChildrenAdapter {
         let total: Int
     }
 
-    /// 搜索/发现统一走 /children?page=N；keyword 由服务端固定为儿童双关键词。
-    static func search(page: Int = 1) async throws -> AlbumPage {
+    /// 搜索/发现统一走 /children?page=N&category=X；keyword 由服务端按分类固定。
+    static func search(category: String = "recommend", page: Int = 1) async throws -> AlbumPage {
         let data = try await TingyouWebAdapter.requestData("/children", query: [
             URLQueryItem(name: "page", value: String(max(1, page))),
+            URLQueryItem(name: "category", value: category),
         ])
         let r = try JSONDecoder().decode(ChildrenResponse.self, from: data)
         let items = (r.albums ?? []).map { TingyouWebAdapter.album($0, sourceOverride: source) }
@@ -44,9 +45,14 @@ enum ChildrenAdapter {
         try await TingyouWebAdapter.playUrl(albumId: albumId, chapterIdx: chapterIdx)
     }
 
-    /// 儿童音源单一「推荐」分类；其余分类 id 一律拒绝，避免伪装成通用搜索。
+    /// 10 个儿童分类（与云函数 CHILDREN_CATEGORIES 对齐）；未知 id 一律拒绝。
+    static let categoryIds: Set<String> = [
+        "recommend", "tonghua", "shuqian", "shaoner", "yuyan",
+        "huiben", "erge", "qinzi", "qimeng", "yingyu",
+    ]
+
     static func categoryBooks(categoryId: String, page: Int = 1) async throws -> AlbumPage {
-        guard categoryId == "recommend" else { throw URLError(.badURL) }
-        return try await search(page: page)
+        guard categoryIds.contains(categoryId) else { throw URLError(.badURL) }
+        return try await search(category: categoryId, page: page)
     }
 }

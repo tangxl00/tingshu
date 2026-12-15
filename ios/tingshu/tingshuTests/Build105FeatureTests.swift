@@ -1,7 +1,7 @@
 import XCTest
 @testable import tingshu
 
-/// v2.3.7 守卫：蜻蜓收费章走网关时，第三方 CDN 第二跳返回 401
+/// v2.3.8 守卫：蜻蜓收费章走网关时，第三方 CDN 第二跳返回 401
 ///（实测 errorno=2007「用户未购买」）曾被误判为 authInvalid → 清除用户正确的授权码，
 /// 导致喜马等其它音源跟着报「尚未设置授权码」。
 /// 修复：resolveToCdn 的 401 按「第几跳」区分——第一跳（网关本体）才是授权码问题，
@@ -61,15 +61,15 @@ final class Build105FeatureTests: XCTestCase {
 
     func testVersionLanding() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.3.7"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 106"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.3.8"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 107"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.3.7</string>"))
-        XCTAssertTrue(plist.contains("<string>106</string>"))
+        XCTAssertTrue(plist.contains("<string>2.3.8</string>"))
+        XCTAssertTrue(plist.contains("<string>107</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.3.7+55"))
+        XCTAssertTrue(pubspec.contains("version: 2.3.8+56"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.3.7'"))
+        XCTAssertTrue(meta.contains("version = '2.3.8'"))
     }
 
     // MARK: - 工具

@@ -113,7 +113,7 @@ final class AggregateSearchTests: XCTestCase {
                                   SourceRegistry.TINGYOU_WEB,
                                   SourceRegistry.CHILDREN]
         XCTAssertEqual(Set(searcher.searchedSources), Set(expected),
-                       "v2.3.7 六源；关闭的源不参与搜索，参与集合仍 = 启用集")
+                       "v2.3.8 六源；关闭的源不参与搜索，参与集合仍 = 启用集")
         XCTAssertEqual(searcher.searchedSources.count, 6, "每个启用源恰好搜索一次")
         XCTAssertEqual(outcome.searchedSources, expected,
                        "outcome.searchedSources 仍为固定序（结果组装以固定序进行）")

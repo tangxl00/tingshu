@@ -1,7 +1,7 @@
 import XCTest
 @testable import tingshu
 
-/// v2.3.7 守卫：听友FM 网站音源（tingyou_web）接入完整性。
+/// v2.3.8 守卫：听友FM 网站音源（tingyou_web）接入完整性。
 /// 双端同步：注册表 / 搜索源清单 / 发现页清单 / 五链路路由 / 分类映射 / 代理适配器。
 final class Build107FeatureTests: XCTestCase {
 

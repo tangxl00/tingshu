@@ -95,10 +95,21 @@ enum DiscoverCatalog {
                 DiscoverCategory(id: "ertongyingyu", name: "儿童英语"),
             ]
         case SourceRegistry.CHILDREN:
-            // v2.3.8：儿童独立音源——/children 双关键词聚合，单一「推荐」分类。
-            return [DiscoverCategory(id: "recommend", name: "推荐")]
+            // v2.3.8 优化：儿童独立音源扩展为 10 个儿童分类，各自映射上游精准关键词。
+            return [
+                DiscoverCategory(id: "recommend", name: "推荐"),
+                DiscoverCategory(id: "tonghua", name: "童话"),
+                DiscoverCategory(id: "shuqian", name: "睡前故事"),
+                DiscoverCategory(id: "shaoner", name: "少儿"),
+                DiscoverCategory(id: "yuyan", name: "寓言"),
+                DiscoverCategory(id: "huiben", name: "绘本"),
+                DiscoverCategory(id: "erge", name: "儿歌"),
+                DiscoverCategory(id: "qinzi", name: "亲子"),
+                DiscoverCategory(id: "qimeng", name: "启蒙"),
+                DiscoverCategory(id: "yingyu", name: "少儿英语"),
+            ]
         case SourceRegistry.TINGYOU_WEB:
-            // v2.3.7：上游 category/rank 的分类参数实测无效，分类走关键词搜索。
+            // v2.3.8：上游 category/rank 的分类参数实测无效，分类走关键词搜索。
             return [
                 DiscoverCategory(id: "novel", name: "有声小说"),
                 DiscoverCategory(id: "children", name: "儿童故事"),
