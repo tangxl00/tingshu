@@ -22,7 +22,8 @@ final class Build93FeatureTests: XCTestCase {
         XCTAssertEqual(search, [SourceRegistry.TINGYOU, SourceRegistry.BILI,
                                 SourceRegistry.YTYSXS, SourceRegistry.XIMALAYA,
                                 SourceRegistry.WUYU_QINGTING,
-                                SourceRegistry.TINGYOU_WEB])
+                                SourceRegistry.TINGYOU_WEB,
+                                SourceRegistry.CHILDREN])
         XCTAssertFalse(search.contains(SourceRegistry.QINGTING),
                        "旧 qingting 必须隐藏，不参与搜索聚合")
         XCTAssertEqual(SourceRegistry.discoverSources, search,
