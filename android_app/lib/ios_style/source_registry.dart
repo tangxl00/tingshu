@@ -155,14 +155,30 @@ class DiscoverCatalog {
       DiscoverCategory('qimeng', '启蒙'),
       DiscoverCategory('yingyu', '少儿英语'),
     ],
-    // v2.3.9：teller 分离源——上游组合关键词返回 0，分类退化为平台词搜索的分页。
+    // v2.3.9+：按上游 category_type 真实分布扩展（组合词搜索为 0，
+    // 平台词分页后客户端过滤；映射见 TingyouTellerApi.ximalayaTypes）。
     SourceRegistry.tingyouXimalaya: [
       DiscoverCategory('recommend', '推荐'),
       DiscoverCategory('new', '最新'),
+      DiscoverCategory('urban', '都市'),
+      DiscoverCategory('fantasy', '玄幻'),
+      DiscoverCategory('mystery', '悬疑'),
+      DiscoverCategory('apocalypse', '末世'),
+      DiscoverCategory('history', '历史'),
+      DiscoverCategory('romance', '言情'),
+      DiscoverCategory('military', '军事'),
+      DiscoverCategory('female', '女生'),
+      DiscoverCategory('love', '爱情'),
+      DiscoverCategory('xianxia', '仙侠'),
+      DiscoverCategory('other', '其它'),
     ],
+    // 蜻蜓 teller 命中仅 5 条（玄幻/言情/未分类），只列有数据的类。
     SourceRegistry.tingyouQingting: [
       DiscoverCategory('recommend', '推荐'),
       DiscoverCategory('new', '最新'),
+      DiscoverCategory('fantasy', '玄幻'),
+      DiscoverCategory('love', '言情'),
+      DiscoverCategory('other', '其它'),
     ],
     SourceRegistry.tingyouWeb: [
       DiscoverCategory('novel', '有声小说'),

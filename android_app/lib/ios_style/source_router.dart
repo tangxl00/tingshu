@@ -196,12 +196,24 @@ class SourceRouter {
           chapterCount: book.chapters?.length ?? book.pages,
         );
       case SourceRegistry.ytysxs:
-        final d = await _ytysxs.detail(album.albumId);
-        return album.copyWith(
-          title: d.title.isEmpty ? album.title : d.title,
-          coverUrl: d.cover ?? album.coverUrl,
-          intro: d.intro ?? album.intro,
-        );
+        // 悦听加速 #4：网络失败时用随包索引补标题/封面（零网络），标 available=false，
+        // 页面不再整块报错；章节区保留 loading / 错误态，用户可下拉重试。
+        try {
+          final d = await _ytysxs.detail(album.albumId);
+          return album.copyWith(
+            title: d.title.isEmpty ? album.title : d.title,
+            coverUrl: d.cover ?? album.coverUrl,
+            intro: d.intro ?? album.intro,
+          );
+        } catch (_) {
+          final row = await _ytysxs.indexRow(album.albumId);
+          if (row == null) rethrow;
+          return album.copyWith(
+            title: row.title.isEmpty ? album.title : row.title,
+            coverUrl: row.cover ?? album.coverUrl,
+            available: false,
+          );
+        }
       case SourceRegistry.qingting:
         return _qingting.detail(album.albumId);
       case SourceRegistry.wuyuQingting:
@@ -227,7 +239,7 @@ class SourceRouter {
     }
   }
 
-  Future<List<AppChapter>> chapters(AppAlbum album) async {
+  Future<List<AppChapter>> chapters(AppAlbum album, {bool forceRefresh = false}) async {
     switch (album.source) {
       case SourceRegistry.tingyou:
         return _tingyou.chapters(album.albumId);
@@ -246,7 +258,9 @@ class SourceRouter {
             .toList();
       case SourceRegistry.ytysxs:
         // v2.0.2：AudioIgniter playlist JSON → tracks（chapterId 用稳定序号）
-        final tracks = await _ytysxs.chapters(album.albumId);
+        // 悦听加速 #1：先命中内存/24h 磁盘缓存；下拉刷新先失效再重拉。
+        if (forceRefresh) await _ytysxs.invalidate(album.albumId);
+        final tracks = await _ytysxs.chapters(album.albumId, forceRefresh: forceRefresh);
         return tracks
             .asMap()
             .entries
@@ -334,10 +348,12 @@ class SourceRouter {
         final r = await _tingyouWeb.categoryBooks(categoryId, page: page);
         return (items: r.items, hasMore: r.hasMore);
       case SourceRegistry.tingyouXimalaya:
-        final r = await _tingyouXimalaya.search(page: page);
+        final r = await _tingyouXimalaya.categoryBooks(categoryId, page: page,
+          typeMap: TingyouTellerApi.ximalayaTypes, maxPages: 16);
         return (items: r.items, hasMore: r.hasMore);
       case SourceRegistry.tingyouQingting:
-        final r = await _tingyouQingting.search(page: page);
+        final r = await _tingyouQingting.categoryBooks(categoryId, page: page,
+          typeMap: TingyouTellerApi.qingtingTypes, maxPages: 1);
         return (items: r.items, hasMore: r.hasMore);
       case SourceRegistry.ximalaya:
         final items = await _ximalaya.categoryBooks(categoryId, page: page);

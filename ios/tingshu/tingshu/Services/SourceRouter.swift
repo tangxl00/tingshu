@@ -82,14 +82,23 @@ actor SourceRouter {
             // B站不从此入口取详情；详情在导入环节通过 biliAdapter.videoInfo 获取
             throw URLError(.unsupportedURL)
         case SourceRegistry.YTYSXS:
-            // v2.0.2：站点详情页解析 og:title/og:image/playlist 引用（带验证页检测）
-            let d = try await ytysxsAdapter.detail(albumId: albumId)
-            return Album(albumId: albumId, title: d.title, author: nil, teller: nil,
-                         coverUrl: d.cover, intro: d.intro,
-                         category: nil, categoryId: nil, type: nil, typeId: nil,
-                         status: nil, chapterCount: d.playlists.count, updatedAt: nil,
-                         playCount: nil, available: true,
-                         source: SourceRegistry.YTYSXS, detailPath: String(albumId))
+            // v2.0.2：站点详情页解析 og:title/og:image/playlist 引用（带验证页检测）。
+            // 悦听加速 #4：网络失败时用随包索引补标题/封面（零网络），标 available=false，
+            // 页面不再整块报错；章节区保留 loading / 错误态，用户可下拉重试。
+            do {
+                let d = try await ytysxsAdapter.detail(albumId: albumId)
+                return Album(albumId: albumId, title: d.title, author: nil, teller: nil,
+                             coverUrl: d.cover, intro: d.intro,
+                             category: nil, categoryId: nil, type: nil, typeId: nil,
+                             status: nil, chapterCount: d.playlists.count, updatedAt: nil,
+                             playCount: nil, available: true,
+                             source: SourceRegistry.YTYSXS, detailPath: String(albumId))
+            } catch {
+                if let row = await ytysxsAdapter.indexRow(bookId: albumId) {
+                    return Self.albumFromYtysxs(row, available: false)
+                }
+                throw error
+            }
         case SourceRegistry.QINGTING:
             return try await QingtingAdapter.detail(albumId: albumId, source: SourceRegistry.QINGTING)
         case SourceRegistry.WUYU_QINGTING:
@@ -111,7 +120,8 @@ actor SourceRouter {
 
     // MARK: - 章节列表
 
-    func chapters(src: String, albumId: Int64, detailPath: String? = nil) async throws -> [Chapter] {
+    func chapters(src: String, albumId: Int64, detailPath: String? = nil,
+                  forceRefresh: Bool = false) async throws -> [Chapter] {
         switch src {
         case SourceRegistry.TINGYOU:
             return try await albumRepository.chapters(albumId: albumId)
@@ -131,7 +141,9 @@ actor SourceRouter {
         case SourceRegistry.YTYSXS:
             // v2.0.2：AudioIgniter playlist JSON → tracks；chapterId 用稳定序号（0 基）。
             // 章节标题已含序号（第xxx集），UI 的 ChapterTitleFormatting 自动去重。
-            let tracks = try await ytysxsAdapter.chapters(albumId: albumId)
+            // 悦听加速 #1：先命中内存/24h 磁盘缓存；下拉刷新时先失效再重拉。
+            if forceRefresh { await ytysxsAdapter.invalidate(bookId: albumId) }
+            let tracks = try await ytysxsAdapter.chapters(albumId: albumId, forceRefresh: forceRefresh)
             guard !tracks.isEmpty else {
                 throw YtysxsAdapter.YtysxsUnavailableError(detail: "站点未返回章节")
             }
@@ -218,10 +230,10 @@ actor SourceRouter {
             let r = try await TingyouWebAdapter.categoryBooks(categoryId: categoryId, page: page)
             return (r.items, r.hasMore)
         case SourceRegistry.TINGYOU_XIMALAYA:
-            let r = try await TingyouTellerAdapter.Ximalaya.search(page: page)
+            let r = try await TingyouTellerAdapter.Ximalaya.categoryBooks(categoryId: categoryId, page: page)
             return (r.items, r.hasMore)
         case SourceRegistry.TINGYOU_QINGTING:
-            let r = try await TingyouTellerAdapter.Qingting.search(page: page)
+            let r = try await TingyouTellerAdapter.Qingting.categoryBooks(categoryId: categoryId, page: page)
             return (r.items, r.hasMore)
         case SourceRegistry.XIMALAYA:
             let albums = try await XimalayaAdapter.categoryBooks(categoryId: categoryId, page: page)
@@ -260,12 +272,13 @@ actor SourceRouter {
     }
 
     /// v2.0.2：本地索引行 → Album（albumId = 站点书 ID，detailPath 同为书 ID 字符串）。
-    private static func albumFromYtysxs(_ row: YtysxsAdapter.IndexRow) -> Album {
+    private static func albumFromYtysxs(_ row: YtysxsAdapter.IndexRow,
+                                        available: Bool = true) -> Album {
         Album(albumId: row.bookId, title: row.title, author: nil, teller: nil,
               coverUrl: row.cover, intro: nil,
               category: row.category, categoryId: nil, type: nil, typeId: nil,
               status: nil, chapterCount: nil, updatedAt: nil,
-              playCount: nil, available: true,
+              playCount: nil, available: available,
               source: SourceRegistry.YTYSXS, detailPath: String(row.bookId))
     }
 

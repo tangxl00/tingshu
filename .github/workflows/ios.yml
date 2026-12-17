@@ -264,7 +264,10 @@ jobs:
         working-directory: ios/tingshu
         run: xcodebuild -list -project tingshu.xcodeproj
 
-      # 模拟器测试 flaky：内置最多 3 次重试（换 simulator UDID + 重置），降低偶发失败。
+      # 模拟器测试 flaky：最多 3 次尝试，按失败类型分两条重试路径（v2.3.9 后优化）：
+      # - infra 抖动（background assertion）：换 simulator UDID + shutdown all，全量重跑；
+      # - 逻辑失败（断言红）：同 simulator 直接重跑失败用例（-only-test），不再无谓重置。
+      # 失败用例从 xcodebuild 日志提取（tools/ci_failed_tests.py），避免 xcresulttool 版本差异。
       # 该 job 为 continue-on-error，即使 3 次全败也不阻断 release（release 仅 needs build）。
       - name: Test (ad-hoc signed simulator, up to 3 attempts)
         if: success()
@@ -273,16 +276,22 @@ jobs:
           set -o pipefail
           attempt=1
           max=3
+          SIM_UDID=""
+          ONLY_ARGS=""
           while [ "$attempt" -le "$max" ]; do
             echo "===== simulator test attempt $attempt/$max ====="
-            # 每次重试重新挑选一个可用 simulator，避免卡死在某个损坏的运行时上
-            SIM_UDID=$(xcrun simctl list devices available | grep -E "iPhone" | head -n "$attempt" | tail -1 | sed -E 's/.*\(([A-F0-9a-f-]{36})\).*/\1/')
+            if [ -z "$SIM_UDID" ]; then
+              SIM_UDID=$(xcrun simctl list devices available | grep -E "iPhone" | head -n "$attempt" | tail -1 | sed -E 's/.*\(([A-F0-9a-f-]{36})\).*/\1/')
+            fi
             if [ -n "$SIM_UDID" ]; then
               DEST="id=$SIM_UDID"
             else
               DEST="platform=iOS Simulator,name=iPhone 16"
             fi
             echo "Test destination: $DEST (attempt $attempt)"
+            if [ -n "$ONLY_ARGS" ]; then
+              echo "Retry scope: $ONLY_ARGS"
+            fi
             set +e
             xcodebuild \
               -project tingshu.xcodeproj \
@@ -293,6 +302,7 @@ jobs:
               CODE_SIGN_IDENTITY="-" \
               CODE_SIGNING_REQUIRED=NO \
               CODE_SIGNING_ALLOWED=YES \
+              $ONLY_ARGS \
               test 2>&1 | tee "test-attempt-${attempt}.log"
             rc=${PIPESTATUS[0]}
             set -e
@@ -304,8 +314,22 @@ jobs:
             echo "===== test failed on attempt $attempt (rc=$rc) ====="
             attempt=$((attempt + 1))
             if [ "$attempt" -le "$max" ]; then
-              xcrun simctl shutdown all 2>/dev/null || true
-              sleep 5
+              LOG="test-attempt-$((attempt - 1)).log"
+              # infra 特征：模拟器服务抖动，换 UDID + 重置 + 全量重跑；
+              # 其余视为逻辑失败：保持 UDID，只重跑失败用例（解析不到则回退全量）。
+              if grep -qE "background assertion|connection to simulator|simulator .* is not available|Failed to get .* simulator" "$LOG"; then
+                echo "===== infra flaky detected: reset simulator, full rerun ====="
+                xcrun simctl shutdown all 2>/dev/null || true
+                SIM_UDID=""
+                ONLY_ARGS=""
+                sleep 5
+              else
+                echo "===== logic failure detected: rerun failed cases only ====="
+                FAILED_CASES=$(python3 ../../tools/ci_failed_tests.py "$LOG" || true)
+                if [ -n "$FAILED_CASES" ]; then
+                  ONLY_ARGS=$(echo "$FAILED_CASES" | tr '\n' ' ')
+                fi
+              fi
             fi
           done
           echo "::warning::All $max simulator test attempts failed (flaky); job is non-blocking."

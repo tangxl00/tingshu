@@ -226,6 +226,10 @@ struct AlbumScreen: View {
         .task {
             Task { await loadChapters() }
         }
+        // 悦听加速 #1：下拉强制失效磁盘缓存并重拉（其余音源等效普通重试）。
+        .refreshable {
+            await loadChapters(forceRefresh: true)
+        }
         // build 36 · 反馈 6 + build 54：章节列表就绪后定位——
         // 优先「本书正在播放的章」，其次「本书历史章」。
         .onChange(of: chapters) { _, _ in
@@ -356,13 +360,16 @@ struct AlbumScreen: View {
     }
 
     /// 多源章节加载（P0-3 / P1-10：复用容器内 SourceRouter，不再自建 APIClient）
-    private func loadChapters() async {
+    private func loadChapters(forceRefresh: Bool = false) async {
         guard let router = container?.sourceRouter else { return }
+        isLoading = true
+        loadError = nil
         do {
             chapters = try await router.chapters(
                 src: album.source,
                 albumId: album.albumId,
-                detailPath: album.detailPath)
+                detailPath: album.detailPath,
+                forceRefresh: forceRefresh)
         } catch let error as PaidChapterException {
             loadError = "该专辑为付费内容，已拦截"
         } catch let urlError as URLError where urlError.code == .cancelled {

@@ -19,6 +19,7 @@ import 'mine_screen.dart';
 import 'playback_manager.dart';
 import 'player_screen.dart';
 import 'shelf_screen.dart';
+import 'splash_screen.dart';
 import 'source_registry.dart';
 import 'source_router.dart';
 import 'storage.dart';
@@ -143,7 +144,8 @@ class TingYouApp extends StatelessWidget {
               brightness: Brightness.dark,
             ),
             themeMode: themeMode,
-            home: const HomeShell(),
+            // 开屏动态封面 3s，期间 bootstrap 已并行做更新检测 / 恢复播放 / 预热音源。
+            home: const LaunchSplash(child: HomeShell()),
           );
         },
       ),

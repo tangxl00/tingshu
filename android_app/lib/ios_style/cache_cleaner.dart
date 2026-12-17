@@ -22,6 +22,7 @@ class CacheCleaner {
   static const _dirNames = <String>[
     'chapter_audio_prefetch',
     'libCachedImageData',
+    'ytysxs_cache', // 悦听章节列表 24h 磁盘缓存；清后下次进书重拉
   ];
 
   Future<List<Directory>> _candidateDirs() async {

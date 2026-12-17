@@ -11,6 +11,8 @@ struct MineScreen: View {
     @State private var updateInfo: UpdateInfo?
     @State private var showUpdateDialog = false
     @State private var showDownloadURL = false
+    /// 自动检测结果在「我的」页只自动展开一次，避免每次进页重复打云函数。
+    @State private var didAutoPresentUpdate = false
     // v2.0.6：下载镜像选择（0 = 首选镜像，最后一个 = 原直链）
     @State private var mirrorIndex = 0
     @State private var showingMessage = false
@@ -145,6 +147,14 @@ struct MineScreen: View {
                     }
                     .buttonStyle(.pressable)
                     .disabled(checkingUpdate)
+
+                    // 自动检测 / 手动检查共用同一张页内卡片（对齐「读书」样式）：
+                    // 不再用遮罩弹窗，展开后就在「检查更新」行下方，可直接看到日志与三按钮。
+                    if showUpdateDialog, let info = updateInfo {
+                        updateDialog(info)
+                            .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
+                            .listRowBackground(Color.clear)
+                    }
                 }
 
                 Section("免责声明") {
@@ -156,7 +166,16 @@ struct MineScreen: View {
             // v2.0.0：去掉顶部大标题，内容整体上移
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
-            .onAppear { cacheBytes = CacheCleaner.cacheSizeBytes() }
+            .onAppear {
+                cacheBytes = CacheCleaner.cacheSizeBytes()
+                // 冷启动/开屏预加载已检测到新版本（红点），进入「我的」时展开卡片提示。
+                // 用户点过「暂不更新」的同版本不再自动展开；每个页面实例只自动展开一次。
+                if hasNewerVersion, !didAutoPresentUpdate,
+                   dismissedVersion != updateAvailableVersion, updateInfo == nil {
+                    didAutoPresentUpdate = true
+                    Task { await checkUpdate() }
+                }
+            }
         }
         .alert("检查更新", isPresented: $showingMessage) {
             Button("好", role: .cancel) {}
@@ -190,11 +209,6 @@ struct MineScreen: View {
             Button("好", role: .cancel) {}
         } message: {
             Text(cacheMessage)
-        }
-        .overlay {
-            if let info = updateInfo, showUpdateDialog {
-                updateDialog(info)
-            }
         }
     }
 
@@ -288,10 +302,9 @@ struct MineScreen: View {
         UIApplication.shared.open(url)
     }
 
+    /// 页内更新卡片（对齐「读书」）：不再用遮罩弹窗，直接展开在「检查更新」行下方。
     private func updateDialog(_ info: UpdateInfo) -> some View {
-        ZStack {
-            Color.black.opacity(0.38).ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
                 Text("发现新版本")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(.primary)
@@ -413,13 +426,10 @@ struct MineScreen: View {
                     }
                 }
                 .padding(.top, 8)
-            }
-            .padding(22)
-            .background(Color(uiColor: .systemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 22))
-            .padding(.horizontal, 28)
         }
-        .zIndex(100)
+        .padding(16)
+        .background(Color(uiColor: .secondarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
     func formatTime(_ ms: Int64) -> String {

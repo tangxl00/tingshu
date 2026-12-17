@@ -7,6 +7,7 @@ import Foundation
 /// 范围：
 /// - Caches/ChapterAudioPrefetch（后续章节音频预取，最大头）；
 /// - Caches/DiscoverCache（发现页分类缓存）；
+/// - Caches/YtysxsCache（悦听章节列表 24h 磁盘缓存；清后下次进书重拉，等价于强制刷新）；
 /// - URLCache.shared 的磁盘+内存缓存（封面图片，由 CoverImageCache 共用）。
 ///
 /// 设计要点：统计与清理走同一组目录，口径一致；删除失败静默跳过。
@@ -15,7 +16,7 @@ enum CacheCleaner {
 
     private static var cacheDirectories: [URL] {
         let base = fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        return ["ChapterAudioPrefetch", "DiscoverCache"].map {
+        return ["ChapterAudioPrefetch", "DiscoverCache", "YtysxsCache"].map {
             base.appendingPathComponent($0, isDirectory: true)
         }
     }

@@ -40,6 +40,8 @@ class _MineScreenState extends State<MineScreen> {
   UpdateResult? _updateResult;
   /// 是否展开检查更新面板（读书：页内展开而非遮罩弹窗）。
   bool _updatePanelOpen = false;
+  /// 自动检测结果只自动展开一次，避免每次进「我的」重复打云函数。
+  bool _didAutoPresentUpdate = false;
   /// 失败/无更新消息（面板内消息行，不再用 toast 一闪而过）。
   String _updateMessage = '';
   /// 当前选中的下载镜像索引。
@@ -72,7 +74,18 @@ class _MineScreenState extends State<MineScreen> {
     // v2.1.1：统一经 AutoUpdateChecker 读取（含 bootstrap 自动检测写入的标记）。
     await AutoUpdateChecker.instance.loadFlag();
     if (!mounted) return;
-    setState(() => _updateAvailableVersion = AutoUpdateChecker.instance.availableVersion.value);
+    final v = AutoUpdateChecker.instance.availableVersion.value;
+    setState(() => _updateAvailableVersion = v);
+    // 冷启动/开屏预加载已检测到新版本（红点）→ 进入「我的」自动展开页内卡片。
+    // 用户点过「暂不更新」的同版本不自动展开；每个页面实例只自动展开一次。
+    if (v.isNotEmpty && v != AppMeta.version && !_didAutoPresentUpdate) {
+      final prefs = await SharedPreferences.getInstance();
+      final dismissed = prefs.getString(_dismissedKey) ?? '';
+      if (dismissed != v && mounted) {
+        _didAutoPresentUpdate = true;
+        await _checkUpdate(context);
+      }
+    }
   }
 
   bool get _hasNewerVersion =>

@@ -121,11 +121,32 @@ enum DiscoverCatalog {
                 DiscoverCategory(id: "romance", name: "言情"),
                 DiscoverCategory(id: "scifi", name: "科幻"),
             ]
-        case SourceRegistry.TINGYOU_XIMALAYA, SourceRegistry.TINGYOU_QINGTING:
-            // v2.3.9：teller 分离源——上游组合关键词返回 0，分类退化为平台词搜索的分页。
+        case SourceRegistry.TINGYOU_XIMALAYA:
+            // v2.3.9+：按上游 category_type 真实分布扩展（组合词搜索返回 0，
+            // 只能用平台词分页后客户端过滤；映射见 TingyouTellerAdapter.ximalayaCategoryTypes）。
             return [
                 DiscoverCategory(id: "recommend", name: "推荐"),
                 DiscoverCategory(id: "new", name: "最新"),
+                DiscoverCategory(id: "urban", name: "都市"),
+                DiscoverCategory(id: "fantasy", name: "玄幻"),
+                DiscoverCategory(id: "mystery", name: "悬疑"),
+                DiscoverCategory(id: "apocalypse", name: "末世"),
+                DiscoverCategory(id: "history", name: "历史"),
+                DiscoverCategory(id: "romance", name: "言情"),
+                DiscoverCategory(id: "military", name: "军事"),
+                DiscoverCategory(id: "female", name: "女生"),
+                DiscoverCategory(id: "love", name: "爱情"),
+                DiscoverCategory(id: "xianxia", name: "仙侠"),
+                DiscoverCategory(id: "other", name: "其它"),
+            ]
+        case SourceRegistry.TINGYOU_QINGTING:
+            // 蜻蜓 teller 命中仅 5 条（玄幻/言情/未分类），只列有数据的类，不摆空 tab。
+            return [
+                DiscoverCategory(id: "recommend", name: "推荐"),
+                DiscoverCategory(id: "new", name: "最新"),
+                DiscoverCategory(id: "fantasy", name: "玄幻"),
+                DiscoverCategory(id: "love", name: "言情"),
+                DiscoverCategory(id: "other", name: "其它"),
             ]
         default:
             return []

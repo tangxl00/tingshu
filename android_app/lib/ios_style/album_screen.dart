@@ -35,10 +35,16 @@ class _AlbumScreenState extends State<AlbumScreen> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceRefresh = false}) async {
     final router = context.read<SourceRouter>();
+    if (forceRefresh && mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
-      final chapters = await router.chapters(widget.album);
+      final chapters = await router.chapters(widget.album, forceRefresh: forceRefresh);
       if (!mounted) return;
       final history = context.read<LocalStore>().historyFor(widget.album.key);
       var pos = 0;
@@ -163,7 +169,9 @@ class _AlbumScreenState extends State<AlbumScreen> {
     );
     return Scaffold(
       appBar: AppBar(title: Text(widget.album.title)),
-      body: ListView(
+      body: RefreshIndicator(
+        onRefresh: () => _load(forceRefresh: true),
+        child: ListView(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -364,6 +372,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
               ),
           ],
         ],
+        ),
       ),
     );
   }

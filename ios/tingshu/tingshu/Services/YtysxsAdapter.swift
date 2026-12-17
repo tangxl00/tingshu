@@ -12,13 +12,28 @@ import Foundation
 /// 稳定性约定（用户确认方案）：
 /// - 验证页检测：详情/章节返回内容命中 captcha 特征时抛 YtysxsUnavailableError，
 ///   UI 明确提示「暂不可用，可切换其他音源」，不把验证页当数据解析（避免误报「加载成功」）。
-/// - 缓存兜底：详情与章节进程内缓存，命中即返回；索引常驻随包，网络失败时分类/封面仍有数据。
+/// - 缓存兜底：详情与章节进程内缓存 + 章节列表落盘缓存（24h TTL），
+///   冷启动直接读盘，避免每次打开书都串行重拉详情页 + playlist JSON。
+/// - 预取：详情解析完成后后台预取章节，用户点目录时通常已命中，不阻塞 UI。
+/// - 传输：URLSession 默认发送 Accept-Encoding 并自动解压 gzip；
+///   悦听专用超时 8s / 连接重试 1 次，避免站点 SSL EOF 时拖到 45s+。
 /// - 合规底线：不识别/伪造验证码、不模拟滑块轨迹；仅访问站点公开页面与公开 JSON。
 actor YtysxsAdapter: Sendable {
 
     static let SRC = "ytysxs"
     static let BASE = "https://www.ytysxs.com"
     static let AUDIO_HOST = "mp3.ytysxs.top"
+
+    /// 悦听专用重试预算：站点偶发 SSL EOF / 502，全局 3 次尝试会把单次拖到 ~47s。
+    /// 这里只重试 1 次（共 2 次），退避 0.5s；超时在 fetchHtml 用 8s 覆盖全局 15s。
+    static let transportRetry = RetryConfig(
+        maxRetries: 0,
+        backoffSecs: [],
+        transportBackoffSecs: [0.5],
+        connectionMaxRetries: 1
+    )
+    static let requestTimeout: TimeInterval = 8
+    static let diskCacheTTLSeconds: TimeInterval = 24 * 3600
 
     /// 站点验证/反爬拦截特征（命中即视为「源暂不可用」，不做自动绕过）。
     static let antibotPatterns = [
@@ -55,7 +70,7 @@ actor YtysxsAdapter: Sendable {
         let playlists: [PlaylistRef]
     }
 
-    struct Track: Sendable, Equatable {
+    struct Track: Codable, Sendable, Equatable {
         let title: String
         let subtitle: String
         let audio: String
@@ -77,12 +92,16 @@ actor YtysxsAdapter: Sendable {
     private static let reTag = try! NSRegularExpression(pattern: #"<[^>]*>"#)
 
     private let apiClient: APIClient
+    private let diskCache: YtysxsDiskCache
     private var indexCache: [IndexRow]?
+    private var indexById: [Int64: IndexRow]?
     private var detailCache: [Int64: YtysxsDetail] = [:]
     private var tracksCache: [Int64: [Track]] = [:]
+    private var prefetchStarted: Set<Int64> = []
 
-    init(apiClient: APIClient) {
+    init(apiClient: APIClient, diskCache: YtysxsDiskCache? = nil) {
         self.apiClient = apiClient
+        self.diskCache = diskCache ?? YtysxsDiskCache()
     }
 
     // ---- 验证页检测（纯函数） ----
@@ -138,11 +157,19 @@ actor YtysxsAdapter: Sendable {
         guard let url = Bundle.main.url(forResource: "ytysxs_index", withExtension: "txt"),
               let raw = try? String(contentsOf: url, encoding: .utf8) else {
             indexCache = []
+            indexById = [:]
             return []
         }
         let rows = Self.parseIndex(raw)
         indexCache = rows
+        indexById = Dictionary(uniqueKeysWithValues: rows.map { ($0.bookId, $0) })
         return rows
+    }
+
+    /// 详情失败时的索引占位：标题/封面来自随包索引，无需网络。
+    func indexRow(bookId: Int64) -> IndexRow? {
+        _ = loadIndex()
+        return indexById?[bookId]
     }
 
     func search(keyword: String) -> [IndexRow] {
@@ -169,6 +196,8 @@ actor YtysxsAdapter: Sendable {
         }
         let detail = Self.parseDetailHtml(html)
         detailCache[albumId] = detail
+        // 详情已解析出 playlist 引用，后台预取章节；不阻塞当前调用。
+        schedulePrefetch(albumId: albumId)
         return detail
     }
 
@@ -198,20 +227,52 @@ actor YtysxsAdapter: Sendable {
 
     // ---- 章节 ----
 
-    func chapters(albumId: Int64) async throws -> [Track] {
-        if let cached = tracksCache[albumId] { return cached }
+    /// 章节列表：内存缓存 → 24h 磁盘缓存 → 网络（详情页 HTML + playlist JSON）。
+    /// forceRefresh 用于下拉刷新，跳过磁盘缓存并覆盖写入。
+    func chapters(albumId: Int64, forceRefresh: Bool = false) async throws -> [Track] {
+        if !forceRefresh, let cached = tracksCache[albumId] { return cached }
+        if !forceRefresh, let disk = diskCache.load(bookId: albumId, ttl: Self.diskCacheTTLSeconds) {
+            tracksCache[albumId] = disk
+            return disk
+        }
         let detail = try await detail(albumId: albumId)
         guard !detail.playlists.isEmpty else { return [] }
+        let tracks = try await fetchTracks(playlists: detail.playlists)
+        tracksCache[albumId] = tracks
+        diskCache.save(bookId: albumId, tracks: tracks)
+        return tracks
+    }
+
+    /// 串行拉取全部 playlist JSON（站点 AudioIgniter 接口，查询式 URL 可用；
+    /// REST 端点实测 401，不要改）。
+    private func fetchTracks(playlists: [PlaylistRef]) async throws -> [Track] {
         var out: [Track] = []
-        for pl in detail.playlists {
+        for pl in playlists {
             let body = try await fetchHtml(pl.url)
             guard !Self.isAntibot(body) else {
                 throw YtysxsUnavailableError(detail: "章节列表验证拦截")
             }
             out.append(contentsOf: Self.parseTracksJson(body))
         }
-        tracksCache[albumId] = out
         return out
+    }
+
+    /// 详情成功后立即预取，避免用户点目录时才串行等待。
+    /// 同一 albumId 只预取一次；失败静默（正式 chapters 调用仍会如实报错）。
+    private func schedulePrefetch(albumId: Int64) {
+        guard !prefetchStarted.contains(albumId) else { return }
+        prefetchStarted.insert(albumId)
+        Task { [weak self] in
+            guard let self else { return }
+            _ = try? await self.chapters(albumId: albumId)
+        }
+    }
+
+    /// 手动失效（下拉刷新入口）：清内存 + 磁盘，下次 chapters 走网络。
+    func invalidate(bookId: Int64) {
+        tracksCache[bookId] = nil
+        prefetchStarted.remove(bookId)
+        diskCache.remove(bookId: bookId)
     }
 
     /// AudioIgniter playlist JSON 解析（纯函数）：缺 title/audio 或 audio 为空的条目跳过。
@@ -260,8 +321,13 @@ actor YtysxsAdapter: Sendable {
 
     // ---- HTTP ----
 
+    /// 悦听专用：8s 超时 + 连接重试 1 次。URLSession 默认带 Accept-Encoding 并自动
+    /// 解压 gzip，这里不覆盖该头（实测站点 gzip 后 65KB → 约 10KB）。
     private func fetchHtml(_ url: String) async throws -> String {
-        try await apiClient.fetchHTML(url, headers: ["User-Agent": APIClient.browserUA])
+        try await apiClient.fetchHTML(url,
+                                      headers: ["User-Agent": APIClient.browserUA],
+                                      retry: Self.transportRetry,
+                                      timeout: Self.requestTimeout)
     }
 
     // ---- 纯函数工具 ----
@@ -282,5 +348,66 @@ actor YtysxsAdapter: Sendable {
 
     private static func decode(_ s: String) -> String {
         MsrcHtml.decodeHTMLEntities(s.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+}
+
+/// 悦听章节列表磁盘缓存（Caches/YtysxsCache/<bookId>.json）。
+/// 只存章节元数据（title/audio/cover），不含用户下载音频；可被 CacheCleaner 一并清理。
+final class YtysxsDiskCache: @unchecked Sendable {
+    private let dir: URL
+    private let lock = NSLock()
+
+    private struct Envelope: Codable {
+        let savedAt: TimeInterval
+        let tracks: [YtysxsAdapter.Track]
+    }
+
+    init(directory: URL? = nil) {
+        let base = directory ?? FileManager.default
+            .urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("YtysxsCache", isDirectory: true)
+        self.dir = base
+        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+    }
+
+    static func directoryURL() -> URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("YtysxsCache", isDirectory: true)
+    }
+
+    func load(bookId: Int64, ttl: TimeInterval) -> [YtysxsAdapter.Track]? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let data = try? Data(contentsOf: fileURL(bookId)),
+              let env = try? JSONDecoder().decode(Envelope.self, from: data),
+              Date().timeIntervalSince1970 - env.savedAt < ttl else { return nil }
+        return env.tracks
+    }
+
+    func save(bookId: Int64, tracks: [YtysxsAdapter.Track]) {
+        guard !tracks.isEmpty else { return }
+        let env = Envelope(savedAt: Date().timeIntervalSince1970, tracks: tracks)
+        guard let data = try? JSONEncoder().encode(env) else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        try? data.write(to: fileURL(bookId), options: .atomic)
+    }
+
+    func remove(bookId: Int64) {
+        lock.lock()
+        defer { lock.unlock() }
+        try? FileManager.default.removeItem(at: fileURL(bookId))
+    }
+
+    static func clearAll() {
+        let dir = directoryURL()
+        let fm = FileManager.default
+        for f in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] {
+            try? fm.removeItem(at: f)
+        }
+    }
+
+    private func fileURL(_ bookId: Int64) -> URL {
+        dir.appendingPathComponent("\(bookId).json")
     }
 }

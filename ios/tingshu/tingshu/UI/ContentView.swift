@@ -13,6 +13,8 @@ struct ContentView: View {
     /// v2.1.3：自动更新检测独立守卫——与原启动恢复守卫分离，避免恢复流程卡住
     /// 或 .task 被取消时连带丢失更新检测。
     @State private var didAutoCheckOnLaunch = false
+    /// 开屏动态封面（3s）：期间并行预热音源与检测更新，失败不阻塞进主页。
+    @State private var showSplash = true
     // v2.2.5：启动/回前台**不再主动弹更新弹窗**——只写「我的」红点标记，
     // 由用户主动进入「我的」→「检查更新」才展开面板（见 MineScreen）。
     /// v2.1.5：「我的」Tab 红点——与 MineScreen 同源的更新标记。
@@ -75,6 +77,12 @@ struct ContentView: View {
             .ignoresSafeArea(.keyboard)
 
             // v2.2.5：启动/回前台不再弹更新面板——红点引导用户主动进「我的」检查更新。
+            if showSplash {
+                SplashView {
+                    withAnimation { showSplash = false }
+                }
+                .zIndex(200)
+            }
         }
         .sheet(isPresented: $showPlayer) {
             PlayerScreen()
@@ -112,6 +120,12 @@ struct ContentView: View {
             }
         }
         .task {
+            // 开屏 3s 窗口内并行预热：更新检测 + 音源发现页第一页。
+            // 测试宿主跳过真网络，避免 CI 用例被预热请求拖慢/污染。
+            if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+               let container {
+                Task { await LaunchPreloader.run(container: container) }
+            }
             // v2.1.3：自动更新检测独立发起——原实现排在启动恢复调用之后，
             // 且共用 didRestoreOnLaunch 守卫：冷启动恢复要真网络拉章节，
             // 一旦卡住/失败，或 `.task` 被视图重渲染取消，检测即永久丢失（用户反馈

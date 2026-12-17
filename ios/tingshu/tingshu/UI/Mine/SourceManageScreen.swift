@@ -208,6 +208,10 @@ final class SourceManageModel {
                         _ = try await router.discoverCategory(src: id, categoryId: "521", page: 1)
                     case SourceRegistry.XIMALAYA:
                         _ = try await router.discoverCategory(src: id, categoryId: "novel", page: 1)
+                    case SourceRegistry.TINGYOU_XIMALAYA, SourceRegistry.TINGYOU_QINGTING:
+                        // v2.3.9：teller 分离源必须显式列出——此前落 default 直接 .failed，
+                        // 导致音源检测恒显示「不可用」（Android 同链路走 discoverCategory）。
+                        _ = try await router.discoverCategory(src: id, categoryId: "recommend", page: 1)
                     default:
                         return .failed
                     }

@@ -18,12 +18,19 @@ class TingyouWebPage {
   final List<AppAlbum> items;
   final bool hasMore;
   final int total;
+  /// v2.3.9+：albumId → 上游 category_type，供 teller 分离源做分类过滤。
+  /// 不改 AppAlbum 模型（避免 16 处构造点回归），仅本适配器链路携带。
+  final Map<int, String> categoryTypes;
 
   const TingyouWebPage({
     required this.items,
     required this.hasMore,
     required this.total,
+    this.categoryTypes = const <int, String>{},
   });
+
+  List<AppAlbum> filterByType(String type) =>
+      items.where((a) => (categoryTypes[a.albumId] ?? '未分类') == type).toList();
 }
 
 class TingyouWebApi {
@@ -96,11 +103,17 @@ class TingyouWebApi {
       'keyword': keyword,
       'page': page < 1 ? 1 : page,
     });
-    var rows = (root['albums'] as List? ?? const <dynamic>[])
+    final raw = (root['albums'] as List? ?? const <dynamic>[])
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    var rows = raw
         .map((m) => toAlbum(m, source: sourceOverride ?? SourceRegistry.tingyouWeb))
         .toList();
+    final types = <int, String>{
+      for (final m in raw)
+        _asInt(m['id']): (m['category_type'] as String?) ?? '未分类',
+    };
     if (tellerFilter != null && tellerFilter.isNotEmpty) {
       rows = rows.where((a) => (a.teller ?? '').contains(tellerFilter)).toList();
     }
@@ -111,6 +124,7 @@ class TingyouWebApi {
       items: rows,
       hasMore: hasMore,
       total: _asInt(root['total']),
+      categoryTypes: types,
     );
   }
 

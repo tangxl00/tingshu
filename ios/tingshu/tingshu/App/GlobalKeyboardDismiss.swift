@@ -25,19 +25,27 @@ extension UIWindow {
     }
 }
 
-/// 跳过命中文本输入控件的 tap：返回 false 表示 recognizer 不响应该触摸。
-private final class KeyboardDismissSkipTextInputs: NSObject, UIGestureRecognizerDelegate {
-    static let shared = KeyboardDismissSkipTextInputs()
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldReceive touch: UITouch) -> Bool {
-        guard let hitView = touch.view else { return true }
+/// 可单测的纯判定：命中视图链上是否含文本输入控件。
+/// 从 delegate 抽出，单元测试无需模拟器手势即可覆盖「点输入框不收、点其它收」的全部分支；
+/// UI 层用例缩为 smoke，不再承担逻辑覆盖（CI flaky 主因）。
+enum KeyboardDismissPolicy {
+    static func shouldDismissKeyboard(from hitView: UIView?) -> Bool {
         var current: UIView? = hitView
         while let view = current {
             if view is UITextField || view is UITextView { return false }
             current = view.superview
         }
         return true
+    }
+}
+
+/// 跳过命中文本输入控件的 tap：返回 false 表示 recognizer 不响应该触摸。
+private final class KeyboardDismissSkipTextInputs: NSObject, UIGestureRecognizerDelegate {
+    static let shared = KeyboardDismissSkipTextInputs()
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldReceive touch: UITouch) -> Bool {
+        KeyboardDismissPolicy.shouldDismissKeyboard(from: touch.view)
     }
 
     /// build 45 · CI 第一轮（反馈 4 修复）：并行识别——window 级 recognizer

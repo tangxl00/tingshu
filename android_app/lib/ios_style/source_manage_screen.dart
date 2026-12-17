@@ -93,6 +93,9 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
         return '521'; // v2.0.13：站点分类 JSON 探测（小说）
       case SourceRegistry.ximalaya:
         return 'novel'; // v2.2.4：分类名搜索探测
+      case SourceRegistry.tingyouXimalaya:
+      case SourceRegistry.tingyouQingting:
+        return 'recommend'; // v2.3.9：teller 分离源显式列出，避免后续分类扩展时错配
       default:
         return 'recommend';
     }

@@ -300,9 +300,14 @@ actor APIClient {
     }
 
     /// 浏览器 UA 的 GET，返回字符串体。headers 可覆盖默认（Referer / Cookie / xt 等）。
-    func fetchHTML(_ urlString: String, headers: [String: String] = [:], retry: RetryConfig = .standard) async throws -> String {
+    func fetchHTML(_ urlString: String, headers: [String: String] = [:],
+                   retry: RetryConfig = .standard,
+                   timeout: TimeInterval? = nil) async throws -> String {
         guard let url = URL(string: urlString) else { throw URLError(.badURL) }
         var req = URLRequest(url: url)
+        // 悦听等站点专用短超时（8s）：会话默认 15s 在 SSL EOF / 502 时会把单次拖到 45s+。
+        // 仅显式传入时覆盖，其余调用方行为不变。
+        if let timeout { req.timeoutInterval = timeout }
         for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
         if req.value(forHTTPHeaderField: "User-Agent") == nil {
             req.setValue(Self.browserUA, forHTTPHeaderField: "User-Agent")
