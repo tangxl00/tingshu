@@ -161,8 +161,8 @@ final class PlaybackRepository: Sendable {
             // v2.3.8：儿童音源与听友FM网站同源，播放链路一致。
             return try await ChildrenAdapter.playUrl(
                 albumId: albumId, chapterIdx: chapterIdx + 1)
-        case SourceRegistry.TINGYOU_WEB:
-            // v2.3.7：chapterIdx 0-based → 上游 1-based；直链实时取不缓存。
+        case SourceRegistry.TINGYOU_WEB, SourceRegistry.TINGYOU_XIMALAYA, SourceRegistry.TINGYOU_QINGTING:
+            // v2.3.7：chapterIdx 0-based → 上游 1-based；直链实时取不缓存。teller 分离源复用同源链路。
             return try await TingyouWebAdapter.playUrl(
                 albumId: albumId, chapterIdx: chapterIdx + 1)
         default:

@@ -15,6 +15,7 @@ import 'tingyou_api.dart';
 import 'ximalaya_api.dart';
 import 'tingyou_web_api.dart';
 import 'children_api.dart';
+import 'tingyou_teller_api.dart';
 import 'ytysxs_source.dart';
 
 class AggregateOutcome {
@@ -41,6 +42,8 @@ class SourceRouter {
     XimalayaApi? ximalaya,
     TingyouWebApi? tingyouWeb,
     ChildrenApi? children,
+    TingyouTellerApi? tingyouXimalaya,
+    TingyouTellerApi? tingyouQingting,
     WuyuGateway? gateway,
     List<ImportedBook> Function()? importedBooks,
   })  : _tingyou = tingyou ?? TingYouApi(),
@@ -52,6 +55,10 @@ class SourceRouter {
         _ximalaya = ximalaya ?? XimalayaApi(),
         _tingyouWeb = tingyouWeb ?? TingyouWebApi(),
         _children = children ?? ChildrenApi(),
+        _tingyouXimalaya = tingyouXimalaya ?? TingyouTellerApi(
+          source: SourceRegistry.tingyouXimalaya, keyword: '喜马拉雅', tellerToken: '喜马拉雅'),
+        _tingyouQingting = tingyouQingting ?? TingyouTellerApi(
+          source: SourceRegistry.tingyouQingting, keyword: '蜻蜓', tellerToken: '蜻蜓'),
         _gateway = gateway ?? WuyuGateway(),
         _importedBooks = importedBooks;
 
@@ -63,6 +70,8 @@ class SourceRouter {
   final XimalayaApi _ximalaya;
   final TingyouWebApi _tingyouWeb;
   final ChildrenApi _children;
+  final TingyouTellerApi _tingyouXimalaya;
+  final TingyouTellerApi _tingyouQingting;
   final WuyuGateway _gateway;
   final List<ImportedBook> Function()? _importedBooks;
 
@@ -124,6 +133,10 @@ class SourceRouter {
       case SourceRegistry.children:
         // 儿童音源关键词由服务端固定，忽略外部 keyword。
         return (await _children.search()).items;
+      case SourceRegistry.tingyouXimalaya:
+        return (await _tingyouXimalaya.search()).items;
+      case SourceRegistry.tingyouQingting:
+        return (await _tingyouQingting.search()).items;
       case SourceRegistry.importSource:
         final kw = keyword.trim().toLowerCase();
         return (_importedBooks?.call() ?? const <ImportedBook>[])
@@ -199,6 +212,10 @@ class SourceRouter {
         return _tingyouWeb.detail(album.albumId);
       case SourceRegistry.children:
         return _children.detail(album.albumId);
+      case SourceRegistry.tingyouXimalaya:
+        return _tingyouXimalaya.detail(album.albumId);
+      case SourceRegistry.tingyouQingting:
+        return _tingyouQingting.detail(album.albumId);
       case SourceRegistry.importSource:
         final books = _importedBooks?.call() ?? const <ImportedBook>[];
         for (final b in books) {
@@ -256,6 +273,8 @@ class SourceRouter {
               durationSec: (e.value['duration'] as num?)?.toInt(),
             )).toList();
       case SourceRegistry.tingyouWeb:
+      case SourceRegistry.tingyouXimalaya:
+      case SourceRegistry.tingyouQingting:
         final rows = await _tingyouWeb.chapters(album.albumId);
         return rows.asMap().entries.map((e) => AppChapter(
               chapterId: (e.value['index'] as num?)?.toInt() ?? e.key + 1,
@@ -313,6 +332,12 @@ class SourceRouter {
         return (items: r.items, hasMore: r.hasMore);
       case SourceRegistry.tingyouWeb:
         final r = await _tingyouWeb.categoryBooks(categoryId, page: page);
+        return (items: r.items, hasMore: r.hasMore);
+      case SourceRegistry.tingyouXimalaya:
+        final r = await _tingyouXimalaya.search(page: page);
+        return (items: r.items, hasMore: r.hasMore);
+      case SourceRegistry.tingyouQingting:
+        final r = await _tingyouQingting.search(page: page);
         return (items: r.items, hasMore: r.hasMore);
       case SourceRegistry.ximalaya:
         final items = await _ximalaya.categoryBooks(categoryId, page: page);
@@ -393,7 +418,9 @@ class SourceRouter {
           url: await _children.playUrl(album.albumId, chapter.index + 1),
         );
       case SourceRegistry.tingyouWeb:
-        // 上游 index 为 1-based；App Chapter.index 为 0-based。
+      case SourceRegistry.tingyouXimalaya:
+      case SourceRegistry.tingyouQingting:
+        // 上游 index 为 1-based；App Chapter.index 为 0-based。teller 分离源同源。
         return ResolvedAudio(
           url: await _tingyouWeb.playUrl(album.albumId, chapter.index + 1),
         );

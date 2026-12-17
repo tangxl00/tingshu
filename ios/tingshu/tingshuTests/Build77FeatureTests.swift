@@ -12,8 +12,8 @@ import XCTest
 final class Build77FeatureTests: XCTestCase {
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>107</string>"), "Info.plist CFBundleVersion 必须为 107")
-        XCTAssertTrue(plist.contains("<string>2.3.8</string>"), "CFBundleShortVersionString 维持 2.3.8")
+        XCTAssertTrue(plist.contains("<string>108</string>"), "Info.plist CFBundleVersion 必须为 108")
+        XCTAssertTrue(plist.contains("<string>2.3.9</string>"), "CFBundleShortVersionString 维持 2.3.9")
     }
 
     func testQingtingSourceRegistered() {
@@ -26,8 +26,9 @@ final class Build77FeatureTests: XCTestCase {
         // v2.2.5：旧 qingting 仅存量书架兼容，面向用户的选择项是 wuyu_qingting。
         XCTAssertFalse(SourceEnabledStore.searchSources.contains("qingting"))
         XCTAssertFalse(DiscoverCatalog.sourceOptions.map(\.id).contains("qingting"))
-        XCTAssertTrue(SourceEnabledStore.searchSources.contains("wuyu_qingting"))
-        XCTAssertTrue(DiscoverCatalog.sourceOptions.map(\.id).contains("wuyu_qingting"))
+        XCTAssertFalse(SourceEnabledStore.searchSources.contains("wuyu_qingting"),
+                       "v2.3.9 唔语蜻蜓源已移除，代码保留")
+        XCTAssertFalse(DiscoverCatalog.sourceOptions.map(\.id).contains("wuyu_qingting"))
         XCTAssertFalse(DiscoverCatalog.sourceOptions.map(\.id).contains("tingyou_web"),
                        "听友FM网站已从发现页下拉移除")
         XCTAssertTrue(SourceEnabledStore.searchSources.contains("tingyou_web"),

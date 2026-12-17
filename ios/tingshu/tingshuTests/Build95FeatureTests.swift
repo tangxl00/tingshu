@@ -105,6 +105,7 @@ final class Build95FeatureTests: XCTestCase {
         XCTAssertTrue(mine.contains("GatewayTokenStore.extractJWT(from: text)"),
                       "提交反馈时须识别授权码")
         XCTAssertTrue(mine.contains("授权码已保存，重启 App 后生效"), "须提示重启生效")
+        XCTAssertFalse(mine.contains("也可在此粘贴授权码"), "反馈框上方不再显示授权码提示文案")
         XCTAssertFalse(mine.contains("Section(\"授权码\")"), "不得再保留独立授权码入口")
         XCTAssertFalse(mine.contains("showGatewayInput"), "不得再保留独立授权码弹窗")
     }
@@ -132,6 +133,7 @@ final class Build95FeatureTests: XCTestCase {
         XCTAssertTrue(mine.contains("GatewayTokenStore.extractJWT(text)"),
                       "提交反馈时须识别授权码")
         XCTAssertTrue(mine.contains("授权码已保存，重启 App 后生效"), "须提示重启生效")
+        XCTAssertFalse(mine.contains("也可在此粘贴授权码"), "反馈框上方不再显示授权码提示文案")
         XCTAssertFalse(mine.contains("_configureGateway"), "不得再保留独立授权码入口")
     }
 
@@ -220,15 +222,15 @@ final class Build95FeatureTests: XCTestCase {
 
     func testVersionBumpTo226() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.3.8"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 107"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.3.9"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 108"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.3.8</string>"))
-        XCTAssertTrue(plist.contains("<string>107</string>"))
+        XCTAssertTrue(plist.contains("<string>2.3.9</string>"))
+        XCTAssertTrue(plist.contains("<string>108</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.3.8+56"))
+        XCTAssertTrue(pubspec.contains("version: 2.3.9+57"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.3.8'"))
+        XCTAssertTrue(meta.contains("version = '2.3.9'"))
     }
 
     // MARK: - 工具

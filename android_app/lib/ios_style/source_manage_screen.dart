@@ -26,10 +26,11 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
     (id: SourceRegistry.tingyou, name: '听友FM', note: null),
     (id: SourceRegistry.bili, name: 'B站', note: null),
     (id: SourceRegistry.ytysxs, name: '悦听', note: '本地索引'),
-    // v2.2.4：旧 qingting 不在可选清单展示，仅保留存量书架兼容。
-    (id: SourceRegistry.ximalaya, name: '喜马拉雅', note: null),
-    (id: SourceRegistry.wuyuQingting, name: '蜻蜓FM', note: null),
+    // v2.3.9：唔语解析源已移除（路由/适配器保留供存量书架与日后恢复）；
+    // 听友FM teller 分离源接替喜马拉雅 / 蜻蜓FM 位置。
     (id: SourceRegistry.children, name: '儿童', note: null),
+    (id: SourceRegistry.tingyouXimalaya, name: '喜马拉雅', note: null),
+    (id: SourceRegistry.tingyouQingting, name: '蜻蜓FM', note: null),
     (
       id: SourceRegistry.importSource,
       name: '导入',

@@ -14,8 +14,8 @@ final class Build81FeatureTests: XCTestCase {
 
     func testIOSDiscoverDerivesFromRegistry() throws {
         let reg = try Self.source("tingshu/Services/SourceRegistry.swift")
-        XCTAssertTrue(reg.contains("static let discoverSources: [String] = [TINGYOU, BILI, YTYSXS, XIMALAYA, WUYU_QINGTING, CHILDREN]"),
-                      "注册表须有发现页音源唯一真源，且包含 v2.3.8 六源")
+        XCTAssertTrue(reg.contains("static let discoverSources: [String] = [TINGYOU, BILI, YTYSXS, CHILDREN, TINGYOU_XIMALAYA, TINGYOU_QINGTING]"),
+                      "注册表须有发现页音源唯一真源，且包含 v2.3.9 六源")
         let src = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
         XCTAssertTrue(src.contains("SourceRegistry.discoverSources.compactMap"),
                       "下拉须从注册表派生，禁止逐源手写 if 分支（蜻蜓FM 遗漏教训）")
@@ -27,8 +27,8 @@ final class Build81FeatureTests: XCTestCase {
         let reg = try Self.source("../../android_app/lib/ios_style/source_registry.dart")
         XCTAssertTrue(reg.contains("static const List<String> discoverSources = ["),
                       "安卓注册表须有发现页音源唯一真源")
-        XCTAssertTrue(reg.contains("static const List<String> discoverSources = [\n    tingyou, bili, ytysxs, ximalaya, wuyuQingting, children\n  ];"),
-                      "安卓发现页清单须包含 v2.3.8 六源")
+        XCTAssertTrue(reg.contains("static const List<String> discoverSources = [\n    tingyou, bili, ytysxs, children, tingyouXimalaya, tingyouQingting\n  ];"),
+                      "安卓发现页清单须包含 v2.3.9 六源")
         let src = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
         XCTAssertTrue(src.contains("SourceRegistry.discoverSources"),
                       "下拉须从注册表派生，禁止逐源手写 if 分支")
@@ -40,10 +40,10 @@ final class Build81FeatureTests: XCTestCase {
     func testDiscoverSourceListsMatchBothPlatforms() throws {
         let ios = try Self.source("tingshu/Services/SourceRegistry.swift")
         let android = try Self.source("../../android_app/lib/ios_style/source_registry.dart")
-        for src in ["TINGYOU", "BILI", "YTYSXS", "XIMALAYA", "WUYU_QINGTING", "CHILDREN"] {
+        for src in ["TINGYOU", "BILI", "YTYSXS", "CHILDREN", "TINGYOU_XIMALAYA", "TINGYOU_QINGTING"] {
             XCTAssertTrue(ios.contains(src), "iOS 发现页清单缺 \(src)")
         }
-        for src in ["tingyou", "bili", "ytysxs", "ximalaya", "wuyuQingting", "children"] {
+        for src in ["tingyou", "bili", "ytysxs", "children", "tingyouXimalaya", "tingyouQingting"] {
             XCTAssertTrue(android.contains(src), "Android 发现页清单缺 \(src)")
         }
     }
@@ -117,10 +117,10 @@ final class Build81FeatureTests: XCTestCase {
 
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.3.8</string>"))
-        XCTAssertTrue(plist.contains("<string>107</string>"))
+        XCTAssertTrue(plist.contains("<string>2.3.9</string>"))
+        XCTAssertTrue(plist.contains("<string>108</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.3.8+56"))
+        XCTAssertTrue(pubspec.contains("version: 2.3.9+57"))
     }
 
     // MARK: - Helpers

@@ -1,16 +1,17 @@
 import XCTest
 @testable import tingshu
 
-/// v2.2.5 · build 94 守卫：
-/// 1. 双端接入喜马拉雅 + 唔语蜻蜓FM，旧 qingting 从所有用户可选清单隐藏；
-/// 2. 喜马拉雅非 v1 章节 / baseInfo reqId / AES-128-ECB 解密链路固化；
-/// 3. 双端发现页、音源管理、路由、播放、白名单逐项对齐；
+/// v2.3.9 守卫：
+/// 1. 唔语解析源 ximalaya / wuyu_qingting 从用户清单移除，常量/适配器/路由代码保留；
+/// 2. 听友FM 按 teller 分离喜马拉雅 / 蜻蜓FM，双端清单与链路对齐；
+/// 3. 喜马拉雅非 v1 章节 / baseInfo reqId / AES-128-ECB 解密链路固化；
 /// 4. 版本落点。
 final class Build93FeatureTests: XCTestCase {
 
     // MARK: - 音源注册与隐藏旧入口
 
-    func testNewSourcesRegisteredAndLegacyQingtingHidden() {
+    func testVisibleSourcesUseTellerSplitAndLegacyWuyuSourcesHidden() {
+        // 常量、显示名、isKnown 保留：日后恢复只需把两源加回清单。
         XCTAssertEqual(SourceRegistry.XIMALAYA, "ximalaya")
         XCTAssertEqual(SourceRegistry.WUYU_QINGTING, "wuyu_qingting")
         XCTAssertEqual(SourceRegistry.displayName(src: "ximalaya"), "喜马拉雅")
@@ -20,22 +21,27 @@ final class Build93FeatureTests: XCTestCase {
 
         let search = SourceEnabledStore.searchSources
         XCTAssertEqual(search, [SourceRegistry.TINGYOU, SourceRegistry.BILI,
-                                SourceRegistry.YTYSXS, SourceRegistry.XIMALAYA,
-                                SourceRegistry.WUYU_QINGTING,
-                                SourceRegistry.TINGYOU_WEB,
-                                SourceRegistry.CHILDREN])
+                                SourceRegistry.YTYSXS, SourceRegistry.TINGYOU_WEB,
+                                SourceRegistry.CHILDREN,
+                                SourceRegistry.TINGYOU_XIMALAYA,
+                                SourceRegistry.TINGYOU_QINGTING])
+        XCTAssertFalse(search.contains(SourceRegistry.XIMALAYA))
+        XCTAssertFalse(search.contains(SourceRegistry.WUYU_QINGTING))
         XCTAssertFalse(search.contains(SourceRegistry.QINGTING),
                        "旧 qingting 必须隐藏，不参与搜索聚合")
         XCTAssertEqual(SourceRegistry.discoverSources,
                        [SourceRegistry.TINGYOU, SourceRegistry.BILI, SourceRegistry.YTYSXS,
-                        SourceRegistry.XIMALAYA, SourceRegistry.WUYU_QINGTING,
-                        SourceRegistry.CHILDREN],
-                       "发现页下拉不含听友FM网站；两清单故意不同")
+                        SourceRegistry.CHILDREN, SourceRegistry.TINGYOU_XIMALAYA,
+                        SourceRegistry.TINGYOU_QINGTING],
+                       "发现页下拉不含听友FM网站与唔语解析源；两清单故意不同")
         XCTAssertTrue(search.contains(SourceRegistry.TINGYOU_WEB),
                       "听友FM网站仍参与搜索聚合")
-        XCTAssertFalse(DiscoverCatalog.sourceOptions.map(\.id).contains(SourceRegistry.QINGTING))
-        XCTAssertTrue(DiscoverCatalog.sourceOptions.map(\.id).contains(SourceRegistry.XIMALAYA))
-        XCTAssertTrue(DiscoverCatalog.sourceOptions.map(\.id).contains(SourceRegistry.WUYU_QINGTING))
+        let visibleOptions = DiscoverCatalog.sourceOptions.map(\.id)
+        XCTAssertFalse(visibleOptions.contains(SourceRegistry.QINGTING))
+        XCTAssertFalse(visibleOptions.contains(SourceRegistry.XIMALAYA))
+        XCTAssertFalse(visibleOptions.contains(SourceRegistry.WUYU_QINGTING))
+        XCTAssertTrue(visibleOptions.contains(SourceRegistry.TINGYOU_XIMALAYA))
+        XCTAssertTrue(visibleOptions.contains(SourceRegistry.TINGYOU_QINGTING))
     }
 
     func testXimalayaDiscoverCategoriesMatchAndroid() {
@@ -46,6 +52,38 @@ final class Build93FeatureTests: XCTestCase {
         XCTAssertEqual(cats.map(\.name),
                        ["有声小说", "广播剧", "评书", "儿童故事", "历史", "悬疑推理", "言情", "科幻",
                         "相声", "财经", "戏曲", "音乐", "科普", "国学", "旅游", "儿童英语"])
+    }
+
+    func testTellerSplitSourcesWiredOnBothPlatforms() throws {
+        let iosAdapter = try Self.source("tingshu/Services/TingyouTellerAdapter.swift")
+        XCTAssertTrue(iosAdapter.contains("static let keyword = \"喜马拉雅\""))
+        XCTAssertTrue(iosAdapter.contains("static let tellerToken = \"喜马拉雅\""))
+        XCTAssertTrue(iosAdapter.contains("static let keyword = \"蜻蜓\""))
+        XCTAssertTrue(iosAdapter.contains("static let tellerToken = \"蜻蜓\""))
+        let iosWeb = try Self.source("tingshu/Services/TingyouWebAdapter.swift")
+        XCTAssertTrue(iosWeb.contains("tellerFilter"))
+        XCTAssertTrue(iosWeb.contains("sourceOverride"))
+        let iosRouter = try Self.source("tingshu/Services/SourceRouter.swift")
+        XCTAssertTrue(iosRouter.contains("case SourceRegistry.TINGYOU_XIMALAYA:"))
+        XCTAssertTrue(iosRouter.contains("case SourceRegistry.TINGYOU_QINGTING:"))
+        XCTAssertTrue(iosRouter.contains(
+            "SourceRegistry.TINGYOU_WEB, SourceRegistry.TINGYOU_XIMALAYA, SourceRegistry.TINGYOU_QINGTING"))
+        let iosPlayback = try Self.source("tingshu/Services/PlaybackRepository.swift")
+        XCTAssertTrue(iosPlayback.contains(
+            "SourceRegistry.TINGYOU_WEB, SourceRegistry.TINGYOU_XIMALAYA, SourceRegistry.TINGYOU_QINGTING"))
+
+        let androidReg = try Self.source("../../android_app/lib/ios_style/source_registry.dart")
+        XCTAssertTrue(androidReg.contains("static const String tingyouXimalaya = 'tingyou_ximalaya'"))
+        XCTAssertTrue(androidReg.contains("static const String tingyouQingting = 'tingyou_qingting'"))
+        XCTAssertTrue(androidReg.contains(
+            "tingyou, bili, ytysxs, tingyouWeb, children, tingyouXimalaya, tingyouQingting"))
+        XCTAssertTrue(androidReg.contains(
+            "tingyou, bili, ytysxs, children, tingyouXimalaya, tingyouQingting"))
+        let androidAdapter = try Self.source("../../android_app/lib/ios_style/tingyou_teller_api.dart")
+        XCTAssertTrue(androidAdapter.contains("tellerFilter: tellerToken, sourceOverride: source"))
+        let androidRouter = try Self.source("../../android_app/lib/ios_style/source_router.dart")
+        XCTAssertTrue(androidRouter.contains("case SourceRegistry.tingyouXimalaya:"))
+        XCTAssertTrue(androidRouter.contains("case SourceRegistry.tingyouQingting:"))
     }
 
     // MARK: - 喜马拉雅适配器链路
@@ -97,17 +135,25 @@ final class Build93FeatureTests: XCTestCase {
         XCTAssertTrue(androidRouter.contains("XimalayaApi"))
     }
 
-    func testSourceManagementHidesLegacyQingting() throws {
+    func testSourceManagementUsesTellerSplitSources() throws {
         let ios = try Self.source("tingshu/UI/Mine/SourceManageScreen.swift")
-        XCTAssertTrue(ios.contains("Row(id: SourceRegistry.XIMALAYA"))
-        XCTAssertTrue(ios.contains("Row(id: SourceRegistry.WUYU_QINGTING"))
+        XCTAssertTrue(ios.contains("Row(id: SourceRegistry.TINGYOU_XIMALAYA"))
+        XCTAssertTrue(ios.contains("Row(id: SourceRegistry.TINGYOU_QINGTING"))
+        XCTAssertFalse(ios.contains("Row(id: SourceRegistry.XIMALAYA"),
+                       "唔语解析喜马拉雅已从音源管理移除，代码保留在仓库")
+        XCTAssertFalse(ios.contains("Row(id: SourceRegistry.WUYU_QINGTING"),
+                       "唔语解析蜻蜓FM已从音源管理移除，代码保留在仓库")
         XCTAssertFalse(ios.contains("Row(id: SourceRegistry.QINGTING"),
-                       "音源管理页不得再出现旧蜻蜓入口")
+                       "旧 qingting 也不得出现")
         let android = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")
-        XCTAssertTrue(android.contains("(id: SourceRegistry.ximalaya"))
-        XCTAssertTrue(android.contains("(id: SourceRegistry.wuyuQingting"))
+        XCTAssertTrue(android.contains("(id: SourceRegistry.tingyouXimalaya"))
+        XCTAssertTrue(android.contains("(id: SourceRegistry.tingyouQingting"))
+        XCTAssertFalse(android.contains("(id: SourceRegistry.ximalaya"),
+                       "唔语解析喜马拉雅已从音源管理移除，代码保留在仓库")
+        XCTAssertFalse(android.contains("(id: SourceRegistry.wuyuQingting"),
+                       "唔语解析蜻蜓FM已从音源管理移除，代码保留在仓库")
         XCTAssertFalse(android.contains("(id: SourceRegistry.qingting,"),
-                       "音源管理页不得再出现旧蜻蜓入口")
+                       "旧 qingting 也不得出现")
     }
 
     func testAndroidXimalayaAdapterMatchesIOSSurface() throws {
@@ -134,10 +180,10 @@ final class Build93FeatureTests: XCTestCase {
 
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>107</string>"),
-                      "Info.plist CFBundleVersion 必须为 107")
-        XCTAssertTrue(plist.contains("<string>2.3.8</string>"),
-                      "CFBundleShortVersionString 必须为 2.3.8")
+        XCTAssertTrue(plist.contains("<string>108</string>"),
+                      "Info.plist CFBundleVersion 必须为 108")
+        XCTAssertTrue(plist.contains("<string>2.3.9</string>"),
+                      "CFBundleShortVersionString 必须为 2.3.9")
     }
 
     // MARK: - 工具

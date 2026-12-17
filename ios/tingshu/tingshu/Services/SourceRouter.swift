@@ -63,6 +63,10 @@ actor SourceRouter {
         case SourceRegistry.CHILDREN:
             // v2.3.8：儿童音源关键词由服务端固定（儿童故事 + 儿童），忽略外部 keyword。
             return try await ChildrenAdapter.search(page: 1).items
+        case SourceRegistry.TINGYOU_XIMALAYA:
+            return try await TingyouTellerAdapter.Ximalaya.search().items
+        case SourceRegistry.TINGYOU_QINGTING:
+            return try await TingyouTellerAdapter.Qingting.search().items
         default:
             throw URLError(.unsupportedURL)
         }
@@ -96,6 +100,10 @@ actor SourceRouter {
             return try await TingyouWebAdapter.detail(albumId: albumId)
         case SourceRegistry.CHILDREN:
             return try await ChildrenAdapter.detail(albumId: albumId)
+        case SourceRegistry.TINGYOU_XIMALAYA:
+            return try await TingyouTellerAdapter.Ximalaya.detail(albumId: albumId)
+        case SourceRegistry.TINGYOU_QINGTING:
+            return try await TingyouTellerAdapter.Qingting.detail(albumId: albumId)
         default:
             throw URLError(.unsupportedURL)
         }
@@ -157,8 +165,8 @@ actor SourceRouter {
                 Chapter(chapterId: Int64(c.index), index: idx,
                         title: c.title ?? "", durationSec: c.duration)
             }
-        case SourceRegistry.TINGYOU_WEB:
-            // 上游 index 为 1-based；App Chapter.index 为 0-based。
+        case SourceRegistry.TINGYOU_WEB, SourceRegistry.TINGYOU_XIMALAYA, SourceRegistry.TINGYOU_QINGTING:
+            // 上游 index 为 1-based；App Chapter.index 为 0-based。teller 分离源复用同源链路。
             let rows = try await TingyouWebAdapter.chapters(albumId: albumId)
             return rows.enumerated().map { idx, c in
                 Chapter(chapterId: Int64(c.index), index: idx,
@@ -208,6 +216,12 @@ actor SourceRouter {
             return (r.items, r.hasMore)
         case SourceRegistry.TINGYOU_WEB:
             let r = try await TingyouWebAdapter.categoryBooks(categoryId: categoryId, page: page)
+            return (r.items, r.hasMore)
+        case SourceRegistry.TINGYOU_XIMALAYA:
+            let r = try await TingyouTellerAdapter.Ximalaya.search(page: page)
+            return (r.items, r.hasMore)
+        case SourceRegistry.TINGYOU_QINGTING:
+            let r = try await TingyouTellerAdapter.Qingting.search(page: page)
             return (r.items, r.hasMore)
         case SourceRegistry.XIMALAYA:
             let albums = try await XimalayaAdapter.categoryBooks(categoryId: categoryId, page: page)

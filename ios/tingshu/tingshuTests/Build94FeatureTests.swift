@@ -1,12 +1,12 @@
 import XCTest
 @testable import tingshu
 
-/// v2.2.5 · build 94 守卫（双端同步）：
+/// 历史 build 94 守卫 + v2.3.9 适配（双端同步）：
 /// 1. 启动/回前台不主动弹更新弹窗，仅写「我的」红点；用户主动点检查更新才弹面板；
-/// 2. 蜻蜓 wuyu_qingting 分类 source 不得被接口 URL 覆盖（章节 -1002 根因）；
+/// 2. 蜻蜓 wuyu_qingting 分类 source 不得被接口 URL 覆盖（章节 -1002 根因，代码保留）；
 /// 3. 喜马拉雅章节并发分页 + 不透出 cancelled；B站取证诊断限定 B站音源；
-/// 4. 音源管理「蜻蜓FM」去掉「(唔语链路)」备注；
-/// 5. 版本落点 2.2.5 / build 94 / Android 2.2.5+43。
+/// 4. 音源管理改用听友FM teller 分离源，备注为空且不再出现唔语链路文案；
+/// 5. 版本落点 2.3.9 / build 108 / Android 2.3.9+57。
 final class Build94FeatureTests: XCTestCase {
 
     // MARK: - 问题 1：启动不主动弹窗
@@ -107,29 +107,35 @@ final class Build94FeatureTests: XCTestCase {
 
     func testQingtingManageNoteRemoved() throws {
         let ios = try Self.source("tingshu/UI/Mine/SourceManageScreen.swift")
-        XCTAssertTrue(ios.contains("Row(id: SourceRegistry.WUYU_QINGTING, name: \"蜻蜓FM\", note: nil)"),
-                      "iOS 蜻蜓FM 备注须清空")
+        XCTAssertTrue(ios.contains(
+            "Row(id: SourceRegistry.TINGYOU_QINGTING, name: \"蜻蜓FM\", note: nil)"),
+                      "iOS 听友FM teller 分离的蜻蜓FM 备注须清空")
+        XCTAssertFalse(ios.contains("Row(id: SourceRegistry.WUYU_QINGTING"),
+                      "唔语解析蜻蜓FM 已从音源管理移除")
         XCTAssertFalse(ios.contains("唔语链路"))
 
         let android = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")
-        XCTAssertTrue(android.contains("name: '蜻蜓FM', note: null"),
-                      "Android 蜻蜓FM 备注须清空")
+        XCTAssertTrue(android.contains(
+            "id: SourceRegistry.tingyouQingting, name: '蜻蜓FM', note: null"),
+                      "Android 听友FM teller 分离的蜻蜓FM 备注须清空")
+        XCTAssertFalse(android.contains("(id: SourceRegistry.wuyuQingting"),
+                      "唔语解析蜻蜓FM 已从音源管理移除")
         XCTAssertFalse(android.contains("唔语链路"))
     }
 
     // MARK: - 版本
 
-    func testVersionBumpTo225() throws {
+    func testVersionBumpTo239() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.3.8"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 107"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.3.9"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 108"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.3.8</string>"))
-        XCTAssertTrue(plist.contains("<string>107</string>"))
+        XCTAssertTrue(plist.contains("<string>2.3.9</string>"))
+        XCTAssertTrue(plist.contains("<string>108</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.3.8+56"))
+        XCTAssertTrue(pubspec.contains("version: 2.3.9+57"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.3.8'"))
+        XCTAssertTrue(meta.contains("version = '2.3.9'"))
     }
 
     // MARK: - 工具

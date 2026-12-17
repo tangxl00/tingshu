@@ -16,8 +16,8 @@ final class Build50FeatureTests: XCTestCase {
     func testDiscoverCatalogMatchesPcThreeSourceBaseline() {
         XCTAssertEqual(DiscoverCatalog.sourceOptions.map(\.id),
                        [SourceRegistry.TINGYOU, SourceRegistry.BILI,
-                        SourceRegistry.YTYSXS, SourceRegistry.XIMALAYA,
-                        SourceRegistry.WUYU_QINGTING, SourceRegistry.CHILDREN],
+                        SourceRegistry.YTYSXS, SourceRegistry.CHILDREN,
+                        SourceRegistry.TINGYOU_XIMALAYA, SourceRegistry.TINGYOU_QINGTING],
                        "发现页下拉须为六源（听友FM网站从下拉移除，音源管理/搜索保留）")
         XCTAssertFalse(DiscoverCatalog.sourceOptions.contains { $0.id == "yitingshu" },
                        "易听书已下架，不得出现在发现页音源清单")
@@ -122,10 +122,10 @@ final class Build50FeatureTests: XCTestCase {
     /// Build29RegressionTests 守卫；此处复核 Info.plist）。
     func testBuild50Version() throws {
         let plist = try Self.loadSource("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>107</string>"),
-                      "Info.plist CFBundleVersion 必须为 107")
-        XCTAssertTrue(plist.contains("<string>2.3.8</string>"),
-                      "Info.plist CFBundleShortVersionString 维持 2.3.8")
+        XCTAssertTrue(plist.contains("<string>108</string>"),
+                      "Info.plist CFBundleVersion 必须为 108")
+        XCTAssertTrue(plist.contains("<string>2.3.9</string>"),
+                      "Info.plist CFBundleShortVersionString 维持 2.3.9")
     }
 
     /// v2.0.4 守卫：发现页音源下拉须包含悦听——v2.0.2 虽接通了

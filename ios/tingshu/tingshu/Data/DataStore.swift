@@ -180,10 +180,10 @@ final class SourceEnabledStore {
         SourceRegistry.TINGYOU,
         SourceRegistry.BILI,
         SourceRegistry.YTYSXS,
-        SourceRegistry.XIMALAYA,
-        SourceRegistry.WUYU_QINGTING,
         SourceRegistry.TINGYOU_WEB,
         SourceRegistry.CHILDREN,
+        SourceRegistry.TINGYOU_XIMALAYA,
+        SourceRegistry.TINGYOU_QINGTING,
     ]
 
     func isEnabled(_ src: String) -> Bool {

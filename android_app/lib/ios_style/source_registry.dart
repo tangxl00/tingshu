@@ -17,9 +17,14 @@ class SourceRegistry {
   static const String tingyouWeb = 'tingyou_web';
   /// v2.3.8：儿童独立音源（听友FM 儿童故事 + 儿童 双关键词聚合）。
   static const String children = 'children';
+  /// v2.3.9：听友FM 按 teller 分离的喜马拉雅/蜻蜓FM 音源。
+  static const String tingyouXimalaya = 'tingyou_ximalaya';
+  static const String tingyouQingting = 'tingyou_qingting';
 
+  /// v2.3.9：唔语解析源 ximalaya / wuyuQingting 已从清单移除（云手机搁置），
+  /// 适配器 / 路由 / 播放 / 常量全部保留，日后恢复只需把两常量加回本清单。
   static const List<String> searchSources = [
-    tingyou, bili, ytysxs, ximalaya, wuyuQingting, tingyouWeb, children
+    tingyou, bili, ytysxs, tingyouWeb, children, tingyouXimalaya, tingyouQingting
   ];
 
   /// v2.1.3：发现页可选音源唯一真源（用户要求「加入音源后，要在发现页可以
@@ -28,7 +33,7 @@ class SourceRegistry {
   /// _browseSources 里逐源手写 if（蜻蜓FM v2.0.13 接入时漏掉下拉项的教训）。
   /// 与 iOS SourceRegistry.discoverSources 必须逐项一致（守卫测试校验）。
   static const List<String> discoverSources = [
-    tingyou, bili, ytysxs, ximalaya, wuyuQingting, children
+    tingyou, bili, ytysxs, children, tingyouXimalaya, tingyouQingting
   ];
 
   /// v2.2.6：需授权码才显示的音源（喜马拉雅 / 蜻蜓FM）。
@@ -71,6 +76,10 @@ class SourceRegistry {
         return '听友FM网站';
       case children:
         return '儿童';
+      case tingyouXimalaya:
+        return '喜马拉雅';
+      case tingyouQingting:
+        return '蜻蜓FM';
       case importSource:
         return '导入';
       default:
@@ -130,36 +139,8 @@ class DiscoverCatalog {
       DiscoverCategory('3251', '脱口秀'),
       DiscoverCategory('3496', '评书'),
     ],
-    SourceRegistry.wuyuQingting: [
-      DiscoverCategory('521', '小说'),
-      DiscoverCategory('1599', '儿童故事'),
-      DiscoverCategory('3613', '文化'),
-      DiscoverCategory('529', '情感故事'),
-      DiscoverCategory('537', '教育'),
-      DiscoverCategory('531', '历史'),
-      DiscoverCategory('3251', '脱口秀'),
-      DiscoverCategory('3496', '评书'),
-    ],
-    // v2.2.4：喜马拉雅按站点分类名搜索（免签名），与 iOS DiscoverCatalog 一致。
-    // 发现页增强：扩至 16 类，与 iOS DiscoverCatalog / XimalayaAdapter 同步。
-    SourceRegistry.ximalaya: [
-      DiscoverCategory('novel', '有声小说'),
-      DiscoverCategory('radio', '广播剧'),
-      DiscoverCategory('pingshu', '评书'),
-      DiscoverCategory('children', '儿童故事'),
-      DiscoverCategory('history', '历史'),
-      DiscoverCategory('mystery', '悬疑推理'),
-      DiscoverCategory('romance', '言情'),
-      DiscoverCategory('scifi', '科幻'),
-      DiscoverCategory('xiangsheng', '相声'),
-      DiscoverCategory('caijing', '财经'),
-      DiscoverCategory('xiqu', '戏曲'),
-      DiscoverCategory('yinyue', '音乐'),
-      DiscoverCategory('kepu', '科普'),
-      DiscoverCategory('guoxue', '国学'),
-      DiscoverCategory('lvyou', '旅游'),
-      DiscoverCategory('ertongyingyu', '儿童英语'),
-    ],
+    // v2.3.9：唔语 wuyuQingting 入口已移除（保留 qingting 供存量书架路由）。
+    // v2.3.9：唔语 ximalaya 分类入口已移除（适配器/路由保留）。
     // v2.3.8：上游 category/rank 的分类参数实测无效，分类走关键词搜索。
     // v2.3.8 优化：儿童独立音源扩展为 10 个儿童分类，各自映射上游精准关键词。
     SourceRegistry.children: [
@@ -173,6 +154,15 @@ class DiscoverCatalog {
       DiscoverCategory('qinzi', '亲子'),
       DiscoverCategory('qimeng', '启蒙'),
       DiscoverCategory('yingyu', '少儿英语'),
+    ],
+    // v2.3.9：teller 分离源——上游组合关键词返回 0，分类退化为平台词搜索的分页。
+    SourceRegistry.tingyouXimalaya: [
+      DiscoverCategory('recommend', '推荐'),
+      DiscoverCategory('new', '最新'),
+    ],
+    SourceRegistry.tingyouQingting: [
+      DiscoverCategory('recommend', '推荐'),
+      DiscoverCategory('new', '最新'),
     ],
     SourceRegistry.tingyouWeb: [
       DiscoverCategory('novel', '有声小说'),

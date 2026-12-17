@@ -20,10 +20,10 @@ enum DiscoverCatalog {
         (SourceRegistry.TINGYOU, "听友FM"),
         (SourceRegistry.BILI, "B站"),
         (SourceRegistry.YTYSXS, "悦听"),
-        // v2.2.4：喜马拉雅 + 唔语蜻蜓接入；旧 QINGTING 仅存量书架兼容，不进入可选清单。
-        (SourceRegistry.XIMALAYA, "喜马拉雅"),
-        (SourceRegistry.WUYU_QINGTING, "蜻蜓FM"),
+        // v2.3.9：唔语解析源已从清单移除（代码保留）；听友FM 分离的喜马/蜻蜓接替其位置。
         (SourceRegistry.CHILDREN, "儿童"),
+        (SourceRegistry.TINGYOU_XIMALAYA, "喜马拉雅"),
+        (SourceRegistry.TINGYOU_QINGTING, "蜻蜓FM"),
     ]
 
     /// 不支持发现页的源（UI 显示提示而非空列表）
@@ -120,6 +120,12 @@ enum DiscoverCatalog {
                 DiscoverCategory(id: "pingshu", name: "评书"),
                 DiscoverCategory(id: "romance", name: "言情"),
                 DiscoverCategory(id: "scifi", name: "科幻"),
+            ]
+        case SourceRegistry.TINGYOU_XIMALAYA, SourceRegistry.TINGYOU_QINGTING:
+            // v2.3.9：teller 分离源——上游组合关键词返回 0，分类退化为平台词搜索的分页。
+            return [
+                DiscoverCategory(id: "recommend", name: "推荐"),
+                DiscoverCategory(id: "new", name: "最新"),
             ]
         default:
             return []

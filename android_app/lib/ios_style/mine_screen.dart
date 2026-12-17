@@ -355,7 +355,7 @@ class _MineScreenState extends State<MineScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('写下你的建议或问题，我们会通过 Telegram 收到。\n也可在此粘贴授权码（eyJ…），提交后本地保存，重启 App 生效。',
+              const Text('写下你的建议或问题，我们会通过 Telegram 收到。',
                   style: TextStyle(fontSize: 12)),
               const SizedBox(height: 10),
               TextField(

@@ -503,7 +503,7 @@ struct FeedbackComposerView: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
-                Text("写下你的建议或问题，我们会通过 Telegram 收到。\n也可在此粘贴授权码（eyJ…），提交后本地保存，重启 App 生效。")
+                Text("写下你的建议或问题，我们会通过 Telegram 收到。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 TextEditor(text: $draft)

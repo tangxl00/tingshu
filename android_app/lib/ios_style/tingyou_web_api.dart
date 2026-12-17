@@ -89,16 +89,21 @@ class TingyouWebApi {
   }
 
   /// 搜索（支持真实分页）。
-  Future<TingyouWebPage> search(String keyword, {int page = 1}) async {
+  /// v2.3.9：tellerFilter 非空时按 teller 包含匹配；sourceOverride 改写 Album.source。
+  Future<TingyouWebPage> search(String keyword, {int page = 1,
+    String? tellerFilter, String? sourceOverride}) async {
     final root = await fetchJson('/search', <String, dynamic>{
       'keyword': keyword,
       'page': page < 1 ? 1 : page,
     });
-    final rows = (root['albums'] as List? ?? const <dynamic>[])
+    var rows = (root['albums'] as List? ?? const <dynamic>[])
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
-        .map(toAlbum)
+        .map((m) => toAlbum(m, source: sourceOverride ?? SourceRegistry.tingyouWeb))
         .toList();
+    if (tellerFilter != null && tellerFilter.isNotEmpty) {
+      rows = rows.where((a) => (a.teller ?? '').contains(tellerFilter)).toList();
+    }
     final hasMore = root['has_more'] is bool
         ? root['has_more'] as bool
         : rows.isNotEmpty;

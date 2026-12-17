@@ -91,21 +91,29 @@ enum TingyouWebAdapter {
 
     // MARK: - 搜索
 
-    static func search(keyword: String, page: Int = 1) async throws -> AlbumPage {
+    /// v2.3.9：tellerFilter 非空时按 teller 字段包含匹配（上游 teller 形如「主播，喜马拉雅」）；
+    /// sourceOverride 非空时改写 Album.source，供 teller 分离音源复用同一代理链路。
+    static func search(keyword: String, page: Int = 1,
+                       tellerFilter: String? = nil,
+                       sourceOverride: String? = nil) async throws -> AlbumPage {
         let data = try await requestData("/search", query: [
             URLQueryItem(name: "keyword", value: keyword),
             URLQueryItem(name: "page", value: String(max(1, page))),
         ])
         let r = try JSONDecoder().decode(SearchResponse.self, from: data)
-        let items = (r.albums ?? []).map { album($0) }
+        var items = (r.albums ?? []).map { album($0, sourceOverride: sourceOverride) }
+        if let token = tellerFilter, !token.isEmpty {
+            items = items.filter { ($0.teller ?? "").contains(token) }
+        }
         return AlbumPage(items: items, hasMore: r.has_more ?? !items.isEmpty,
                          total: r.total ?? items.count)
     }
 
     // MARK: - 详情
 
-    static func detail(albumId: Int64) async throws -> Album {
-        return album(try await detailDTO(albumId: albumId))
+    /// v2.3.9：sourceOverride 供 teller 分离音源改写 Album.source。
+    static func detail(albumId: Int64, sourceOverride: String? = nil) async throws -> Album {
+        return album(try await detailDTO(albumId: albumId), sourceOverride: sourceOverride)
     }
 
     /// v2.3.8：供儿童独立音源复用详情 DTO（source 归属由调用方映射）。

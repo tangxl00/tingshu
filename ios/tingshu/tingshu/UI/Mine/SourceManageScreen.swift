@@ -120,10 +120,11 @@ final class SourceManageModel {
         Row(id: SourceRegistry.TINGYOU, name: "听友FM", note: nil),
         Row(id: SourceRegistry.BILI, name: "B站", note: nil),
         Row(id: SourceRegistry.YTYSXS, name: "悦听", note: "本地索引"),
-        // v2.2.4：旧 QINGTING 不在可选清单展示，仅保留存量书架兼容。
-        Row(id: SourceRegistry.XIMALAYA, name: "喜马拉雅", note: nil),
-        Row(id: SourceRegistry.WUYU_QINGTING, name: "蜻蜓FM", note: nil),
+        // v2.3.9：唔语解析源 XIMALAYA / WUYU_QINGTING 已从清单移除（路由/适配器保留供存量书架与日后恢复）。
+        // 听友FM teller 分离源接替喜马拉雅 / 蜻蜓FM 位置。
         Row(id: SourceRegistry.CHILDREN, name: "儿童", note: nil),
+        Row(id: SourceRegistry.TINGYOU_XIMALAYA, name: "喜马拉雅", note: nil),
+        Row(id: SourceRegistry.TINGYOU_QINGTING, name: "蜻蜓FM", note: nil),
         Row(id: SourceRegistry.IMPORT, name: "导入", note: "不参与搜索与检测"),
     ]
 
