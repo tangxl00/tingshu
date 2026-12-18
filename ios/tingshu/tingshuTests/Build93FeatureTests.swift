@@ -38,8 +38,8 @@ final class Build93FeatureTests: XCTestCase {
         XCTAssertTrue(visibleOptions.contains(SourceRegistry.QINGTING))
         XCTAssertFalse(visibleOptions.contains(SourceRegistry.XIMALAYA))
         XCTAssertFalse(visibleOptions.contains(SourceRegistry.WUYU_QINGTING))
-        XCTAssertFalse(visibleOptions.contains(SourceRegistry.TINGYOU_XIMALAYA)),
-                      "v2.4.1 teller 喜马入口已移除，存量路由保留"
+        XCTAssertFalse(visibleOptions.contains(SourceRegistry.TINGYOU_XIMALAYA),
+                      "v2.4.1 teller 喜马入口已移除，存量路由保留")
         XCTAssertTrue(visibleOptions.contains(SourceRegistry.QINGTING))
     }
 
