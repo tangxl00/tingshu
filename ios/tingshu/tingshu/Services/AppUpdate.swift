@@ -177,6 +177,11 @@ enum AppUpdate {
         var request = URLRequest(url: url)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("TingYou/\(UpdateInfo.currentVersion)", forHTTPHeaderField: "User-Agent")
+        // v2.4.4：仅对自有云函数上报匿名设备标识；GitHub 官方/代理源不带。
+        // 云函数侧只存 SHA-256 摘要，原始 UUID 不出本机。
+        if url.contains("1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com") {
+            request.setValue(DeviceIdStore.current, forHTTPHeaderField: "X-Device-Id")
+        }
         request.timeoutInterval = 10
 
         let (data, response) = try await URLSession.shared.data(for: request)

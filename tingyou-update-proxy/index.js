@@ -9,6 +9,7 @@
 // v3：计数写入迁到独立分支 proxy-stats，main 不再产生计数 commit，彻底与 CI 解耦。
 
 const https = require('https');
+const crypto = require('crypto');
 
 const REPO_OWNER = 'tangxl00';
 const REPO_NAME = 'tingshu';
@@ -59,12 +60,25 @@ let cache = { data: null, ts: 0 };
 // 计数状态：pendingDelta 是尚未写回 GitHub 的增量，writeQueue 串行化写入。
 let pendingDelta = 0;
 let pendingDays = {};        // { 'YYYY-MM-DD': n } 尚未写回的按日增量
+// v2.4.4：匿名设备去重。只存 SHA-256 摘要（前 16 位 hex），无原始 UUID。
+let pendingDevices = {};     // { 'YYYY-MM-DD': Set<hash> } 当日上报设备摘要
+let pendingKnown = new Set();  // 累计设备摘要（去重后写回 knownDevices）
 let writeQueue = Promise.resolve();
 let lastStatsError = null;
 let lastWriteAt = 0;
 
 function todayCN() {
   return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+// v2.4.4：设备摘要。原始 UUID 永不写盘、不出本机；只留 16 位 hex 摘要。
+function hashDevice(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  try {
+    return crypto.createHash('sha256').update(raw).digest('hex').slice(0, 16);
+  } catch (e) {
+    return '';
+  }
 }
 
 function githubRequest(method, url, bodyObj) {
@@ -104,7 +118,10 @@ function githubRequest(method, url, bodyObj) {
 }
 
 function defaultStats() {
-  return { total: 0, days: {}, startedAt: new Date().toISOString(), sha: null };
+  return {
+    total: 0, days: {}, devices: {}, newDevices: {}, knownDevices: [],
+    startedAt: new Date().toISOString(), sha: null
+  };
 }
 
 async function loadStats() {
@@ -114,6 +131,9 @@ async function loadStats() {
     return {
       total: Number(content.total) || 0,
       days: (content.days && typeof content.days === 'object') ? content.days : {},
+      devices: (content.devices && typeof content.devices === 'object') ? content.devices : {},
+      newDevices: (content.newDevices && typeof content.newDevices === 'object') ? content.newDevices : {},
+      knownDevices: Array.isArray(content.knownDevices) ? content.knownDevices : [],
       startedAt: content.startedAt || new Date().toISOString(),
       sha: file.sha
     };
@@ -138,6 +158,9 @@ async function saveStats(snapshot) {
     content: Buffer.from(JSON.stringify({
       total: snapshot.total,
       days: snapshot.days,
+      devices: snapshot.devices || {},
+      newDevices: snapshot.newDevices || {},
+      knownDevices: snapshot.knownDevices || [],
       startedAt: snapshot.startedAt,
       updatedAt: new Date().toISOString()
     }, null, 2)).toString('base64')
@@ -153,15 +176,41 @@ function flushStats() {
     if (pendingDelta <= 0) return;
     const takeDelta = pendingDelta;
     const takeDays = Object.assign({}, pendingDays);
+    const takeDevices = {};
+    for (const d of Object.keys(pendingDevices)) {
+      takeDevices[d] = new Set(pendingDevices[d]);
+    }
+    const takeKnown = new Set(pendingKnown);
     try {
       const base = await loadStats();
       const days = Object.assign({}, base.days);
       for (const d of Object.keys(takeDays)) {
         days[d] = (Number(days[d]) || 0) + takeDays[d];
       }
+      // v2.4.4：合并设备摘要；按天去重得 DAU，按全量去重得累计设备数。
+      const devices = Object.assign({}, base.devices);
+      const newDevices = Object.assign({}, base.newDevices);
+      const knownSet = new Set(base.knownDevices);
+      for (const d of Object.keys(takeDevices)) {
+        const set = new Set(Array.isArray(devices[d]) ? devices[d] : []);
+        let added = 0;
+        for (const h of takeDevices[d]) {
+          set.add(h);
+          if (!knownSet.has(h)) {
+            knownSet.add(h);
+            added += 1;
+          }
+        }
+        devices[d] = Array.from(set);
+        newDevices[d] = (Number(newDevices[d]) || 0) + added;
+      }
+      for (const h of takeKnown) knownSet.add(h);
       await saveStats({
         total: (Number(base.total) || 0) + takeDelta,
         days,
+        devices,
+        newDevices,
+        knownDevices: Array.from(knownSet),
         startedAt: base.startedAt
       });
       pendingDelta -= takeDelta;
@@ -169,6 +218,11 @@ function flushStats() {
         pendingDays[d] = (pendingDays[d] || 0) - takeDays[d];
         if (pendingDays[d] <= 0) delete pendingDays[d];
       }
+      for (const d of Object.keys(takeDevices)) {
+        for (const h of takeDevices[d]) pendingDevices[d].delete(h);
+        if (pendingDevices[d].size === 0) delete pendingDevices[d];
+      }
+      for (const h of takeKnown) pendingKnown.delete(h);
       lastWriteAt = Date.now();
       lastStatsError = null;
     } catch (e) {
@@ -180,11 +234,18 @@ function flushStats() {
 }
 
 // 记录一次 /latest 调用。增量立即进内存，异步刷回 GitHub。
-function recordCall() {
+// rawDeviceId 为客户端上报的匿名 UUID；只取其 SHA-256 摘要入内存。
+function recordCall(rawDeviceId) {
   try {
     const day = todayCN();
     pendingDelta += 1;
     pendingDays[day] = (pendingDays[day] || 0) + 1;
+    const h = hashDevice(rawDeviceId);
+    if (h) {
+      if (!pendingDevices[day]) pendingDevices[day] = new Set();
+      pendingDevices[day].add(h);
+      pendingKnown.add(h);
+    }
     flushStats();
   } catch (e) {
     lastStatsError = String(e.message || e).slice(0, 200);
@@ -300,11 +361,21 @@ async function handleStats() {
     const base = await loadStats();
     const day = todayCN();
     const days = Object.assign({}, base.days);
+    // v2.4.4：DAU/累计设备数含尚未落库的 pending 摘要，保证读数实时。
+    const daySet = new Set(Array.isArray(base.devices[day]) ? base.devices[day] : []);
+    if (pendingDevices[day]) {
+      for (const h of pendingDevices[day]) daySet.add(h);
+    }
+    const totalSet = new Set(base.knownDevices);
+    for (const h of pendingKnown) totalSet.add(h);
     return jsonResponse(200, {
       total: Number(base.total) || 0,
       today: Number(days[day]) || 0,
       todayDate: day,
       days,
+      dau: daySet.size,
+      newDevices: Number(base.newDevices[day]) || 0,
+      totalDevices: totalSet.size,
       startedAt: base.startedAt,
       pending: pendingDelta,
       lastWriteAt: lastWriteAt ? new Date(lastWriteAt).toISOString() : null,
@@ -317,6 +388,9 @@ async function handleStats() {
       today: 0,
       todayDate: todayCN(),
       days: {},
+      dau: 0,
+      newDevices: 0,
+      totalDevices: 0,
       startedAt: new Date().toISOString(),
       pending: pendingDelta,
       degraded: true,
@@ -335,7 +409,7 @@ exports.main = async function main(event) {
     return handleYtysxsIndex();
   }
 
-  recordCall();
+  recordCall(event && event.deviceId);
 
   const now = Date.now();
   if (cache.data && now - cache.ts < CACHE_TTL_MS) {
@@ -362,5 +436,6 @@ exports._resetCache = function () { cache = { data: null, ts: 0 }; };
 exports._fetchLatest = fetchLatest;
 exports._slim = slim;
 exports._recordCall = recordCall;
+exports._hashDevice = hashDevice;
 exports._handleStats = handleStats;
 exports._handleYtysxsIndex = handleYtysxsIndex;

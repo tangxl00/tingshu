@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../core/app_meta.dart';
+import 'device_id.dart';
 import 'source_config.dart';
 import 'wuyu_gateway.dart';
 
@@ -132,13 +133,19 @@ class AppUpdate {
     UpdateResult? best;
     for (final apiUrl in apiUrls) {
       try {
+        // v2.4.4：仅对自有云函数上报匿名设备标识；GitHub 官方/代理源不带。
+        // 云函数侧只存 SHA-256 摘要，原始 UUID 不出本机。
+        final headers = <String, String>{
+          'Accept': 'application/vnd.github+json',
+          'User-Agent': 'TingYou/${AppMeta.version}',
+        };
+        if (apiUrl.contains('1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com')) {
+          headers['X-Device-Id'] = await DeviceId.current();
+        }
         final resp = await Dio().get(
           apiUrl,
           options: Options(
-            headers: {
-              'Accept': 'application/vnd.github+json',
-              'User-Agent': 'TingYou/${AppMeta.version}',
-            },
+            headers: headers,
             responseType: ResponseType.json,
             connectTimeout: const Duration(seconds: 10),
             receiveTimeout: const Duration(seconds: 10),

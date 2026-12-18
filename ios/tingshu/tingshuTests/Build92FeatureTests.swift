@@ -54,13 +54,13 @@ final class Build92FeatureTests: XCTestCase {
 
     func testVersionBumpTo223() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.3"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 112"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.4"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 113"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.4.3</string>"))
-        XCTAssertTrue(plist.contains("<string>112</string>"))
+        XCTAssertTrue(plist.contains("<string>2.4.4</string>"))
+        XCTAssertTrue(plist.contains("<string>113</string>"))
         let pubspec = try Self.repoSource("android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.4.3+61"))
+        XCTAssertTrue(pubspec.contains("version: 2.4.4+62"))
     }
 
     // MARK: - Helpers
