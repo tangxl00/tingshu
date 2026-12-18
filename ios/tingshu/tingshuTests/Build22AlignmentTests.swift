@@ -116,7 +116,7 @@ final class AggregateSearchTests: XCTestCase {
         XCTAssertEqual(searcher.searchedSources.count, 5, "每个启用源恰好搜索一次")
         XCTAssertEqual(outcome.searchedSources, expected,
                        "outcome.searchedSources 仍为固定序（结果组装以固定序进行）")
-        XCTAssertEqual(outcome.albums.map(\.title), ["听友书", "悦听书", "听友网站书", "儿童书", "喜马拉雅书", "蜻蜓书"],
+        XCTAssertEqual(outcome.albums.map(\.title), ["听友书", "悦听书", "听友网站书", "儿童书", "蜻蜓书"],
                        "关闭源的结果不出现")
         XCTAssertTrue(outcome.failedSourceNames.isEmpty)
         XCTAssertFalse(outcome.allFailed)
