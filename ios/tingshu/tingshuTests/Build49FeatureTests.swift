@@ -240,7 +240,7 @@ final class Build49FeatureTests: XCTestCase {
         XCTAssertTrue(plist.contains("<string>111</string>"),
                       "Info.plist CFBundleVersion 必须为 111")
         XCTAssertTrue(plist.contains("<string>2.4.2</string>"),
-                      "Info.plist CFBundleShortVersionString 维持 2.4.1")
+                      "Info.plist CFBundleShortVersionString 维持 2.4.2")
     }
 
     // MARK: - 工具

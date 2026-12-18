@@ -125,7 +125,7 @@ final class Build50FeatureTests: XCTestCase {
         XCTAssertTrue(plist.contains("<string>111</string>"),
                       "Info.plist CFBundleVersion 必须为 111")
         XCTAssertTrue(plist.contains("<string>2.4.2</string>"),
-                      "Info.plist CFBundleShortVersionString 维持 2.4.1")
+                      "Info.plist CFBundleShortVersionString 维持 2.4.2")
     }
 
     /// v2.0.4 守卫：发现页音源下拉须包含悦听——v2.0.2 虽接通了

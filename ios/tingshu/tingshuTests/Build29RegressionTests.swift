@@ -179,9 +179,9 @@ final class Build29RegressionTests: XCTestCase {
             return
         }
         XCTAssertEqual(Self.yamlFirstValue(of: "MARKETING_VERSION", in: yml), "2.4.2",
-                       "project.yml MARKETING_VERSION 必须为 2.4.1（升版本时同步改此断言）")
-        XCTAssertEqual(Self.yamlFirstValue(of: "CURRENT_PROJECT_VERSION", in: yml), "110",
-                       "project.yml CURRENT_PROJECT_VERSION 必须为 110（升版本时同步改此断言）")
+                       "project.yml MARKETING_VERSION 必须为 2.4.2（升版本时同步改此断言）")
+        XCTAssertEqual(Self.yamlFirstValue(of: "CURRENT_PROJECT_VERSION", in: yml), "111",
+                       "project.yml CURRENT_PROJECT_VERSION 必须为 111（升版本时同步改此断言）")
     }
 
     /// build 39-41 · 回归守卫：键盘收焦与点书导航的形态约束（防 build 37/39/40
