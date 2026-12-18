@@ -1,11 +1,11 @@
 import XCTest
 @testable import tingshu
 
-/// v2.4.4 守卫：
+/// v2.4.5 守卫：
 /// 1. 匿名设备标识双端持久化（UserDefaults / SharedPreferences），仅用于 DAU 去重；
 /// 2. 仅自有云函数源带 X-Device-Id，GitHub 官方/代理源不带；
 /// 3. 云函数只存 SHA-256 摘要，/stats 暴露 dau / newDevices / totalDevices；
-/// 4. 版本号 2.4.4 / 113 / 2.4.4+62。
+/// 4. 版本号 2.4.5 / 114 / 2.4.5+63。
 final class Build244FeatureTests: XCTestCase {
 
     // MARK: - 1. 匿名设备标识（双端）
@@ -60,15 +60,15 @@ final class Build244FeatureTests: XCTestCase {
 
     func testVersionLanding244() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.4"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 113"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.5"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 114"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.4.4</string>"))
-        XCTAssertTrue(plist.contains("<string>113</string>"))
+        XCTAssertTrue(plist.contains("<string>2.4.5</string>"))
+        XCTAssertTrue(plist.contains("<string>114</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.4.4+62"))
+        XCTAssertTrue(pubspec.contains("version: 2.4.5+63"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.4.4'"))
+        XCTAssertTrue(meta.contains("version = '2.4.5'"))
     }
 
     private static func source(_ rel: String) throws -> String {

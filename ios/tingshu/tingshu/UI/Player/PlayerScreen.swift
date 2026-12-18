@@ -141,7 +141,7 @@ struct PlayerScreen: View {
                         Button { activeSheet = .settings } label: {
                             VStack(spacing: 2) {
                                 Image(systemName: "gearshape").font(.title2)
-                                Text("设置").font(.caption)
+                                Text("片头").font(.caption)
                             }
                         }
                         .buttonStyle(.pressable)

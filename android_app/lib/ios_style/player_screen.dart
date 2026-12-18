@@ -152,7 +152,7 @@ class PlayerScreen extends StatelessWidget {
                   _action(
                     context,
                     Icons.settings,
-                    '设置',
+                    '片头',
                     () => _showSettings(context),
                   ),
                 ],

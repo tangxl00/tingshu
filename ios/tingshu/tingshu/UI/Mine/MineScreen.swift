@@ -464,7 +464,10 @@ struct MineScreen: View {
                 HStack(spacing: 12) {
                     Button {
                         showUpdateDialog = false
-                        if let u = URL(string: info.htmlUrl) {
+                        // v2.4.5：按钮名「直链」名副其实——优先打开 IPA asset 直链，
+                        // 仅当资产缺失（无 ipaUrl）才回退 GitHub release 页。
+                        let link = info.ipaUrl ?? info.htmlUrl
+                        if let u = URL(string: link) {
                             UIApplication.shared.open(u)
                         }
                     } label: {
