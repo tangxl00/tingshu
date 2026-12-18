@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 
-import 'app_meta.dart';
+import '../core/app_meta.dart';
 import 'device_id.dart';
 
 /// v2.4.6 · 匿名使用统计上报（无登录、无个人信息）。
@@ -55,7 +55,7 @@ class UsageTracker {
     _networkFailures = 0;
 
     try {
-      final deviceId = await getDeviceId();
+      final deviceId = await DeviceId.current();
       await Dio().post(
         _endpoint,
         data: {
