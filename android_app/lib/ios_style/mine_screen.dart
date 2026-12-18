@@ -350,6 +350,19 @@ class _MineScreenState extends State<MineScreen> {
                 ),
               ],
             ),
+            // v2.4.3：镜像/原生安装均失败时，显式提供复制下载链接兜底（双端对齐 iOS）。
+            if (hasNewer && candidates.isNotEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.copy_all_outlined, size: 14),
+                  label: const Text('复制下载链接'),
+                  onPressed: () {
+                    final idx = _mirrorIndex.clamp(0, candidates.length - 1).toInt();
+                    Share.share(candidates[idx]);
+                  },
+                ),
+              ),
           ],
         ],
       ),

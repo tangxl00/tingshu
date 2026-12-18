@@ -15,6 +15,10 @@ struct MineScreen: View {
     @State private var didAutoPresentUpdate = false
     // v2.0.6：下载镜像选择（0 = 首选镜像，最后一个 = 原直链）
     @State private var mirrorIndex = 0
+    // v2.4.3：App 内下载 IPA + 系统分享到文件 App，绕开 Safari 不弹下载提示。
+    @StateObject private var ipaDownloader = IPADownloadManager()
+    @State private var shareFileURL: URL?
+    @State private var copiedDownloadLink = false
     @State private var showingMessage = false
     @State private var updateMessage = ""
     // v2.4.2：「暂不更新」仅当次启动有效——重新进入 App 后失效，正常提示新版本。
@@ -34,6 +38,12 @@ struct MineScreen: View {
     /// v2.0.13：记住的版本与当前版本不同即视为有更新（升级后自动消失）。
     private var hasNewerVersion: Bool {
         !updateAvailableVersion.isEmpty && updateAvailableVersion != UpdateInfo.currentVersion
+    }
+
+    /// v2.4.3：下载中禁重复点击（避免多任务并发下载）。
+    private var ipaIsDownloading: Bool {
+        if case .downloading = ipaDownloader.phase { return true }
+        return false
     }
 
     /// 展示版本号：动态读 Bundle 的 CFBundleShortVersionString / CFBundleVersion，
@@ -210,6 +220,10 @@ struct MineScreen: View {
         } message: {
             Text(cacheMessage)
         }
+        // v2.4.3：下载完成后弹系统分享面板，把 IPA 交到「文件」App / 自签工具。
+        .sheet(item: $shareFileURL) { fileURL in
+            IPAShareSheet(fileURL: fileURL)
+        }
     }
 
     @MainActor
@@ -289,14 +303,33 @@ struct MineScreen: View {
 
     @MainActor
     private func openDownload(for info: UpdateInfo) {
+        // v2.4.3：不再跳 Safari（iOS Safari 对 IPA octet-stream 不弹下载提示）。
+        // App 内逐个尝试镜像候选下载，成功后弹系统分享面板存到「文件」App。
+        // 守卫保留 info.ipaCandidates / mirrorIndex：镜像失效仍可手动切换。
+        let candidates = IPADownloadManager.reorder(info.ipaCandidates, preferred: mirrorIndex)
+        if candidates.isEmpty {
+            updateMessage = "无可用的 iOS 安装包下载链接，请稍后重试"
+            showingMessage = true
+            return
+        }
         showUpdateDialog = false
-        // v2.0.6：优先跳镜像加速链接（浏览器下载后自签）；镜像失效可在地址区切换原直链。
+        Task {
+            await ipaDownloader.download(candidates: candidates, version: info.displayVersion)
+            if case .ready(let fileURL) = ipaDownloader.phase {
+                shareFileURL = fileURL
+            }
+        }
+    }
+
+    /// v2.4.3：复制当前选中镜像的直链，供用户在自签工具/下载器中手动粘贴。
+    private func copyDownloadLink(_ info: UpdateInfo) {
         let candidates = info.ipaCandidates
         let target = candidates.indices.contains(mirrorIndex)
             ? candidates[mirrorIndex]
-            : (info.ipaDownloadURL ?? info.ipaUrl ?? info.htmlUrl)
-        guard let url = URL(string: target) else { return }
-        UIApplication.shared.open(url)
+            : (info.ipaDownloadURL ?? info.ipaUrl ?? "")
+        guard !target.isEmpty else { return }
+        UIPasteboard.general.string = target
+        copiedDownloadLink = true
     }
 
     /// 页内更新卡片（对齐「读书」）：不再用遮罩弹窗，直接展开在「检查更新」行下方。
@@ -372,10 +405,28 @@ struct MineScreen: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.tertiary)
                             .textSelection(.enabled)
-                        Text("提示：iOS 安装包未签名，下载后请用自签工具（AltStore / Sideloadly / 爱思助手等）签名安装，或用个人开发者证书重签名。某镜像下载失败时，可在上方切换到其它镜像或原直链。")
+                        Text("提示：v2.4.3 起点「立即更新」会在 App 内下载，完成后弹出分享面板，选「存储到文件」保存，再用自签工具（AltStore / Sideloadly / 爱思助手等）签名安装。若下载失败，可点「复制下载链接」粘贴到下载器/自签工具手动下载。")
                             .font(.system(size: 11))
                             .foregroundStyle(.tertiary)
                             .padding(.top, 4)
+
+                        Button {
+                            copyDownloadLink(info)
+                        } label: {
+                            Label(copiedDownloadLink ? "已复制下载链接" : "复制下载链接",
+                                  systemImage: copiedDownloadLink ? "checkmark.circle.fill" : "doc.on.doc")
+                                .font(.system(size: 12))
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.blue)
+                        .padding(.top, 6)
+
+                        if case .failed(let message) = ipaDownloader.phase {
+                            Text(message)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.red)
+                                .padding(.top, 4)
+                        }
                     }
                     .padding(.top, 4)
                 }
@@ -384,15 +435,26 @@ struct MineScreen: View {
                 Button {
                     openDownload(for: info)
                 } label: {
-                    Text(info.ipaUrl == nil
-                         ? "前往下载 · v\(info.displayVersion)"
-                         : "立即更新 · v\(info.displayVersion)")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(Color.primary)
-                        .foregroundStyle(Color(uiColor: .systemBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    HStack(spacing: 8) {
+                        if ipaIsDownloading {
+                            ProgressView()
+                                .tint(Color(uiColor: .systemBackground))
+                        }
+                        if case .downloading(let cur, let total) = ipaDownloader.phase {
+                            Text("下载中 \(cur)/\(total) · v\(info.displayVersion)")
+                        } else {
+                            Text(info.ipaUrl == nil
+                                 ? "前往下载 · v\(info.displayVersion)"
+                                 : "立即更新 · v\(info.displayVersion)")
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Color.primary)
+                    .foregroundStyle(Color(uiColor: .systemBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
+                .disabled(ipaIsDownloading)
                 .padding(.top, 18)
 
                 HStack(spacing: 12) {
