@@ -128,13 +128,15 @@ struct ChapterListSheet: View {
                     .id(i)
                 }
                 // v2.4.2：滚动到尾部加载下一页；当前章在更后面时先扩展可见范围。
-                if visibleCount < chapters.count {
-                    HStack {
-                        ProgressView()
-                        Text("加载更多章节").font(.caption).foregroundStyle(.secondary)
-                    }
-                    .onAppear {
-                        visibleCount = min(chapters.count, visibleCount + Self.pageSize)
+                Group {
+                    if visibleCount < chapters.count {
+                        HStack {
+                            ProgressView()
+                            Text("加载更多章节").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .onAppear {
+                            visibleCount = min(chapters.count, visibleCount + Self.pageSize)
+                        }
                     }
                 }
                 .onAppear {
