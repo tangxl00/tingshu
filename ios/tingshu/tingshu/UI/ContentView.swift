@@ -80,9 +80,9 @@ struct ContentView: View {
 
             // v2.2.5：启动/回前台不再弹更新面板——红点引导用户主动进「我的」检查更新。
             if showSplash {
-                SplashView(isReady: $preloadReady) {
+                SplashView(onDone: {
                     withAnimation { showSplash = false }
-                }
+                }, isReady: $preloadReady)
                 .zIndex(200)
             }
         }

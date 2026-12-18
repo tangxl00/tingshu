@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'ytysxs_source.dart';
+
 /// 悦听索引远程更新（v2.4.1），iOS YtysxsIndexUpdater 的 Dart 同构实现。
 ///
 /// - 每日一次 GET 云函数 `/ytysxs-index`，拿 `{version, content, count}`；
