@@ -12,12 +12,13 @@ import Foundation
 @MainActor
 enum LaunchPreloader {
 
-    /// 并发预热三源发现页第一页（听友FM / 悦听 / teller 喜马拉雅）。
+    /// 并发预热两源发现页第一页（听友FM / 悦听；teller 喜马入口已移除）。
     static func run(container: AppContainer) async {
         async let a: Void = warm(container, SourceRegistry.TINGYOU, "recommend")
         async let b: Void = warm(container, SourceRegistry.YTYSXS, "yanqing")
-        async let c: Void = warm(container, SourceRegistry.TINGYOU_XIMALAYA, "recommend")
-        _ = await (a, b, c)
+        // v2.4.1：每日一次拉取悦听远程索引（新书无需等发版，失败静默回退随包）。
+        async let d: Void = YtysxsIndexUpdater.refreshIfNeeded()
+        _ = await (a, b, d)
     }
 
     private static func warm(_ container: AppContainer,

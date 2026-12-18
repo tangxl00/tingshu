@@ -22,6 +22,12 @@ const STATS_PATH = 'stats/proxy-count.json';
 const STATS_BRANCH = 'proxy-stats';
 const STATS_FILE_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${STATS_PATH}`;
 
+// v2.4.1：悦听索引远程更新。索引文件托管在 proxy-stats 分支（与计数同分支、不触发 CI）。
+// 换索引只推该分支文件，已安装用户冷启动每日检查即自动更新，无需发版。
+// App 拉到后写本地覆盖索引；失败/缺失回退随包 ytysxs_index.txt。
+const YTYSXS_INDEX_PATH = 'stats/ytysxs_index.txt';
+const YTYSXS_INDEX_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${YTYSXS_INDEX_PATH}`;
+
 // v2.2.2：音源配置下发（与仓库根 source_config.json 同构）。
 // 换域时只改这份常量并重新部署云函数，已安装用户冷启动拉更新即自动切新域，无需更新 App。
 // 音频直链域随 play_url 变化，必须留在 allowedHosts；本配置只放行音源域，不放行任意域。
@@ -233,6 +239,39 @@ function slim(release) {
   };
 }
 
+// v2.4.1：读取 proxy-stats 分支的悦听索引文本 + version。
+// version 用 commit 时间的 ISO 串（文件无独立版本字段，避免额外维护）。
+let ytysxsIndexCache = { data: null, ts: 0 };
+const YTYSXS_INDEX_CACHE_MS = 6 * 60 * 60 * 1000;
+async function handleYtysxsIndex() {
+  const now = Date.now();
+  if (ytysxsIndexCache.data && now - ytysxsIndexCache.ts < YTYSXS_INDEX_CACHE_MS) {
+    return jsonResponse(200, ytysxsIndexCache.data, { 'X-Cache': 'HIT' });
+  }
+  try {
+    const file = await githubRequest('GET', YTYSXS_INDEX_API + '?ref=' + STATS_BRANCH);
+    const content = Buffer.from(file.content || '', 'base64').toString('utf8');
+    const lines = content.split('\n').filter(function (l) { return l.indexOf('|') > 0; });
+    if (lines.length < 50) throw new Error('ytysxs index too small: ' + lines.length);
+    const data = {
+      version: String(file.sha || '').slice(0, 12),
+      content: content,
+      count: lines.length,
+      updatedAt: new Date().toISOString(),
+    };
+    ytysxsIndexCache = { data: data, ts: now };
+    return jsonResponse(200, data, { 'X-Cache': 'MISS' });
+  } catch (e) {
+    if (ytysxsIndexCache.data) {
+      return jsonResponse(200, ytysxsIndexCache.data, {
+        'X-Cache': 'STALE',
+        'X-Upstream-Error': String(e.message || e).slice(0, 200),
+      });
+    }
+    return jsonResponse(502, { error: String(e.message || e).slice(0, 300) });
+  }
+}
+
 function jsonResponse(statusCode, payload, extraHeaders) {
   return {
     statusCode,
@@ -291,6 +330,10 @@ exports.main = async function main(event) {
   if (path === '/stats' || path === '/stats/') {
     return handleStats();
   }
+  // v2.4.1：悦听索引远程更新（不计入 /latest 调用量统计）。
+  if (path === '/ytysxs-index' || path === '/ytysxs-index/') {
+    return handleYtysxsIndex();
+  }
 
   recordCall();
 
@@ -320,3 +363,4 @@ exports._fetchLatest = fetchLatest;
 exports._slim = slim;
 exports._recordCall = recordCall;
 exports._handleStats = handleStats;
+exports._handleYtysxsIndex = handleYtysxsIndex;

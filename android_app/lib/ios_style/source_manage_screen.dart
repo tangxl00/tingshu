@@ -29,8 +29,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
     // v2.3.9：唔语解析源已移除（路由/适配器保留供存量书架与日后恢复）；
     // 听友FM teller 分离源接替喜马拉雅 / 蜻蜓FM 位置。
     (id: SourceRegistry.children, name: '儿童', note: null),
-    (id: SourceRegistry.tingyouXimalaya, name: '喜马拉雅', note: null),
-    (id: SourceRegistry.tingyouQingting, name: '蜻蜓FM', note: null),
+    (id: SourceRegistry.qingting, name: '蜻蜓FM', note: null),
     (
       id: SourceRegistry.importSource,
       name: '导入',

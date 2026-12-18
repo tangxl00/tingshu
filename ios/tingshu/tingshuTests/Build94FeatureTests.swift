@@ -108,7 +108,7 @@ final class Build94FeatureTests: XCTestCase {
     func testQingtingManageNoteRemoved() throws {
         let ios = try Self.source("tingshu/UI/Mine/SourceManageScreen.swift")
         XCTAssertTrue(ios.contains(
-            "Row(id: SourceRegistry.TINGYOU_QINGTING, name: \"蜻蜓FM\", note: nil)"),
+            "Row(id: SourceRegistry.QINGTING, name: \"蜻蜓FM\", note: nil)"),
                       "iOS 听友FM teller 分离的蜻蜓FM 备注须清空")
         XCTAssertFalse(ios.contains("Row(id: SourceRegistry.WUYU_QINGTING"),
                       "唔语解析蜻蜓FM 已从音源管理移除")
@@ -116,7 +116,7 @@ final class Build94FeatureTests: XCTestCase {
 
         let android = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")
         XCTAssertTrue(android.contains(
-            "id: SourceRegistry.tingyouQingting, name: '蜻蜓FM', note: null"),
+            "id: SourceRegistry.qingting, name: '蜻蜓FM', note: null"),
                       "Android 听友FM teller 分离的蜻蜓FM 备注须清空")
         XCTAssertFalse(android.contains("(id: SourceRegistry.wuyuQingting"),
                       "唔语解析蜻蜓FM 已从音源管理移除")
@@ -127,15 +127,15 @@ final class Build94FeatureTests: XCTestCase {
 
     func testVersionBumpTo239() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.0"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 109"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.1"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 110"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.4.0</string>"))
-        XCTAssertTrue(plist.contains("<string>109</string>"))
+        XCTAssertTrue(plist.contains("<string>2.4.1</string>"))
+        XCTAssertTrue(plist.contains("<string>110</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.4.0+58"))
+        XCTAssertTrue(pubspec.contains("version: 2.4.1+59"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.4.0'"))
+        XCTAssertTrue(meta.contains("version = '2.4.1'"))
     }
 
     // MARK: - 工具

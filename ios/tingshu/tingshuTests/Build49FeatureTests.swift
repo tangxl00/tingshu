@@ -237,10 +237,10 @@ final class Build49FeatureTests: XCTestCase {
     ///（build 58 升位；project.yml 两处在 Build29RegressionTests 已守卫）。
     func testBuild49Version() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>109</string>"),
-                      "Info.plist CFBundleVersion 必须为 109")
-        XCTAssertTrue(plist.contains("<string>2.4.0</string>"),
-                      "Info.plist CFBundleShortVersionString 维持 2.4.0")
+        XCTAssertTrue(plist.contains("<string>110</string>"),
+                      "Info.plist CFBundleVersion 必须为 110")
+        XCTAssertTrue(plist.contains("<string>2.4.1</string>"),
+                      "Info.plist CFBundleShortVersionString 维持 2.4.1")
     }
 
     // MARK: - 工具

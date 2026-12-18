@@ -34,6 +34,10 @@ actor YtysxsAdapter: Sendable {
     )
     static let requestTimeout: TimeInterval = 8
     static let diskCacheTTLSeconds: TimeInterval = 24 * 3600
+    /// 失败短缓存 TTL：站点异常时避免每次点书都等 8s×2 重试。
+    static let failureCacheTTLSeconds: TimeInterval = 5 * 60
+    /// playlist 并发上限：站点 AudioIgniter 并发过高会触发风控，限 3。
+    static let playlistConcurrency = 3
 
     /// 站点验证/反爬拦截特征（命中即视为「源暂不可用」，不做自动绕过）。
     static let antibotPatterns = [
@@ -58,12 +62,12 @@ actor YtysxsAdapter: Sendable {
         let category: String
     }
 
-    struct PlaylistRef: Sendable, Equatable {
+    struct PlaylistRef: Codable, Sendable, Equatable {
         let pid: Int64
         let url: String
     }
 
-    struct YtysxsDetail: Sendable, Equatable {
+    struct YtysxsDetail: Codable, Sendable, Equatable {
         let title: String
         let cover: String?
         let intro: String?
@@ -95,9 +99,13 @@ actor YtysxsAdapter: Sendable {
     private let diskCache: YtysxsDiskCache
     private var indexCache: [IndexRow]?
     private var indexById: [Int64: IndexRow]?
+    /// v2.4.1：远程覆盖索引是否已尝试加载（避免每次搜索重读盘）
+    private var didTryOverride = false
     private var detailCache: [Int64: YtysxsDetail] = [:]
     private var tracksCache: [Int64: [Track]] = [:]
     private var prefetchStarted: Set<Int64> = []
+    /// v2.4.1：失败短缓存——站点验证/502/SSL 后 5 分钟内不再重复 8s 超时；下拉刷新绕过。
+    private var failureCache: [Int64: (at: Date, detail: String)] = [:]
 
     init(apiClient: APIClient, diskCache: YtysxsDiskCache? = nil) {
         self.apiClient = apiClient
@@ -154,6 +162,17 @@ actor YtysxsAdapter: Sendable {
     /// 随包索引只读一次（actor 内缓存）。缺失时返回空数组，UI 如实显示无结果。
     private func loadIndex() -> [IndexRow] {
         if let cache = indexCache { return cache }
+        // v2.4.1：优先读远程覆盖索引（云函数下发，新书不用等发版）；
+        // 覆盖文件缺失/损坏/行数过少时静默回退随包索引。
+        if !didTryOverride {
+            didTryOverride = true
+            if let overrideRaw = diskCache.loadIndexOverride(),
+               Self.parseIndex(overrideRaw).count >= 50 {
+                indexCache = Self.parseIndex(overrideRaw)
+                indexById = Dictionary(uniqueKeysWithValues: indexCache!.map { ($0.bookId, $0) })
+                return indexCache!
+            }
+        }
         guard let url = Bundle.main.url(forResource: "ytysxs_index", withExtension: "txt"),
               let raw = try? String(contentsOf: url, encoding: .utf8) else {
             indexCache = []
@@ -190,12 +209,26 @@ actor YtysxsAdapter: Sendable {
     func detail(albumId: Int64) async throws -> YtysxsDetail {
         if let cached = detailCache[albumId] { return cached }
         guard albumId > 0 else { throw URLError(.badURL) }
-        let html = try await fetchHtml("\(Self.BASE)/\(albumId).html")
+        // v2.4.1：详情也落盘 24h。冷启动先用磁盘详情渲染，避免每次进专辑页重拉 HTML。
+        if let disk = diskCache.loadDetail(bookId: albumId, ttl: Self.diskCacheTTLSeconds) {
+            detailCache[albumId] = disk
+            return disk
+        }
+        let html: String
+        do {
+            html = try await fetchHtml("\(Self.BASE)/\(albumId).html")
+        } catch {
+            recordFailure(albumId: albumId, detail: Self.failureReason(error))
+            throw error
+        }
         guard !Self.isAntibot(html) else {
+            recordFailure(albumId: albumId, detail: "站点验证拦截")
             throw YtysxsUnavailableError(detail: "站点验证拦截")
         }
         let detail = Self.parseDetailHtml(html)
         detailCache[albumId] = detail
+        diskCache.saveDetail(bookId: albumId, detail: detail)
+        failureCache[albumId] = nil
         // 详情已解析出 playlist 引用，后台预取章节；不阻塞当前调用。
         schedulePrefetch(albumId: albumId)
         return detail
@@ -235,26 +268,66 @@ actor YtysxsAdapter: Sendable {
             tracksCache[albumId] = disk
             return disk
         }
+        // v2.4.1：失败短缓存——5 分钟内同一本书不再重复拉站点，下拉刷新可强制绕过。
+        if !forceRefresh, let failure = recentFailure(albumId: albumId) {
+            throw YtysxsUnavailableError(detail: failure)
+        }
         let detail = try await detail(albumId: albumId)
         guard !detail.playlists.isEmpty else { return [] }
-        let tracks = try await fetchTracks(playlists: detail.playlists)
+        let tracks: [Track]
+        do {
+            tracks = try await fetchTracks(playlists: detail.playlists)
+        } catch {
+            recordFailure(albumId: albumId, detail: Self.failureReason(error))
+            throw error
+        }
+        guard !tracks.isEmpty else {
+            recordFailure(albumId: albumId, detail: "站点未返回章节")
+            throw YtysxsUnavailableError(detail: "站点未返回章节")
+        }
         tracksCache[albumId] = tracks
         diskCache.save(bookId: albumId, tracks: tracks)
+        failureCache[albumId] = nil
         return tracks
     }
 
-    /// 串行拉取全部 playlist JSON（站点 AudioIgniter 接口，查询式 URL 可用；
-    /// REST 端点实测 401，不要改）。
+    /// v2.4.1：并行拉取 playlist JSON（并发上限 3、结果按原顺序合并）。
+    /// 站点 AudioIgniter 查询式 URL 可用；REST 端点实测 401，不要改。
+    /// 任一 playlist 命中验证页/429 立即抛 YtysxsUnavailableError，由 chapters 记短缓存。
     private func fetchTracks(playlists: [PlaylistRef]) async throws -> [Track] {
-        var out: [Track] = []
-        for pl in playlists {
-            let body = try await fetchHtml(pl.url)
-            guard !Self.isAntibot(body) else {
-                throw YtysxsUnavailableError(detail: "章节列表验证拦截")
+        guard !playlists.isEmpty else { return [] }
+        let limit = min(Self.playlistConcurrency, playlists.count)
+        let ordered = try await withThrowingTaskGroup(of: (Int, [Track]).self) { group -> [Track] in
+            var results = [Int: [Track]]()
+            var next = 0
+            // 先派发 limit 个任务，完成一个补一个，控制并发上限。
+            for _ in 0..<limit {
+                let idx = next; next += 1
+                group.addTask {
+                    let body = try await self.fetchHtml(playlists[idx].url)
+                    guard !Self.isAntibot(body) else {
+                        throw YtysxsUnavailableError(detail: "章节列表验证拦截")
+                    }
+                    return (idx, Self.parseTracksJson(body))
+                }
             }
-            out.append(contentsOf: Self.parseTracksJson(body))
+            while let (idx, tracks) = try await group.next() {
+                results[idx] = tracks
+                if next < playlists.count {
+                    let nidx = next; next += 1
+                    group.addTask {
+                        let body = try await self.fetchHtml(playlists[nidx].url)
+                        guard !Self.isAntibot(body) else {
+                            throw YtysxsUnavailableError(detail: "章节列表验证拦截")
+                        }
+                        return (nidx, Self.parseTracksJson(body))
+                    }
+                }
+            }
+            // 保序合并：按 playlist 原下标拼接，避免并发导致章节乱序。
+            return (0..<playlists.count).flatMap { results[$0] ?? [] }
         }
-        return out
+        return ordered
     }
 
     /// 详情成功后立即预取，避免用户点目录时才串行等待。
@@ -273,6 +346,8 @@ actor YtysxsAdapter: Sendable {
         tracksCache[bookId] = nil
         prefetchStarted.remove(bookId)
         diskCache.remove(bookId: bookId)
+        diskCache.removeDetail(bookId: bookId)
+        failureCache[bookId] = nil
     }
 
     /// AudioIgniter playlist JSON 解析（纯函数）：缺 title/audio 或 audio 为空的条目跳过。
@@ -319,6 +394,23 @@ actor YtysxsAdapter: Sendable {
         return url
     }
 
+    // ---- 失败短缓存工具 ----
+
+    private func recentFailure(albumId: Int64) -> String? {
+        guard let f = failureCache[albumId],
+              Date().timeIntervalSince(f.at) < Self.failureCacheTTLSeconds else { return nil }
+        return f.detail
+    }
+
+    private func recordFailure(albumId: Int64, detail: String) {
+        failureCache[albumId] = (Date(), detail)
+    }
+
+    private static func failureReason(_ error: Error) -> String {
+        if let e = error as? YtysxsUnavailableError { return e.detail }
+        return "网络异常"
+    }
+
     // ---- HTTP ----
 
     /// 悦听专用：8s 超时 + 连接重试 1 次。URLSession 默认带 Accept-Encoding 并自动
@@ -362,6 +454,11 @@ final class YtysxsDiskCache: @unchecked Sendable {
         let tracks: [YtysxsAdapter.Track]
     }
 
+    private struct DetailEnvelope: Codable {
+        let savedAt: TimeInterval
+        let detail: YtysxsAdapter.YtysxsDetail
+    }
+
     init(directory: URL? = nil) {
         let base = directory ?? FileManager.default
             .urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -399,6 +496,58 @@ final class YtysxsDiskCache: @unchecked Sendable {
         try? FileManager.default.removeItem(at: fileURL(bookId))
     }
 
+    // ---- 详情落盘（v2.4.1）----
+
+    func loadDetail(bookId: Int64, ttl: TimeInterval) -> YtysxsAdapter.YtysxsDetail? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let data = try? Data(contentsOf: detailFileURL(bookId)),
+              let env = try? JSONDecoder().decode(DetailEnvelope.self, from: data),
+              Date().timeIntervalSince1970 - env.savedAt < ttl else { return nil }
+        return env.detail
+    }
+
+    func saveDetail(bookId: Int64, detail: YtysxsAdapter.YtysxsDetail) {
+        let env = DetailEnvelope(savedAt: Date().timeIntervalSince1970, detail: detail)
+        guard let data = try? JSONEncoder().encode(env) else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        try? data.write(to: detailFileURL(bookId), options: .atomic)
+    }
+
+    func removeDetail(bookId: Int64) {
+        lock.lock()
+        defer { lock.unlock() }
+        try? FileManager.default.removeItem(at: detailFileURL(bookId))
+    }
+
+    // ---- 索引覆盖（v2.4.1 远程更新）----
+
+    func loadIndexOverride() -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let data = try? Data(contentsOf: indexOverrideURL),
+              let text = String(data: data, encoding: .utf8) else { return nil }
+        return text
+    }
+
+    func saveIndexOverride(_ content: String) {
+        guard let data = content.data(using: .utf8) else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        try? data.write(to: indexOverrideURL, options: .atomic)
+    }
+
+    func clearIndexOverride() {
+        lock.lock()
+        defer { lock.unlock() }
+        try? FileManager.default.removeItem(at: indexOverrideURL)
+    }
+
+    private var indexOverrideURL: URL {
+        dir.appendingPathComponent("index_override.txt")
+    }
+
     static func clearAll() {
         let dir = directoryURL()
         let fm = FileManager.default
@@ -409,5 +558,9 @@ final class YtysxsDiskCache: @unchecked Sendable {
 
     private func fileURL(_ bookId: Int64) -> URL {
         dir.appendingPathComponent("\(bookId).json")
+    }
+
+    private func detailFileURL(_ bookId: Int64) -> URL {
+        dir.appendingPathComponent("\(bookId).detail.json")
     }
 }

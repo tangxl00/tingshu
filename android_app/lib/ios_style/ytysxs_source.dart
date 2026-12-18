@@ -81,6 +81,22 @@ class YtysxsDetail {
     this.intro,
     required this.playlistUrls,
   });
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'cover': cover,
+        'intro': intro,
+        'playlistUrls': playlistUrls,
+      };
+
+  static YtysxsDetail fromJson(Map<String, dynamic> m) => YtysxsDetail(
+        title: (m['title'] ?? '').toString(),
+        cover: m['cover'] as String?,
+        intro: m['intro'] as String?,
+        playlistUrls: (m['playlistUrls'] as List? ?? const <dynamic>[])
+            .map((e) => e.toString())
+            .toList(),
+      );
 }
 
 class YtysxsSource {
@@ -103,6 +119,10 @@ class YtysxsSource {
   static const int requestTimeoutSeconds = 8;
   static const int maxAttempts = 2;
   static const int diskCacheTTLSeconds = 24 * 3600;
+  /// v2.4.1：失败短缓存 TTL（5min）——站点异常时不重复 8s×2 超时；下拉绕过。
+  static const int failureCacheTTLSeconds = 5 * 60;
+  /// playlist 并发上限（站点风控，限 3）。
+  static const int playlistConcurrency = 3;
   static const String cacheDirName = 'ytysxs_cache';
 
   static const List<String> antibotPatterns = [
@@ -117,6 +137,8 @@ class YtysxsSource {
   final Map<int, YtysxsDetail> _detailCache = {};
   final Map<int, List<YtysxsTrack>> _tracksCache = {};
   final Set<int> _prefetchStarted = {};
+  // v2.4.1：失败短缓存 bookId -> (时间, 原因)
+  final Map<int, ({DateTime at, String reason})> _failureCache = {};
 
   static bool isAntibot(String text) {
     final lower = text.toLowerCase();
@@ -175,6 +197,17 @@ class YtysxsSource {
   Future<List<YtysxsIndexRow>> _loadIndex() async {
     final cached = _index;
     if (cached != null) return cached;
+    // v2.4.1：优先读远程覆盖索引（云函数下发），缺失/损坏/行数过少回退随包。
+    try {
+      final overrideRaw = await _loadIndexOverride();
+      if (overrideRaw != null) {
+        final rows = parseIndex(overrideRaw);
+        if (rows.length >= 50) {
+          _index = rows;
+          return _index!;
+        }
+      }
+    } catch (_) {}
     try {
       final raw = await rootBundle.loadString('assets/ytysxs_index.txt');
       _index = parseIndex(raw);
@@ -182,6 +215,27 @@ class YtysxsSource {
       _index = const [];
     }
     return _index!;
+  }
+
+  // ---- 索引覆盖文件（v2.4.1 远程更新）----
+
+  Future<String?> _loadIndexOverride() async {
+    try {
+      final f = File('${(await _cacheDir()).path}${Platform.pathSeparator}index_override.txt');
+      if (!await f.exists()) return null;
+      return await f.readAsString();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveIndexOverride(String content) async {
+    try {
+      final f = File('${(await _cacheDir()).path}${Platform.pathSeparator}index_override.txt');
+      await f.writeAsString(content, flush: true);
+      // 重置内存索引，下次 _loadIndex 重新读覆盖。
+      _index = null;
+    } catch (_) {}
   }
 
   /// 详情失败时的索引占位：标题/封面来自随包索引，零网络。
@@ -277,6 +331,39 @@ class YtysxsSource {
     }
   }
 
+  // ---- 详情落盘缓存（v2.4.1）----
+
+  File _detailFile(int bookId, Directory dir) =>
+      File('${dir.path}${Platform.pathSeparator}$bookId.detail.json');
+
+  Future<YtysxsDetail?> _loadDetailDisk(int bookId) async {
+    try {
+      final f = _detailFile(bookId, await _cacheDir());
+      if (!await f.exists()) return null;
+      final decoded = jsonDecode(await f.readAsString());
+      if (decoded is! Map) return null;
+      final savedAt = (decoded['savedAt'] as num?)?.toDouble() ?? 0;
+      final age = DateTime.now().millisecondsSinceEpoch / 1000 - savedAt;
+      if (age < 0 || age > diskCacheTTLSeconds) return null;
+      final detailMap = decoded['detail'];
+      if (detailMap is! Map) return null;
+      return YtysxsDetail.fromJson(Map<String, dynamic>.from(detailMap));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _saveDetailDisk(int bookId, YtysxsDetail detail) async {
+    try {
+      final payload = <String, dynamic>{
+        'savedAt': DateTime.now().millisecondsSinceEpoch / 1000,
+        'detail': detail.toJson(),
+      };
+      await _detailFile(bookId, await _cacheDir())
+          .writeAsString(jsonEncode(payload), flush: true);
+    } catch (_) {}
+  }
+
   Future<void> _saveDisk(int bookId, List<YtysxsTrack> tracks) async {
     if (tracks.isEmpty) return;
     try {
@@ -293,9 +380,12 @@ class YtysxsSource {
   Future<void> invalidate(int bookId) async {
     _tracksCache.remove(bookId);
     _prefetchStarted.remove(bookId);
+    _failureCache.remove(bookId);
     try {
       final f = _cacheFile(bookId, await _cacheDir());
       if (await f.exists()) await f.delete();
+      final df = _detailFile(bookId, await _cacheDir());
+      if (await df.exists()) await df.delete();
     } catch (_) {}
   }
 
@@ -305,9 +395,22 @@ class YtysxsSource {
     final cached = _detailCache[albumId];
     if (cached != null) return cached;
     if (albumId <= 0) throw YtysxsException('书籍标识无效');
-    final html = await _fetch('$base/$albumId.html');
+    final diskDetail = await _loadDetailDisk(albumId);
+    if (diskDetail != null) {
+      _detailCache[albumId] = diskDetail;
+      return diskDetail;
+    }
+    final String html;
+    try {
+      html = await _fetch('$base/$albumId.html');
+    } catch (e) {
+      _recordFailure(albumId, _failureReason(e));
+      rethrow;
+    }
     final detail = parseDetailHtml(html);
     _detailCache[albumId] = detail;
+    await _saveDetailDisk(albumId, detail);
+    _failureCache.remove(albumId);
     // 解析出 playlist 引用后立即后台预取，不阻塞详情上屏。
     _schedulePrefetch(albumId);
     return detail;
@@ -348,18 +451,70 @@ class YtysxsSource {
         return disk;
       }
     }
-    final d = await detail(albumId);
-    final out = <YtysxsTrack>[];
-    for (final url in d.playlistUrls) {
-      final body = await _fetch(url);
-      out.addAll(parseTracksJson(body));
+    // v2.4.1：失败短缓存——5min 内同一本书不再重复拉站点，下拉刷新可绕过。
+    final recent = _recentFailure(albumId);
+    if (!forceRefresh && recent != null) {
+      throw YtysxsException('悦听音源暂时不可用（$recent），请稍后重试或切换其他音源');
     }
-    if (out.isEmpty && d.playlistUrls.isNotEmpty) {
+    final d = await detail(albumId);
+    if (d.playlistUrls.isEmpty) return <YtysxsTrack>[];
+    // v2.4.1：并行拉取（并发上限 3、保序），失败即抛并记短缓存。
+    final List<YtysxsTrack> out;
+    try {
+      out = await _fetchPlaylistsParallel(d.playlistUrls);
+    } catch (e) {
+      _recordFailure(albumId, _failureReason(e));
+      rethrow;
+    }
+    if (out.isEmpty) {
+      _recordFailure(albumId, '站点未返回章节');
       throw YtysxsException('悦听音源暂时不可用（站点未返回章节），请稍后重试');
     }
     _tracksCache[albumId] = out;
     await _saveDisk(albumId, out);
+    _failureCache.remove(albumId);
     return out;
+  }
+
+  /// 并行拉取 playlist，并发上限 [playlistConcurrency]，按原 URL 顺序保序合并。
+  Future<List<YtysxsTrack>> _fetchPlaylistsParallel(List<String> urls) async {
+    final results = List<List<YtysxsTrack>?>.filled(urls.length, null);
+    var next = 0;
+    Future<void> worker() async {
+      while (true) {
+        final idx = next++;
+        if (idx >= urls.length) return;
+        final body = await _fetch(urls[idx]);
+        results[idx] = parseTracksJson(body);
+      }
+    }
+    final workerCount = playlistConcurrency < urls.length ? playlistConcurrency : urls.length;
+    await Future.wait(List.generate(workerCount, (_) => worker()));
+    return results.expand((e) => e ?? const <YtysxsTrack>[]).toList();
+  }
+
+  String? _recentFailure(int albumId) {
+    final f = _failureCache[albumId];
+    if (f == null) return null;
+    final age = DateTime.now().difference(f.at).inSeconds;
+    if (age < 0 || age > failureCacheTTLSeconds) {
+      _failureCache.remove(albumId);
+      return null;
+    }
+    return f.reason;
+  }
+
+  void _recordFailure(int albumId, String reason) {
+    _failureCache[albumId] = (at: DateTime.now(), reason: reason);
+  }
+
+  static String _failureReason(Object e) {
+    if (e is YtysxsException) {
+      final s = e.message;
+      final m = RegExp(r'（([^）]+)）').firstMatch(s);
+      return m?.group(1) ?? '网络异常';
+    }
+    return '网络异常';
   }
 
   /// 详情成功后预取一次；失败静默（正式 chapters 调用仍会如实报错）。

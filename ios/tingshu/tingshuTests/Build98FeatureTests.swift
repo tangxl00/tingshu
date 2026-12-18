@@ -100,12 +100,12 @@ final class Build98FeatureTests: XCTestCase {
 
     func testVersionLanding() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.4.0</string>"))
-        XCTAssertTrue(plist.contains("<string>109</string>"))
+        XCTAssertTrue(plist.contains("<string>2.4.1</string>"))
+        XCTAssertTrue(plist.contains("<string>110</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.4.0+58"))
+        XCTAssertTrue(pubspec.contains("version: 2.4.1+59"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.4.0'"))
+        XCTAssertTrue(meta.contains("version = '2.4.1'"))
         // v2.3.4 起 README 不再参与版本同步（用户要求），故不再断言 README 版本文案。
     }
 

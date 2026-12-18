@@ -12,8 +12,8 @@ import XCTest
 final class Build77FeatureTests: XCTestCase {
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>109</string>"), "Info.plist CFBundleVersion 必须为 109")
-        XCTAssertTrue(plist.contains("<string>2.4.0</string>"), "CFBundleShortVersionString 维持 2.4.0")
+        XCTAssertTrue(plist.contains("<string>110</string>"), "Info.plist CFBundleVersion 必须为 110")
+        XCTAssertTrue(plist.contains("<string>2.4.1</string>"), "CFBundleShortVersionString 维持 2.4.1")
     }
 
     func testQingtingSourceRegistered() {
@@ -24,8 +24,10 @@ final class Build77FeatureTests: XCTestCase {
         XCTAssertTrue(SourceRegistry.isKnown(src: "qingting"))
         XCTAssertTrue(SourceRegistry.isKnown(src: "wuyu_qingting"))
         // v2.2.5：旧 qingting 仅存量书架兼容，面向用户的选择项是 wuyu_qingting。
-        XCTAssertFalse(SourceEnabledStore.searchSources.contains("qingting"))
-        XCTAssertFalse(DiscoverCatalog.sourceOptions.map(\.id).contains("qingting"))
+        XCTAssertTrue(SourceEnabledStore.searchSources.contains("qingting"),
+                      "旧蜻蜓音源已恢复，参与搜索聚合")
+        XCTAssertTrue(DiscoverCatalog.sourceOptions.map(\.id).contains("qingting"),
+                      "旧蜻蜓音源已恢复，进入发现页下拉")
         XCTAssertFalse(SourceEnabledStore.searchSources.contains("wuyu_qingting"),
                        "v2.3.9 唔语蜻蜓源已移除，代码保留")
         XCTAssertFalse(DiscoverCatalog.sourceOptions.map(\.id).contains("wuyu_qingting"))

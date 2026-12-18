@@ -123,8 +123,7 @@ final class SourceManageModel {
         // v2.3.9：唔语解析源 XIMALAYA / WUYU_QINGTING 已从清单移除（路由/适配器保留供存量书架与日后恢复）。
         // 听友FM teller 分离源接替喜马拉雅 / 蜻蜓FM 位置。
         Row(id: SourceRegistry.CHILDREN, name: "儿童", note: nil),
-        Row(id: SourceRegistry.TINGYOU_XIMALAYA, name: "喜马拉雅", note: nil),
-        Row(id: SourceRegistry.TINGYOU_QINGTING, name: "蜻蜓FM", note: nil),
+        Row(id: SourceRegistry.QINGTING, name: "蜻蜓FM", note: nil),
         Row(id: SourceRegistry.IMPORT, name: "导入", note: "不参与搜索与检测"),
     ]
 

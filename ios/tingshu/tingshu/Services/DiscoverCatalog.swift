@@ -22,8 +22,7 @@ enum DiscoverCatalog {
         (SourceRegistry.YTYSXS, "悦听"),
         // v2.3.9：唔语解析源已从清单移除（代码保留）；听友FM 分离的喜马/蜻蜓接替其位置。
         (SourceRegistry.CHILDREN, "儿童"),
-        (SourceRegistry.TINGYOU_XIMALAYA, "喜马拉雅"),
-        (SourceRegistry.TINGYOU_QINGTING, "蜻蜓FM"),
+        (SourceRegistry.QINGTING, "蜻蜓FM"),
     ]
 
     /// 不支持发现页的源（UI 显示提示而非空列表）
