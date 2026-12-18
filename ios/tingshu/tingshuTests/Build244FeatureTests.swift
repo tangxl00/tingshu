@@ -31,7 +31,7 @@ final class Build244FeatureTests: XCTestCase {
     func testDeviceHeaderOnlyForProxy() throws {
         let ios = try Self.source("tingshu/Services/AppUpdate.swift")
         XCTAssertTrue(ios.contains("X-Device-Id"), "iOS 须上报匿名设备 ID")
-        XCTAssertTrue(ios.contains("if url.contains(\"1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com\")"),
+        XCTAssertTrue(ios.contains("if url.absoluteString.contains(\"1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com\")"),
                       "仅自有云函数源带设备头，GitHub 官方/代理源不得带")
 
         let and = try Self.source("../../android_app/lib/services/app_update.dart")
