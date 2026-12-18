@@ -7,11 +7,19 @@
       "devices": [
         "285379677f34fd8b"
       ]
+    },
+    "2026-12-19": {
+      "sourcePlays": {},
+      "playFailures": {},
+      "networkFailures": 2,
+      "devices": [
+        "285379677f34fd8b"
+      ]
     }
   },
   "versions": {
-    "2.4.6": 1
+    "2.4.6": 2
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-18T14:59:47.930Z"
+  "updatedAt": "2026-12-18T23:11:39.656Z"
 }
