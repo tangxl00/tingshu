@@ -2561,10 +2561,11 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// 直接绕过占位 URI、签名直链解析与 CDN 首包等待。
     private func scheduleNextChapterPrefetch() {
         prefetchTask?.cancel()
+        // v2.4.2：弱网自适应——按当前镜像重试次数收缩预取窗口。
+        let ahead = Self.prefetchAheadCount(
+            consecutiveFailures: currentMirrorAttempts())
         guard let album = currentAlbum,
               let repository = playbackRepository,
-              let ahead = Self.prefetchAheadCount(
-                  consecutiveFailures: self.currentMirrorAttempts())
               let range = Self.prefetchRange(currentIndex: currentChapterIdx,
                                              totalCount: currentChapters.count,
                                              aheadCount: ahead) else { return }
