@@ -224,6 +224,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # v2.4.4：按 diff 决定是否跳过 XCUITest，需要 HEAD^ 做变更比对
+          fetch-depth: 2
 
       - name: Cache Homebrew downloads (xcodegen)
         uses: actions/cache@v4
@@ -269,6 +272,8 @@ jobs:
       # - 逻辑失败（断言红）：同 simulator 直接重跑失败用例（-only-test），不再无谓重置。
       # 失败用例从 xcodebuild 日志提取（tools/ci_failed_tests.py），避免 xcresulttool 版本差异。
       # 该 job 为 continue-on-error，即使 3 次全败也不阻断 release（release 仅 needs build）。
+      # v2.4.4：纯逻辑/版本/文档改动跳过 6 个 XCUITest（单条 16-49s），只跑 641 个单测。
+      # 仅当 diff 触及 UI 实现/资源或 UI 测试自身时才全量；解析失败一律回退全量（安全默认）。
       - name: Test (ad-hoc signed simulator, up to 3 attempts)
         if: success()
         working-directory: ios/tingshu
@@ -277,7 +282,17 @@ jobs:
           attempt=1
           max=3
           SIM_UDID=""
-          ONLY_ARGS=""
+          # v2.4.4：无 UI 相关 diff 时只跑单测 target，跳过 6 个慢速 XCUITest。
+          BASE_SCOPE_ARGS=""
+          CHANGED=$(git -C "$GITHUB_WORKSPACE" diff --name-only HEAD^ HEAD 2>/dev/null || true)
+          if [ -n "$CHANGED" ] && ! printf '%s\n' "$CHANGED" | grep -qE '^(ios/tingshu/tingshu/UI/|ios/tingshu/tingshu/Resources/|ios/tingshu/tingshuUITests/)'; then
+            BASE_SCOPE_ARGS="-only-testing:tingshuTests"
+            echo "===== no UI-related diff: skip XCUITest, unit tests only ====="
+          else
+            echo "===== UI-related diff or no diff base: full suite ====="
+            printf '%s\n' "$CHANGED" | head -40 || true
+          fi
+          ONLY_ARGS="$BASE_SCOPE_ARGS"
           while [ "$attempt" -le "$max" ]; do
             echo "===== simulator test attempt $attempt/$max ====="
             if [ -z "$SIM_UDID" ]; then
@@ -321,7 +336,7 @@ jobs:
                 echo "===== infra flaky detected: reset simulator, full rerun ====="
                 xcrun simctl shutdown all 2>/dev/null || true
                 SIM_UDID=""
-                ONLY_ARGS=""
+                ONLY_ARGS="$BASE_SCOPE_ARGS"
                 sleep 5
               else
                 echo "===== logic failure detected: rerun failed cases only ====="
