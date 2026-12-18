@@ -26,7 +26,7 @@ final class Build243FeatureTests: XCTestCase {
         XCTAssertTrue(mine.contains("@StateObject private var ipaDownloader = IPADownloadManager()"))
         XCTAssertTrue(mine.contains("ipaDownloader.download("),
                       "立即更新须走 App 内下载")
-        XCTAssertTrue(mine.contains(".sheet(item: $shareFileURL)"),
+        XCTAssertTrue(mine.contains(".sheet(isPresented: $showIPAShare)"),
                       "下载完成须弹分享面板")
         XCTAssertFalse(mine.contains("UIApplication.shared.open(url)"),
                        "不得再直接跳 Safari 打开 IPA 直链")

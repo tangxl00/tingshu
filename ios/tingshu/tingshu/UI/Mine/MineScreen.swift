@@ -18,6 +18,7 @@ struct MineScreen: View {
     // v2.4.3：App 内下载 IPA + 系统分享到文件 App，绕开 Safari 不弹下载提示。
     @StateObject private var ipaDownloader = IPADownloadManager()
     @State private var shareFileURL: URL?
+    @State private var showIPAShare = false
     @State private var copiedDownloadLink = false
     @State private var showingMessage = false
     @State private var updateMessage = ""
@@ -221,8 +222,10 @@ struct MineScreen: View {
             Text(cacheMessage)
         }
         // v2.4.3：下载完成后弹系统分享面板，把 IPA 交到「文件」App / 自签工具。
-        .sheet(item: $shareFileURL) { fileURL in
-            IPAShareSheet(fileURL: fileURL)
+        .sheet(isPresented: $showIPAShare) {
+            if let fileURL = shareFileURL {
+                IPAShareSheet(fileURL: fileURL)
+            }
         }
     }
 
@@ -317,6 +320,7 @@ struct MineScreen: View {
             await ipaDownloader.download(candidates: candidates, version: info.displayVersion)
             if case .ready(let fileURL) = ipaDownloader.phase {
                 shareFileURL = fileURL
+                showIPAShare = true
             }
         }
     }
