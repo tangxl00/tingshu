@@ -73,7 +73,7 @@ let lastStatsError = null;
 let lastWriteAt = 0;
 
 // v2.4.6：usage 增量 { sourcePlays, playFailures, networkFailures, versions }
-let pendingUsage = { sourcePlays: {}, playFailures: {}, networkFailures: 0, versions: {} };
+let pendingUsage = { days: {}, versions: {} };
 let usageQueue = Promise.resolve();
 let lastUsageError = null;
 
@@ -162,7 +162,7 @@ function flushUsage() {
   usageQueue = usageQueue.then(async () => {
     const take = pendingUsage;
     if (Object.keys(take.days).length === 0 && Object.keys(take.versions).length === 0) return;
-    pendingUsage = { sourcePlays: {}, playFailures: {}, networkFailures: 0, versions: {} };
+    pendingUsage = { days: {}, versions: {} };
     try {
       const base = await loadUsage();
       const days = Object.assign({}, base.days);
