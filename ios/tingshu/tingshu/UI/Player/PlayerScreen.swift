@@ -15,6 +15,8 @@ struct PlayerScreen: View {
 
     @State private var activeSheet: PlayerSheet?
     @State private var isFavorite = false
+    /// v2.4.6：播放失败计数去抖（同一条错误只记一次）。
+    @State private var recordedError: String?
 
     private var pm: PlaybackManager? { container?.playbackManager }
 
@@ -156,6 +158,14 @@ struct PlayerScreen: View {
             }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
+            // v2.4.6：新的播放失败（错误文案变化）记一次匿名计数，不含原文。
+            .onChange(of: pm?.playbackError) { _, err in
+                guard let err, err != recordedError else { return }
+                recordedError = err
+                let code = err.contains("付费") || err.contains("VIP") ? "PAID"
+                    : err.contains("网络") || err.contains("连接") ? "NETWORK" : "PLAYBACK"
+                UsageTracker.shared.recordPlayFailure(code)
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") { dismiss() }

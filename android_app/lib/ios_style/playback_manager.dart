@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 
+import '../services/usage_tracker.dart';
 import 'audio_cache.dart';
 import 'models.dart';
 import 'source_router.dart';
@@ -271,6 +272,8 @@ class PlaybackManager extends ChangeNotifier {
       _schedulePrefetch();
     } catch (e) {
       _playbackError = '加载失败：${_describe(e)}';
+      // v2.4.6：匿名播放失败计数（短码，不含原文）。
+      UsageTracker.instance.recordPlayFailure('PLAYBACK');
       _isChapterLoading = false;
       notifyListeners();
     }
@@ -378,6 +381,9 @@ class PlaybackManager extends ChangeNotifier {
     } else {
       await _player.play();
       _isPlaying = true;
+      // v2.4.6：匿名音源使用分布（起播记 source，不含章节/内容）。
+      final src = _currentAlbum?.source;
+      if (src != null && src.isNotEmpty) UsageTracker.instance.recordSourcePlay(src);
     }
     notifyListeners();
   }

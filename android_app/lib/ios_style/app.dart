@@ -11,6 +11,7 @@ import '../core/network/bili_client.dart';
 import '../services/auto_update_checker.dart';
 import '../services/home_shortcuts.dart';
 import '../services/source_config.dart';
+import '../services/usage_tracker.dart';
 import '../services/wuyu_gateway.dart';
 import 'audio_handler.dart';
 import 'discover_screen.dart';
@@ -169,6 +170,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // v2.4.6：启动匿名统计定时上报。
+    UsageTracker.instance.start();
     final checker = AutoUpdateChecker.instance;
     checker.availableVersion.addListener(_onUpdateChanged);
     _availableVersion = checker.availableVersion.value;
@@ -197,6 +200,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.hidden) {
       PlaybackManager.instance.flushProgress();
+      // v2.4.6：退后台立即上报匿名统计。
+      UsageTracker.instance.flushOnBackground();
     }
     // v2.1.9：从后台恢复前台时补一次更新检测（30 分钟短节流，checker 内部）。
     // 冷启动已由 bootstrap 无条件检测；这里覆盖「App 常驻后台、新版本发布后

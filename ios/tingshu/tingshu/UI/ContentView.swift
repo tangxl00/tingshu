@@ -140,6 +140,8 @@ struct ContentView: View {
             // 「打开软件后并未触发自动检测更新」）。改为进入 .task 即用非结构化
             // Task 发出，不受恢复流程阻塞，也不继承 .task 的取消传播。
             // 6h 节流在 AppUpdate 内部，重复触发无副作用；测试宿主跳过真网络。
+            // v2.4.6：冷启动即启动匿名统计定时上报（测试宿主在 start() 内跳过）。
+            UsageTracker.shared.start()
             if !didAutoCheckOnLaunch,
                ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
                 didAutoCheckOnLaunch = true
@@ -167,6 +169,12 @@ struct ContentView: View {
         // 冷启动已由上面的 .task 无条件检测；这里覆盖「App 常驻后台、新版本发布后
         // 用户从后台切回」的场景。测试宿主跳过真网络。
         .onChange(of: scenePhase) { _, newPhase in
+            // v2.4.6：退后台立即上报匿名使用统计；回前台启动定时上报。
+            if newPhase == .background {
+                UsageTracker.shared.flushOnBackground()
+            } else if newPhase == .active {
+                UsageTracker.shared.start()
+            }
             guard newPhase == .active,
                   ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
             else { return }

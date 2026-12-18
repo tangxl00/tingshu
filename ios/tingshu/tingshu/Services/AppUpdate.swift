@@ -165,6 +165,8 @@ enum AppUpdate {
                 }
             } catch {
                 lastError = error
+                // v2.4.6：匿名网络失败计数（不含错误原文）。
+                UsageTracker.shared.recordNetworkFailure()
             }
         }
         guard let best else { throw lastError }

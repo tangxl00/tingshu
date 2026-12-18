@@ -1996,6 +1996,10 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     }
 
     func play() {
+        // v2.4.6：匿名音源使用分布（起播记 source，不上报章节/内容）。
+        if let source = currentAlbum?.source, !source.isEmpty {
+            UsageTracker.shared.recordSourcePlay(source)
+        }
         // build 55 · P1-2（状态机解除点）：用户按下播放即视为「真正开始收听」——
         // 解除静默装载期的写历史抑制（放在 guard 之前：即便条目尚未就绪，收听意图已成立，
         // 之后的暂停 / 退页 / 周期拍都属真实收听，应当落历史）。

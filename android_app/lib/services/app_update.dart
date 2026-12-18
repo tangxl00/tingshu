@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../core/app_meta.dart';
 import 'device_id.dart';
 import 'source_config.dart';
+import 'usage_tracker.dart';
 import 'wuyu_gateway.dart';
 
 /// 检查更新：数据源走 GitHub Releases。
@@ -190,6 +191,8 @@ class AppUpdate {
           best = candidate;
         }
       } catch (_) {
+        // v2.4.6：匿名网络失败计数。
+        UsageTracker.instance.recordNetworkFailure();
         continue;
       }
     }

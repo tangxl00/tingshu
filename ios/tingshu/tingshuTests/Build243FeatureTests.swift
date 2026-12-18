@@ -1,10 +1,10 @@
 import XCTest
 @testable import tingshu
 
-/// v2.4.5 守卫：
+/// v2.4.6 守卫：
 /// 1. iOS 立即更新改为 App 内下载 IPA + 系统分享面板（替代跳 Safari）；
 /// 2. 镜像候选逐个尝试 + 手动切换 + 复制下载链接兜底（双端）；
-/// 3. 版本号 2.4.5 / 114 / 2.4.5+63。
+/// 3. 版本号 2.4.6 / 115 / 2.4.6+64。
 final class Build243FeatureTests: XCTestCase {
 
     // MARK: - 1. iOS App 内下载 + 文件 App 分享
@@ -50,15 +50,15 @@ final class Build243FeatureTests: XCTestCase {
 
     func testVersionLanding243() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.5"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 114"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.6"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 115"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.4.5</string>"))
-        XCTAssertTrue(plist.contains("<string>114</string>"))
+        XCTAssertTrue(plist.contains("<string>2.4.6</string>"))
+        XCTAssertTrue(plist.contains("<string>115</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.4.5+63"))
+        XCTAssertTrue(pubspec.contains("version: 2.4.6+64"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.4.5'"))
+        XCTAssertTrue(meta.contains("version = '2.4.6'"))
     }
 
     private static func source(_ rel: String) throws -> String {

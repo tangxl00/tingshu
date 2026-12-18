@@ -29,6 +29,11 @@ const STATS_FILE_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/
 const YTYSXS_INDEX_PATH = 'stats/ytysxs_index.txt';
 const YTYSXS_INDEX_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${YTYSXS_INDEX_PATH}`;
 
+// v2.4.6：匿名使用统计（音源分布 / 播放失败 / 网络失败 / 版本分布）。
+// 独立文件，与调用量计数解耦；只存聚合计数与设备摘要，无原文、无个人信息。
+const USAGE_PATH = 'stats/usage-stats.json';
+const USAGE_FILE_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${USAGE_PATH}`;
+
 // v2.2.2：音源配置下发（与仓库根 source_config.json 同构）。
 // 换域时只改这份常量并重新部署云函数，已安装用户冷启动拉更新即自动切新域，无需更新 App。
 // 音频直链域随 play_url 变化，必须留在 allowedHosts；本配置只放行音源域，不放行任意域。
@@ -67,8 +72,164 @@ let writeQueue = Promise.resolve();
 let lastStatsError = null;
 let lastWriteAt = 0;
 
+// v2.4.6：usage 增量 { sourcePlays, playFailures, networkFailures, versions }
+let pendingUsage = { sourcePlays: {}, playFailures: {}, networkFailures: 0, versions: {} };
+let usageQueue = Promise.resolve();
+let lastUsageError = null;
+
 function todayCN() {
   return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+
+// ---------- v2.4.6 匿名使用统计 ----------
+function defaultUsage() {
+  return { days: {}, versions: {}, startedAt: new Date().toISOString(), sha: null };
+}
+
+async function loadUsage() {
+  try {
+    const file = await githubRequest('GET', USAGE_FILE_API + '?ref=' + STATS_BRANCH);
+    const content = JSON.parse(Buffer.from(file.content || '', 'base64').toString('utf8'));
+    return {
+      days: (content.days && typeof content.days === 'object') ? content.days : {},
+      versions: (content.versions && typeof content.versions === 'object') ? content.versions : {},
+      startedAt: content.startedAt || new Date().toISOString(),
+      sha: file.sha
+    };
+  } catch (e) {
+    if (e.status === 404) return defaultUsage();
+    throw e;
+  }
+}
+
+async function saveUsage(snapshot) {
+  let sha = snapshot.sha;
+  try {
+    const cur = await githubRequest('GET', USAGE_FILE_API + '?ref=' + STATS_BRANCH);
+    sha = cur.sha;
+  } catch (e) {
+    if (e.status !== 404) throw e;
+    sha = null;
+  }
+  const payload = {
+    message: 'chore: update anonymous usage stats',
+    branch: STATS_BRANCH,
+    content: Buffer.from(JSON.stringify({
+      days: snapshot.days,
+      versions: snapshot.versions,
+      startedAt: snapshot.startedAt,
+      updatedAt: new Date().toISOString()
+    }, null, 2)).toString('base64')
+  };
+  if (sha) payload.sha = sha;
+  return githubRequest('PUT', USAGE_FILE_API, payload);
+}
+
+function bump(obj, key, n) {
+  const k = String(key || 'unknown').slice(0, 32);
+  obj[k] = (Number(obj[k]) || 0) + (Number(n) || 0);
+}
+
+// 接收客户端 POST /usage 的增量；版本从 User-Agent 提取，原始 UUID 仅取摘要（不入文件）。
+function recordUsage(body, rawDeviceId, userAgent) {
+  try {
+    const day = todayCN();
+    if (!pendingUsage.days[day]) {
+      pendingUsage.days[day] = { sourcePlays: {}, playFailures: {}, networkFailures: 0, devices: [] };
+    }
+    const d = pendingUsage.days[day];
+    const b = body && typeof body === 'object' ? body : {};
+    for (const [k, v] of Object.entries(b.sourcePlays || {})) bump(d.sourcePlays, k, v);
+    for (const [k, v] of Object.entries(b.playFailures || {})) bump(d.playFailures, k, v);
+    d.networkFailures += Number(b.networkFailures) || 0;
+
+    // 设备摘要（仅 16 位 hex，无原文），用于按日去重与累计。
+    const h = hashDevice(rawDeviceId);
+    if (h && !d.devices.includes(h)) d.devices.push(h);
+
+    // 版本分布：从 UA 形如 TingYou/2.4.6 提取。
+    const m = String(userAgent || '').match(/TingYou\/([0-9.]+)/);
+    if (m) bump(pendingUsage.versions, m[1], 1);
+
+    flushUsage();
+  } catch (e) {
+    lastUsageError = String(e.message || e).slice(0, 200);
+  }
+}
+
+function flushUsage() {
+  usageQueue = usageQueue.then(async () => {
+    const take = pendingUsage;
+    if (Object.keys(take.days).length === 0 && Object.keys(take.versions).length === 0) return;
+    pendingUsage = { sourcePlays: {}, playFailures: {}, networkFailures: 0, versions: {} };
+    try {
+      const base = await loadUsage();
+      const days = Object.assign({}, base.days);
+      for (const day of Object.keys(take.days)) {
+        const inc = take.days[day];
+        const cur = days[day] || { sourcePlays: {}, playFailures: {}, networkFailures: 0, devices: [] };
+        for (const [k, v] of Object.entries(inc.sourcePlays || {})) bump(cur.sourcePlays, k, v);
+        for (const [k, v] of Object.entries(inc.playFailures || {})) bump(cur.playFailures, k, v);
+        cur.networkFailures = (Number(cur.networkFailures) || 0) + (Number(inc.networkFailures) || 0);
+        const set = new Set(Array.isArray(cur.devices) ? cur.devices : []);
+        for (const h of inc.devices || []) set.add(h);
+        cur.devices = Array.from(set);
+        days[day] = cur;
+      }
+      const versions = Object.assign({}, base.versions);
+      for (const [k, v] of Object.entries(take.versions || {})) bump(versions, k, v);
+      await saveUsage({ days, versions, startedAt: base.startedAt });
+      lastUsageError = null;
+    } catch (e) {
+      // 写失败：把增量并回 pending，下次再试。
+      for (const day of Object.keys(take.days)) {
+        const inc = take.days[day];
+        const cur = pendingUsage.days[day] || (pendingUsage.days[day] = { sourcePlays: {}, playFailures: {}, networkFailures: 0, devices: [] });
+        for (const [k, v] of Object.entries(inc.sourcePlays || {})) bump(cur.sourcePlays, k, v);
+        for (const [k, v] of Object.entries(inc.playFailures || {})) bump(cur.playFailures, k, v);
+        cur.networkFailures += inc.networkFailures || 0;
+        for (const h of inc.devices || []) if (!cur.devices.includes(h)) cur.devices.push(h);
+      }
+      for (const [k, v] of Object.entries(take.versions || {})) bump(pendingUsage.versions, k, v);
+      lastUsageError = String(e.message || e).slice(0, 200);
+    }
+  }).catch(() => {});
+  return usageQueue;
+}
+
+async function handleUsage(event) {
+  const body = typeof event.body === 'string' ? JSON.parse(event.body || '{}') : (event.body || {});
+  const headers = event.headers || {};
+  const deviceId = headers['X-Device-Id'] || headers['x-device-id'] || '';
+  const ua = headers['User-Agent'] || headers['user-agent'] || '';
+  recordUsage(body, deviceId, ua);
+  return jsonResponse(200, { ok: true });
+}
+
+async function currentUsage() {
+  await usageQueue;
+  try {
+    const base = await loadUsage();
+    const days = Object.assign({}, base.days);
+    // 合并未落库增量（读数实时）
+    for (const day of Object.keys(pendingUsage.days)) {
+      const inc = pendingUsage.days[day];
+      const cur = days[day] || { sourcePlays: {}, playFailures: {}, networkFailures: 0, devices: [] };
+      for (const [k, v] of Object.entries(inc.sourcePlays || {})) bump(cur.sourcePlays, k, v);
+      for (const [k, v] of Object.entries(inc.playFailures || {})) bump(cur.playFailures, k, v);
+      cur.networkFailures = (Number(cur.networkFailures) || 0) + (Number(inc.networkFailures) || 0);
+      const set = new Set(Array.isArray(cur.devices) ? cur.devices : []);
+      for (const h of inc.devices || []) set.add(h);
+      cur.devices = Array.from(set);
+      days[day] = cur;
+    }
+    const versions = Object.assign({}, base.versions);
+    for (const [k, v] of Object.entries(pendingUsage.versions || {})) bump(versions, k, v);
+    return { days, versions, startedAt: base.startedAt, error: lastUsageError };
+  } catch (e) {
+    return { days: {}, versions: {}, error: String(e.message || e).slice(0, 200) };
+  }
 }
 
 // v2.4.4：设备摘要。原始 UUID 永不写盘、不出本机；只留 16 位 hex 摘要。
@@ -380,6 +541,7 @@ async function handleStats() {
       pending: pendingDelta,
       lastWriteAt: lastWriteAt ? new Date(lastWriteAt).toISOString() : null,
       error: lastStatsError,
+      usage: await currentUsage(),
       source: 'github://' + REPO_OWNER + '/' + REPO_NAME + '/' + STATS_BRANCH + '/' + STATS_PATH
     });
   } catch (e) {
@@ -394,7 +556,8 @@ async function handleStats() {
       startedAt: new Date().toISOString(),
       pending: pendingDelta,
       degraded: true,
-      error: String(e.message || e).slice(0, 200)
+      error: String(e.message || e).slice(0, 200),
+      usage: { days: {}, versions: {} }
     });
   }
 }
@@ -403,6 +566,11 @@ exports.main = async function main(event) {
   const path = requestPath(event);
   if (path === '/stats' || path === '/stats/') {
     return handleStats();
+  }
+  // v2.4.6：匿名使用统计上报（POST 增量）；GET 仅回状态，不计数。
+  if (path === '/usage' || path === '/usage/') {
+    if (event && event.httpMethod === 'POST') return handleUsage(event);
+    return jsonResponse(200, { ok: true, usage: await currentUsage() });
   }
   // v2.4.1：悦听索引远程更新（不计入 /latest 调用量统计）。
   if (path === '/ytysxs-index' || path === '/ytysxs-index/') {
@@ -439,3 +607,5 @@ exports._recordCall = recordCall;
 exports._hashDevice = hashDevice;
 exports._handleStats = handleStats;
 exports._handleYtysxsIndex = handleYtysxsIndex;
+exports._recordUsage = recordUsage;
+exports._currentUsage = currentUsage;
