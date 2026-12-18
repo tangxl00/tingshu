@@ -38,16 +38,32 @@ class SleepConfig {
 class PlaybackManager extends ChangeNotifier {
   /// 播放中预缓存的后续章节数（用户要求：后 5 章）。
   static const int prefetchAheadCount = 5;
+  /// v2.4.2：弱网自适应——连续失败 ≥2 次降到 2 章（对齐 iOS）。
+  static const int weakNetworkFailureThreshold = 2;
+  static const int weakNetworkPrefetchCount = 2;
+  static int prefetchAheadCountFor(int consecutiveFailures) =>
+      consecutiveFailures >= weakNetworkFailureThreshold
+          ? weakNetworkPrefetchCount
+          : prefetchAheadCount;
+  /// v2.4.2：失败重试指数退避——0.5s * 2^(attempt-1)，上限 4s。
+  static int retryDelayMs(int attempt) {
+    final a = attempt < 1 ? 1 : attempt;
+    final shift = a - 1 > 3 ? 3 : a - 1;
+    final ms = 500 * (1 << shift);
+    return ms > 4000 ? 4000 : ms;
+  }
 
   /// 纯函数：当前章之后的预取窗口，便于测试锁定口径。
   static List<int> prefetchWindow({
     required int currentIndex,
     required int totalCount,
+    int? aheadCount,
   }) {
     final start = currentIndex + 1;
     if (start < 0 || start >= totalCount) return const [];
-    final end = start + prefetchAheadCount < totalCount
-        ? start + prefetchAheadCount
+    final ahead = aheadCount ?? prefetchAheadCount;
+    final end = start + ahead < totalCount
+        ? start + ahead
         : totalCount;
     return [for (var i = start; i < end; i++) i];
   }
@@ -88,6 +104,8 @@ class PlaybackManager extends ChangeNotifier {
   Timer? _sleepTimer;
   Timer? _fadeTimer;
   Timer? _prefetchTimer;
+  /// v2.4.2：连续重试次数（指数退避用），成功起播后清零。
+  int _retryAttempt = 0;
   bool _sleepStopAtChapterEnd = false;
 
   /// v2.0.10：定时淡出——到期前 30 秒线性降音量到 0（与 iOS fadeVolume 对等）。
@@ -291,6 +309,7 @@ class PlaybackManager extends ChangeNotifier {
         _isPlaying = autoPlay;
         _isChapterLoading = false;
         _playbackError = null;
+        _retryAttempt = 0; // v2.4.2：成功起播重置退避计数
         notifyListeners();
         return;
       } catch (e) {
@@ -307,9 +326,14 @@ class PlaybackManager extends ChangeNotifier {
     _prefetchTimer = Timer(const Duration(milliseconds: 300), () async {
       final album = _currentAlbum;
       if (album == null) return;
+      // v2.4.2：上次播放失败时按弱网收缩预取窗口，减少无效请求。
+      final failureHint = _playbackError != null
+          ? weakNetworkFailureThreshold
+          : 0;
       final indices = prefetchWindow(
         currentIndex: _currentChapterIdx,
         totalCount: _currentChapters.length,
+        aheadCount: prefetchAheadCountFor(failureHint),
       );
       for (final idx in indices) {
         final chapter = _currentChapters[idx];
@@ -326,6 +350,10 @@ class PlaybackManager extends ChangeNotifier {
   }
 
   Future<void> retryCurrentChapter() async {
+    // v2.4.2：重试前指数退避，避免服务端抖动时的密集无效请求。
+    await Future<void>.delayed(
+        Duration(milliseconds: retryDelayMs(_retryAttempt + 1)));
+    _retryAttempt++;
     await _openCurrent(autoPlay: true, startPosMs: 0);
   }
 

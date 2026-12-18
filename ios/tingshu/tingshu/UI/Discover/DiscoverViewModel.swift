@@ -120,8 +120,10 @@ final class DiscoverViewModel {
         loadError = nil
         loadMoreFailed = false
 
-        // 增强 5.1：列表为空时先渲染上次缓存（打开秒显），失败也保留缓存内容
-        if albums.isEmpty, let cached = cache?.loadSection(currentCacheKey), !cached.isEmpty {
+        // v2.4.2：仅用 24h 内的新鲜缓存做「打开秒显」；过期缓存留给失败兜底路径。
+        if albums.isEmpty,
+           let cached = cache?.loadSectionFresh(currentCacheKey, ttlSeconds: DiskDiscoverCache.defaultTTLSeconds),
+           !cached.isEmpty {
             albums = cached
         }
 
@@ -146,6 +148,10 @@ final class DiscoverViewModel {
                 try? cache?.saveSection(currentCacheKey, albums: result.items)
             }
         } catch {
+            // v2.4.2：网络失败时用过期缓存兜底（比空白页好），仍如实显示错误。
+            if albums.isEmpty, let stale = cache?.loadSection(currentCacheKey), !stale.isEmpty {
+                albums = stale
+            }
             // build 21 · 反馈 4：不支持的源 / 加载失败如实上报，不静默显示空列表
             loadError = Self.describe(error)
             print("Discover load error: \(error)")
@@ -190,6 +196,10 @@ final class DiscoverViewModel {
             albums.append(contentsOf: fresh)
             hasMore = result.hasMore
             loadMoreFailed = false
+            // v2.4.2：翻页结果落盘（仅前 3 页，控制磁盘占用；离线可翻页）。
+            if currentPage <= 3 {
+                try? cache?.saveSection(currentCacheKey, albums: albums)
+            }
         } catch {
             currentPage -= 1 // 失败回退页码，允许重试同一页
             // build 24（存量 P2）：失败置轻量反馈态（UI 尾部显示提示 + 重试入口），

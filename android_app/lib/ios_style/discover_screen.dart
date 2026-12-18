@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'album_screen.dart';
+import 'discover_cache.dart';
 import 'models.dart';
 import 'recommendation_service.dart';
 import 'source_registry.dart';
@@ -83,13 +84,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         text.contains('badurl');
   }
 
+  String get _cacheKey => '$_source|$_categoryId';
+
   Future<void> _load({bool refresh = true, bool autoRetry = false}) async {
     if (_loading) return;
     if (refresh) {
+      // v2.4.2：仅 24h 内新鲜缓存做「打开秒显」，过期留给失败兜底。
+      final fresh = await DiscoverCache.instance.loadFresh(_cacheKey);
+      if (!mounted) return;
       setState(() {
         _loading = true;
         _error = null;
-        _albums = [];
+        _albums = fresh;
       });
     } else {
       setState(() => _loading = true);
@@ -119,6 +125,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         _hasMore = result.hasMore;
         _loading = false;
         _autoRetried = false; // 成功后清除，下一轮加载仍可自动重试
+        // v2.4.2：首屏/翻页结果落盘（前 3 页），离线可秒显与翻页。
+        if (page <= DiscoverCache.maxPages && _albums.isNotEmpty) {
+          await DiscoverCache.instance.save(_cacheKey, _albums);
+        }
       });
     } catch (e) {
       if (!mounted) return;
@@ -130,12 +140,16 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         await _load(autoRetry: true);
         return;
       }
+      // v2.4.2：失败时用过期缓存兜底（比空白页好），仍显示错误。
+      final stale = await DiscoverCache.instance.load(_cacheKey);
+      if (!mounted) return;
       setState(() {
         // v2.1.10：bad URL 英文原文映射成中文，避免用户看到「bad URL」束手无策。
         final text = '$e'.toLowerCase();
         _error = (text.contains('bad url') || text.contains('badurl'))
             ? '网络异常，请重试或切换网络'
             : '$e';
+        if (_albums.isEmpty && stale.isNotEmpty) _albums = stale;
         _loading = false;
       });
     }
@@ -462,7 +476,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         }
         return false;
       },
-      child: ListView.builder(
+      // v2.4.2：下拉刷新——用户可主动更新榜单。
+      child: RefreshIndicator(
+        onRefresh: () => _load(refresh: true),
+        child: ListView.builder(
         itemCount: _albums.length + 1,
         itemBuilder: (context, index) {
           final adjusted = index;
@@ -477,6 +494,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           }
           return _albumRow(_albums[adjusted], adjusted);
         },
+        ),
       ),
     );
   }

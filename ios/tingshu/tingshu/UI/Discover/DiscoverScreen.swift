@@ -436,6 +436,8 @@ struct DiscoverScreen: View {
                     }
                 }
                 .listStyle(.plain)
+                // v2.4.2：下拉刷新——用户可主动更新榜单，不必等启动静默刷新。
+                .refreshable { await loadCurrent() }
                 .scrollDismissesKeyboard(.immediately)
                 // build 41：List 本体不挂手势——收焦统一由内容区外层容器级
                 // simultaneousGesture 处理（同 searchResultsContent）。

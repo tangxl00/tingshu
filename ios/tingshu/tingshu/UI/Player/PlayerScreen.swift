@@ -67,6 +67,7 @@ struct PlayerScreen: View {
 
                     DotProgress(
                         value: (pm?.durationMs ?? 0) > 0 ? Double(pm?.currentPositionMs ?? 0) / Double(pm!.durationMs) : 0,
+                        buffered: pm?.bufferedFraction ?? 0,
                         onSeek: { pct in
                             let pos = Int64(Double(pm?.durationMs ?? 0) * pct)
                             pm?.seek(to: pos)

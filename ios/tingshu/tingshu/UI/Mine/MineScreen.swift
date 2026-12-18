@@ -17,8 +17,8 @@ struct MineScreen: View {
     @State private var mirrorIndex = 0
     @State private var showingMessage = false
     @State private var updateMessage = ""
-    // v2.2.1：对齐「读书」——暂不更新记忆（同版本不再弹出）
-    @AppStorage("updateDismissedVersion") private var dismissedVersion = ""
+    // v2.4.2：「暂不更新」仅当次启动有效——重新进入 App 后失效，正常提示新版本。
+    @State private var dismissedVersion = ""
     // v2.0.5：缓存清理模块
     @State private var cacheBytes: Int64 = 0
     @State private var showClearCacheConfirm = false
@@ -223,13 +223,10 @@ struct MineScreen: View {
             if info.hasNewer {
                 // v2.2.1：记住目标版本，「检查更新」行常驻「有更新」提示
                 updateAvailableVersion = info.displayVersion
-                // v2.2.1：对齐「读书」——「暂不更新」记忆，同版本不再自动弹窗
+                // v2.4.2：「暂不更新」仅当次有效——同版本本次启动内不再弹卡片，
+                // 也不弹「已暂不更新」提醒窗（用户反馈重复打扰）。
                 showDownloadURL = false
                 showUpdateDialog = dismissedVersion != info.displayVersion
-                if !showUpdateDialog {
-                    updateMessage = "已暂不更新 v\(info.displayVersion)，可点此重新查看"
-                    showingMessage = true
-                }
             } else {
                 updateAvailableVersion = ""
                 updateMessage = "已是最新版本 v\(UpdateInfo.currentVersion) · 中转加速，GitHub 归档"
@@ -412,11 +409,9 @@ struct MineScreen: View {
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
                     Button {
-                        // v2.2.1：「暂不更新」——记住版本，同版本不再自动弹窗
+                        // v2.4.2：「暂不更新」仅当次启动有效，不写 UserDefaults。
                         dismissedVersion = info.displayVersion
                         showUpdateDialog = false
-                        updateMessage = "已暂不更新 v\(info.displayVersion)"
-                        showingMessage = true
                     } label: {
                         Text("暂不更新")
                             .frame(maxWidth: .infinity)

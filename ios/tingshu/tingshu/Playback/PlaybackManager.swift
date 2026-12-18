@@ -444,6 +444,18 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// Bug 2：对外只读暴露当前专辑（收藏/历史接线用，原为 private）
     private(set) var currentAlbum: Album?
     var currentChapters: [Chapter] = []
+    /// v2.4.2：已缓冲比例（0...1），供播放器进度条显示缓冲区间。
+    var bufferedFraction: Double {
+        guard let item = player.currentItem, item.duration.seconds.isFinite,
+              item.duration.seconds > 0 else { return 0 }
+        let total = item.duration.seconds
+        let ranges = item.loadedTimeRanges.map { $0.timeRangeValue }
+        let end = ranges
+            .filter { $0.start.seconds.isFinite && $0.duration.seconds.isFinite }
+            .map { $0.start.seconds + $0.duration.seconds }
+            .max() ?? 0
+        return min(1, max(0, end / total))
+    }
     /// Bug 2：对外只读暴露当前章序号（章节列表当前项高亮用，避免按标题匹配）
     private(set) var currentChapterIdx: Int = 0
     private var loaderTasks: [Int: Task<Void, Never>] = [:]
@@ -696,12 +708,26 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
 
     /// 播放中预缓存的后续章节数（用户要求：后 5 章）。
     static let prefetchAheadCount = 5
+    /// v2.4.2：弱网自适应——连续失败 ≥2 次视为弱网，预取降到 2 章，减少无效请求。
+    static let weakNetworkFailureThreshold = 2
+    static let weakNetworkPrefetchCount = 2
+    static func prefetchAheadCount(consecutiveFailures: Int) -> Int {
+        consecutiveFailures >= weakNetworkFailureThreshold
+            ? weakNetworkPrefetchCount : prefetchAheadCount
+    }
+    /// v2.4.2：失败重试指数退避——delay = 0.5s * 2^(attempt-1)，上限 4s。
+    static func retryDelayMs(attempt: Int) -> Int {
+        let a = max(1, attempt)
+        return min(4000, 500 * (1 << min(a - 1, 3)))
+    }
 
     /// 纯函数：当前章之后的预取窗口，供实现与单测共用同一口径。
-    static func prefetchRange(currentIndex: Int, totalCount: Int) -> Range<Int>? {
+    /// v2.4.2：aheadCount 可注入，弱网时由调用方传 2 章。
+    static func prefetchRange(currentIndex: Int, totalCount: Int,
+                              aheadCount: Int = prefetchAheadCount) -> Range<Int>? {
         let start = currentIndex + 1
         guard start >= 0, start < totalCount else { return nil }
-        let end = min(start + prefetchAheadCount, totalCount)
+        let end = min(start + aheadCount, totalCount)
         return start..<end
     }
 
@@ -2537,8 +2563,11 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         prefetchTask?.cancel()
         guard let album = currentAlbum,
               let repository = playbackRepository,
+              let ahead = Self.prefetchAheadCount(
+                  consecutiveFailures: self.currentMirrorAttempts())
               let range = Self.prefetchRange(currentIndex: currentChapterIdx,
-                                             totalCount: currentChapters.count) else { return }
+                                             totalCount: currentChapters.count,
+                                             aheadCount: ahead) else { return }
         prefetchTask = Task { [weak self] in
             guard let self else { return }
             for idx in range {

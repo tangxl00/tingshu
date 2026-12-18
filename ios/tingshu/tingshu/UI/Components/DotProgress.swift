@@ -2,6 +2,8 @@ import SwiftUI
 
 struct DotProgress: View {
     let value: Double
+    /// v2.4.2：已缓冲比例（0~1），灰色底层显示已缓冲区间。
+    var buffered: Double = 0
     let onSeek: (Double) -> Void
     @State private var dragging = false
     @State private var dragValue: Double = 0
@@ -13,6 +15,10 @@ struct DotProgress: View {
                 Capsule()
                     .fill(Color(.systemGray4))
                     .frame(height: 4)
+                // v2.4.2：已缓冲区间（浅色）叠加在轨道上，进度条之下。
+                Capsule()
+                    .fill(Color(.systemGray3))
+                    .frame(width: max(0, min(w, w * min(1, max(0, buffered)))), height: 4)
                 Capsule()
                     .fill(Color.accentColor)
                     .frame(width: max(0, min(w, w * (dragging ? dragValue : value))), height: 4)

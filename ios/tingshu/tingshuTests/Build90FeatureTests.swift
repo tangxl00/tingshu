@@ -30,8 +30,11 @@ final class Build90FeatureTests: XCTestCase {
 
     func testIOSDismissedVersionGuard() throws {
         let mine = try Self.source("tingshu/UI/Mine/MineScreen.swift")
-        XCTAssertTrue(mine.contains("@AppStorage(\"updateDismissedVersion\")"),
-                      "iOS「我的」页须持久化暂不更新版本")
+        // v2.4.2：「暂不更新」仅当次有效——不得持久化到 UserDefaults。
+        XCTAssertFalse(mine.contains("@AppStorage(\"updateDismissedVersion\")"),
+                      "iOS 暂不更新不得持久化")
+        XCTAssertTrue(mine.contains("@State private var dismissedVersion"),
+                      "iOS 暂不更新须为内存态（当次启动有效）")
         XCTAssertTrue(mine.contains("dismissedVersion != info.displayVersion"),
                       "同版本已暂缓时不再自动弹窗")
         let root = try Self.source("tingshu/UI/ContentView.swift")
@@ -44,8 +47,11 @@ final class Build90FeatureTests: XCTestCase {
 
     func testAndroidDismissedVersionGuard() throws {
         let mine = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
-        XCTAssertTrue(mine.contains("_dismissedKey = 'updateDismissedVersion'"),
-                      "安卓「我的」页须持久化暂不更新版本")
+        // v2.4.2：「暂不更新」仅当次有效——不得持久化到 SharedPreferences。
+        XCTAssertFalse(mine.contains("_dismissedKey = 'updateDismissedVersion'"),
+                      "安卓暂不更新不得持久化")
+        XCTAssertTrue(mine.contains("String _dismissedVersion = ''"),
+                      "安卓暂不更新须为内存态")
         XCTAssertTrue(mine.contains("'暂不更新'"), "安卓须有暂不更新按钮")
         let root = try Self.source("../../android_app/lib/ios_style/app.dart")
         // v2.2.5：安卓启动不再弹窗，暂不更新记忆只在「我的」主动检查面板内生效。
@@ -97,10 +103,10 @@ final class Build90FeatureTests: XCTestCase {
 
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.4.1</string>"))
-        XCTAssertTrue(plist.contains("<string>110</string>"))
+        XCTAssertTrue(plist.contains("<string>2.4.2</string>"))
+        XCTAssertTrue(plist.contains("<string>111</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.4.1+59"))
+        XCTAssertTrue(pubspec.contains("version: 2.4.2+60"))
     }
 
     // MARK: - Helpers

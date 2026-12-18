@@ -10,10 +10,14 @@ protocol DiscoverCacheStore: Sendable {
     func saveSection(_ section: String, albums: [Album]) throws
     /// 读取某分区缓存（未命中返回 nil）
     func loadSection(_ section: String) -> [Album]?
+    /// v2.4.2：读取未过期的分区缓存（TTL 内命中，过期返回 nil）。
+    func loadSectionFresh(_ section: String, ttlSeconds: TimeInterval) -> [Album]?
     /// 清空全部缓存
     func removeAll()
 }
 
+/// v2.4.2：缓存加 24h TTL——过期缓存不再作为「打开秒显」内容，
+/// 但网络失败时仍可用（loadSection 兼容旧语义，loadSectionFresh 供 VM 判断新鲜度）。
 /// 发现页磁盘缓存（JSON 文件落地 Caches/DiscoverCache/）：
 /// - 单文件按分区存储（recommend / new / hot / serial / story 各一份）；
 /// - 总量上限 2MB，超限按最旧修改时间淘汰；
@@ -22,6 +26,13 @@ protocol DiscoverCacheStore: Sendable {
 ///   仅 2MB 超限才会按最旧淘汰——正常使用下永不清除，缓存目录膨胀）；
 /// - 不涉及网络与证书锚点会话（纯本地文件，与安全组件无交互）。
 final class DiskDiscoverCache: DiscoverCacheStore, @unchecked Sendable {
+    /// v2.4.2：默认缓存有效期 24h。
+    static let defaultTTLSeconds: TimeInterval = 24 * 60 * 60
+    /// v2.4.2：缓存信封—— albums + 写入时间；旧文件是裸 [Album]，解码失败时回退兼容。
+    private struct Envelope: Codable {
+        let savedAt: Date
+        let albums: [Album]
+    }
     private let dir: URL
     private let lock = NSLock()
     private let maxTotalBytes: Int
@@ -39,18 +50,41 @@ final class DiskDiscoverCache: DiscoverCacheStore, @unchecked Sendable {
     }
 
     func saveSection(_ section: String, albums: [Album]) throws {
-        let data = try JSONEncoder().encode(albums)
+        let env = Envelope(savedAt: Date(), albums: albums)
+        let data = try JSONEncoder().encode(env)
         lock.lock()
         defer { lock.unlock() }
         try data.write(to: fileURL(section), options: .atomic)
         evictIfNeededLocked()
     }
 
+    /// 兼容读取：先按新信封解码，失败再按旧裸数组解码。
+    private func decodeAlbums(_ data: Data) -> (albums: [Album], savedAt: Date?)? {
+        let decoder = JSONDecoder()
+        if let env = try? decoder.decode(Envelope.self, from: data) {
+            return (env.albums, env.savedAt)
+        }
+        if let old = try? decoder.decode([Album].self, from: data) {
+            return (old, nil)
+        }
+        return nil
+    }
+
     func loadSection(_ section: String) -> [Album]? {
         lock.lock()
         defer { lock.unlock() }
         guard let data = try? Data(contentsOf: fileURL(section)) else { return nil }
-        return try? JSONDecoder().decode([Album].self, from: data)
+        return decodeAlbums(data)?.albums
+    }
+
+    func loadSectionFresh(_ section: String, ttlSeconds: TimeInterval) -> [Album]? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let data = try? Data(contentsOf: fileURL(section)),
+              let decoded = decodeAlbums(data), !decoded.albums.isEmpty else { return nil }
+        // 旧裸数组无时间戳：视为过期，等网络刷新后写入信封。
+        guard let savedAt = decoded.savedAt else { return nil }
+        return Date().timeIntervalSince(savedAt) <= ttlSeconds ? decoded.albums : nil
     }
 
     func removeAll() {

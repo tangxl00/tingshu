@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/app_meta.dart';
 import '../services/apk_installer.dart';
@@ -48,7 +47,8 @@ class _MineScreenState extends State<MineScreen> {
   int _mirrorIndex = 0;
   /// 下载安装中（显示进度）。
   bool _installing = false;
-  static const _dismissedKey = 'updateDismissedVersion';
+  /// v2.4.2：「暂不更新」仅当次启动有效——实例字段，重新进入 App 后失效。
+  String _dismissedVersion = '';
 
   @override
   void initState() {
@@ -78,13 +78,14 @@ class _MineScreenState extends State<MineScreen> {
     setState(() => _updateAvailableVersion = v);
     // 冷启动/开屏预加载已检测到新版本（红点）→ 进入「我的」自动展开页内卡片。
     // 用户点过「暂不更新」的同版本不自动展开；每个页面实例只自动展开一次。
-    if (v.isNotEmpty && v != AppMeta.version && !_didAutoPresentUpdate) {
-      final prefs = await SharedPreferences.getInstance();
-      final dismissed = prefs.getString(_dismissedKey) ?? '';
-      if (dismissed != v && mounted) {
-        _didAutoPresentUpdate = true;
-        await _checkUpdate(context);
-      }
+    // v2.4.2：暂不更新改为内存态（_dismissedVersion），重新进入 App 后失效。
+    if (v.isNotEmpty &&
+        v != AppMeta.version &&
+        !_didAutoPresentUpdate &&
+        _dismissedVersion != v &&
+        mounted) {
+      _didAutoPresentUpdate = true;
+      await _checkUpdate(context);
     }
   }
 
@@ -158,16 +159,15 @@ class _MineScreenState extends State<MineScreen> {
 
     // v2.0.13/v2.1.1：记住目标版本，行内常驻「有更新」提示（升级后自动消失）。
     final latest = result.latestVersion ?? '';
-    final prefs = await SharedPreferences.getInstance();
-    final dismissed = prefs.getString(_dismissedKey) ?? '';
     await AutoUpdateChecker.instance.markFromManualCheck(latest);
     if (!mounted) return;
     setState(() {
       _updateAvailableVersion = latest;
       _updateResult = result;
       _mirrorIndex = 0;
-      // 「暂不更新」记忆：同版本且用户已暂缓时不自动展开，但仍可点行手动展开。
-      _updatePanelOpen = dismissed != latest;
+      // v2.4.2：「暂不更新」仅当次有效——内存态同版本不再自动展开，
+      // 也不弹消息（用户反馈手动检查仍弹窗重复打扰）。
+      _updatePanelOpen = _dismissedVersion != latest;
       _updateMessage = '';
     });
   }
@@ -215,12 +215,13 @@ class _MineScreenState extends State<MineScreen> {
     if (!ok) await Share.share(url);
   }
 
-  /// v2.2.1：「暂不更新」——记住版本，同版本不再自动弹出面板。
-  Future<void> _dismissUpdate(String version) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_dismissedKey, version);
+  /// v2.4.2：「暂不更新」仅当次启动有效——内存态，不写 SharedPreferences。
+  void _dismissUpdate(String version) {
     if (!mounted) return;
-    setState(() => _updatePanelOpen = false);
+    setState(() {
+      _dismissedVersion = version;
+      _updatePanelOpen = false;
+    });
   }
 
   /// v2.2.1：读书式检查更新页内面板。

@@ -72,17 +72,21 @@ struct SpeedSheet: View {
 }
 
 struct ChapterListSheet: View {
+    /// v2.4.2：章节列表分页——千章书不再一次性全部渲染，默认 60 章，
+    /// 滚动到尾部时递增一页（对齐 Android 同构实现）。
+    static let pageSize = 60
     let chapters: [Chapter]
     let currentIdx: Int
     let onSelect: (Int) -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var visibleCount = pageSize
 
     var body: some View {
         NavigationStack {
             // 播放器章节面板对齐发现页书籍章节列表：当前播放章居中显示（上下都有章节），
             // 当前章后带音量标志，当前章之前的章节带 ✓。
             ScrollViewReader { proxy in
-                List(chapters.indices, id: \.self) { i in
+                List(chapters.indices.prefix(visibleCount), id: \.self) { i in
                     let isCurrent = i == currentIdx
                     let isListened = i < currentIdx
                     Button {
@@ -123,7 +127,20 @@ struct ChapterListSheet: View {
                     )
                     .id(i)
                 }
+                // v2.4.2：滚动到尾部加载下一页；当前章在更后面时先扩展可见范围。
+                if visibleCount < chapters.count {
+                    HStack {
+                        ProgressView()
+                        Text("加载更多章节").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .onAppear {
+                        visibleCount = min(chapters.count, visibleCount + Self.pageSize)
+                    }
+                }
                 .onAppear {
+                    if currentIdx >= visibleCount {
+                        visibleCount = min(chapters.count, currentIdx + Self.pageSize)
+                    }
                     guard chapters.indices.contains(currentIdx) else { return }
                     DispatchQueue.main.async {
                         withAnimation(.easeOut(duration: 0.2)) {
