@@ -16,6 +16,14 @@ protocol DiscoverCacheStore: Sendable {
     func removeAll()
 }
 
+/// v2.4.2：默认实现——无 TTL 概念的假缓存/调用方直接回落到 loadSection。
+/// 保证既有 FakeCache 等遵循者无需改动即可编译。
+extension DiscoverCacheStore {
+    func loadSectionFresh(_ section: String, ttlSeconds: TimeInterval) -> [Album]? {
+        loadSection(section)
+    }
+}
+
 /// v2.4.2：缓存加 24h TTL——过期缓存不再作为「打开秒显」内容，
 /// 但网络失败时仍可用（loadSection 兼容旧语义，loadSectionFresh 供 VM 判断新鲜度）。
 /// 发现页磁盘缓存（JSON 文件落地 Caches/DiscoverCache/）：
