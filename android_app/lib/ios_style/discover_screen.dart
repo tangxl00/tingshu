@@ -125,11 +125,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         _hasMore = result.hasMore;
         _loading = false;
         _autoRetried = false; // 成功后清除，下一轮加载仍可自动重试
-        // v2.4.2：首屏/翻页结果落盘（前 3 页），离线可秒显与翻页。
-        if (page <= DiscoverCache.maxPages && _albums.isNotEmpty) {
-          await DiscoverCache.instance.save(_cacheKey, _albums);
-        }
       });
+      // v2.4.2：首屏/翻页结果落盘（前 3 页），离线可秒显与翻页。
+      // setState 回调是同步的，await 必须放在回调外。
+      if (page <= DiscoverCache.maxPages && _albums.isNotEmpty) {
+        await DiscoverCache.instance.save(_cacheKey, _albums);
+      }
     } catch (e) {
       if (!mounted) return;
       // 首屏加载且未重试过、且是连接级故障：自动重发一次（对齐 iOS 应用层重试）。
