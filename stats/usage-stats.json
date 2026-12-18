@@ -1,0 +1,17 @@
+{
+  "days": {
+    "2026-12-18": {
+      "sourcePlays": {},
+      "playFailures": {},
+      "networkFailures": 1,
+      "devices": [
+        "285379677f34fd8b"
+      ]
+    }
+  },
+  "versions": {
+    "2.4.6": 1
+  },
+  "startedAt": "2026-12-18T14:59:47.355Z",
+  "updatedAt": "2026-12-18T14:59:47.930Z"
+}
