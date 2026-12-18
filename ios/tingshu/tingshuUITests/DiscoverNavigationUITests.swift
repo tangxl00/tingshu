@@ -199,7 +199,15 @@ final class DiscoverNavigationUITests: XCTestCase {
     func testMineTabSourceManageNavigationWorks_E() {
         let app = XCUIApplication()
         app.launch()
-        app.tabBars.buttons["我的"].tap()
+        // 开屏覆盖层（splash_step）结束前 Tab 点击无效，先等它消失再进「我的」
+        let splash = app.descendants(matching: .any)
+            .matching(identifier: "splash_step").firstMatch
+        if splash.exists {
+            _ = splash.waitForNonExistence(timeout: 8)
+        }
+        let mineTab = app.tabBars.buttons["我的"]
+        XCTAssertTrue(mineTab.waitForExistence(timeout: 5), "「我的」Tab 未出现")
+        mineTab.tap()
         let entry = app.staticTexts["音源管理"]
         XCTAssertTrue(entry.waitForExistence(timeout: 5),
                       "「我的」页音源管理入口未出现——用例前置失败")

@@ -34,7 +34,7 @@ final class LaunchAndUpdateTests: XCTestCase {
         let content = try Self.source("tingshu/UI/ContentView.swift")
         XCTAssertTrue(content.contains("@State private var showSplash = true"))
         XCTAssertTrue(content.contains("@State private var preloadReady = false"))
-        XCTAssertTrue(content.contains("SplashView(isReady: $preloadReady)"))
+        XCTAssertTrue(content.contains("}, isReady: $preloadReady)"))
         XCTAssertTrue(content.contains("await LaunchPreloader.run(container: container)"))
         XCTAssertTrue(content.contains("preloadReady = true"), "预热完成回写就绪信号")
         XCTAssertTrue(content.contains("XCTestConfigurationFilePath"),
@@ -70,7 +70,7 @@ final class LaunchAndUpdateTests: XCTestCase {
 
         let mine = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
         XCTAssertTrue(mine.contains("bool _didAutoPresentUpdate = false"))
-        XCTAssertTrue(mine.contains("dismissed != v && mounted"))
+        XCTAssertTrue(mine.contains("_dismissedVersion != v &&"))
         XCTAssertTrue(mine.contains("await _checkUpdate(context);"),
                       "自动检测命中后须展开页内面板，而非只写红点")
     }

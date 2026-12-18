@@ -108,16 +108,16 @@ final class Build94FeatureTests: XCTestCase {
     func testQingtingManageNoteRemoved() throws {
         let ios = try Self.source("tingshu/UI/Mine/SourceManageScreen.swift")
         XCTAssertTrue(ios.contains(
-            "Row(id: SourceRegistry.QINGTING, name: \"蜻蜓FM\", note: nil)"),
-                      "iOS 听友FM teller 分离的蜻蜓FM 备注须清空")
+            "Row(id: SourceRegistry.QINGTING, name: \"蜻蜓FM\", note: \"无VIP破解\")"),
+                      "iOS 蜻蜓FM 备注须标注无VIP破解")
         XCTAssertFalse(ios.contains("Row(id: SourceRegistry.WUYU_QINGTING"),
                       "唔语解析蜻蜓FM 已从音源管理移除")
         XCTAssertFalse(ios.contains("唔语链路"))
 
         let android = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")
         XCTAssertTrue(android.contains(
-            "id: SourceRegistry.qingting, name: '蜻蜓FM', note: null"),
-                      "Android 听友FM teller 分离的蜻蜓FM 备注须清空")
+            "id: SourceRegistry.qingting, name: '蜻蜓FM', note: '无VIP破解'"),
+                      "Android 蜻蜓FM 备注须标注无VIP破解")
         XCTAssertFalse(android.contains("(id: SourceRegistry.wuyuQingting"),
                       "唔语解析蜻蜓FM 已从音源管理移除")
         XCTAssertFalse(android.contains("唔语链路"))

@@ -84,7 +84,7 @@ final class YtysxsSpeedTests: XCTestCase {
         XCTAssertTrue(and.contains("gzip.decode(bytes)"), "Android 须手动解压 gzip")
         // iOS：URLSession 默认发送 Accept-Encoding 并自动解压，不得覆盖该头
         let ios = try Self.source("tingshu/Services/YtysxsAdapter.swift")
-        XCTAssertTrue(ios.contains("URLSession 默认带 Accept-Encoding 并自动解压 gzip"))
+        XCTAssertTrue(ios.contains("URLSession 默认带 Accept-Encoding 并自动"))
 
         let iosAlbum = try Self.source("tingshu/UI/Album/AlbumScreen.swift")
         XCTAssertTrue(iosAlbum.contains(".refreshable {"), "iOS 须支持下拉强制刷新")

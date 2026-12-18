@@ -83,7 +83,7 @@ final class Build241FeatureTests: XCTestCase {
     // MARK: - 4. 索引远程更新
 
     func testYtysxsIndexRemoteUpdate() throws {
-        let cloud = try Self.source("tingyou-update-proxy/index.js")
+        let cloud = try Self.source("../../tingyou-update-proxy/index.js")
         XCTAssertTrue(cloud.contains("path === '/ytysxs-index'"))
         XCTAssertTrue(cloud.contains("YTYSXS_INDEX_PATH = 'stats/ytysxs_index.txt'"))
 
