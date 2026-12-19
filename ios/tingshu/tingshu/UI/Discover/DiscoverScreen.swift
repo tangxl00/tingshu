@@ -383,7 +383,7 @@ struct DiscoverScreen: View {
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Text("音源：\(browseSourceName)")
+                        Text(browseSourceName)
                             .font(.subheadline)
                         Image(systemName: "chevron.down")
                             .font(.caption2)
@@ -391,34 +391,35 @@ struct DiscoverScreen: View {
                     }
                 }
                 .fixedSize()
-                // v2.4.7 · 一级分段（榜单/评书/小说…）：切段同步切到该段首项并重载。
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 14) {
-                        ForEach(groups) { group in
-                            Button(group.name) {
+                // v2.4.8 · 一级分段下拉（榜单/评书/小说…）：所有段带箭头，
+                // 点段即切段并在该段文字下就地弹二级分类菜单；二级 chip 第二行删除。
+                ForEach(groups) { group in
+                    Menu {
+                        ForEach(group.categories) { cat in
+                            Button {
                                 selectedGroupId = group.id
-                                selectedCategoryId = group.categories.first?.id ?? ""
-                                Task { await loadCurrent() }
-                            }
-                            .fontWeight(selectedGroupId == group.id ? .bold : .regular)
-                            .foregroundStyle(selectedGroupId == group.id ? .primary : .secondary)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-                // 二级分类 chip（原样式守卫保留）
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 16) {
-                        ForEach(categories) { cat in
-                            Button(cat.name) {
                                 selectedCategoryId = cat.id
                                 Task { await loadCurrent() }
+                            } label: {
+                                if selectedGroupId == group.id && selectedCategoryId == cat.id {
+                                    Label(cat.name, systemImage: "checkmark")
+                                } else {
+                                    Text(cat.name)
+                                }
                             }
-                            .fontWeight(selectedCategoryId == cat.id ? .bold : .regular)
-                            .foregroundStyle(selectedCategoryId == cat.id ? .primary : .secondary)
+                        }
+                    } label: {
+                        HStack(spacing: 2) {
+                            Text(group.name)
+                                .font(.subheadline)
+                                .fontWeight(selectedGroupId == group.id ? .bold : .regular)
+                                .foregroundStyle(selectedGroupId == group.id ? .primary : .secondary)
+                            Image(systemName: "chevron.down")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
                         }
                     }
-                    .padding(.vertical, 6)
+                    .fixedSize()
                 }
             }
             .padding(.horizontal)

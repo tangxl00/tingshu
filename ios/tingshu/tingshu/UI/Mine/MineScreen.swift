@@ -50,44 +50,45 @@ struct MineScreen: View {
     var body: some View {
         NavigationStack {
             List {
+                // v2.4.8 · 听书数据三列卡（大数字 + 小标签，首屏即见）。
                 Section("听书数据") {
-                    HStack {
-                        Label("总时长", systemImage: "headphones")
-                        Spacer()
-                        Text(formatTime(container?.listeningTimeStore.totalMs ?? 0))
-                            .foregroundStyle(.secondary)
+                    HStack(spacing: 0) {
+                        VStack(spacing: 4) {
+                            Text(formatTime(container?.listeningTimeStore.totalMs ?? 0))
+                                .font(.headline)
+                            Text("总时长")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        VStack(spacing: 4) {
+                            Text(formatTime(container?.listeningTimeStore.todayMs ?? 0))
+                                .font(.headline)
+                            Text("今日时长")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        VStack(spacing: 4) {
+                            Text("\(container?.listeningTimeStore.streakDays ?? 0) 天")
+                                .font(.headline)
+                            Text("连续听书")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
                     }
-                    HStack {
-                        Label("今日时长", systemImage: "clock")
-                        Spacer()
-                        Text(formatTime(container?.listeningTimeStore.todayMs ?? 0))
-                            .foregroundStyle(.secondary)
-                    }
-                    // v2.0.10：连续听书天数
-                    HStack {
-                        Label("连续听书", systemImage: "flame")
-                        Spacer()
-                        Text("\(container?.listeningTimeStore.streakDays ?? 0) 天")
-                            .foregroundStyle(.secondary)
-                    }
+                    .padding(.vertical, 4)
                 }
 
-                Section("外观") {
+                // v2.4.8 · 7 个单条目分组压为「常用」「关于」两组。
+                Section("常用") {
                     NavigationLink("外观模式") {
                         ThemePickerScreen()
                     }
-                }
-
-                Section("音源") {
                     NavigationLink("音源管理") {
                         SourceManageScreen()
                     }
-                }
-
-                // v2.3.0：撤销 v2.2.9 独立授权码入口——授权码回归「建议反馈」粘贴。
-
-                // v2.0.5：缓存清理（音源与版本之间）
-                Section("缓存") {
                     Button {
                         showClearCacheConfirm = true
                     } label: {
@@ -100,34 +101,28 @@ struct MineScreen: View {
                         }
                     }
                     .buttonStyle(.pressable)
-                }
-
-                // v2.0.7：建议反馈入口
-                Section("反馈") {
                     Button {
                         showFeedbackComposer = true
                     } label: {
-                        HStack {
+                        VStack(alignment: .leading, spacing: 2) {
                             Label("建议反馈", systemImage: "envelope")
-                            Spacer()
-                            Image(systemName: "chevron.right")
+                            Text("想法与问题，欢迎反馈")
                                 .font(.caption)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                         }
-                        // v2.2.8：Spacer 透明区默认不参与命中检测——点文字右侧空白无反应。
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         // contentShape(Rectangle()) 让整行成为可点热区。
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressable)
                 }
 
-                Section("版本") {
+                Section("关于") {
                     Button {
                         Task { await checkUpdate() }
                     } label: {
                         HStack {
                             Label(checkingUpdate ? "正在检查…" : "检查更新", systemImage: "arrow.triangle.2.circlepath")
-                            // v2.0.13：有更新时常驻提示
                             if hasNewerVersion {
                                 Text("有更新")
                                     .font(.caption2.weight(.semibold))
@@ -141,7 +136,7 @@ struct MineScreen: View {
                             if checkingUpdate {
                                 ProgressView()
                             } else {
-                                Text("当前 v\(UpdateInfo.currentVersion) · 中转加速，GitHub 归档")
+                                Text("当前 v\(UpdateInfo.currentVersion)")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -150,16 +145,11 @@ struct MineScreen: View {
                     .buttonStyle(.pressable)
                     .disabled(checkingUpdate)
 
-                    // 自动检测 / 手动检查共用同一张页内卡片（对齐「读书」样式）：
-                    // 不再用遮罩弹窗，展开后就在「检查更新」行下方，可直接看到日志与三按钮。
                     if showUpdateDialog, let info = updateInfo {
                         updateDialog(info)
                             .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
                             .listRowBackground(Color.clear)
                     }
-                }
-
-                Section("免责声明") {
                     NavigationLink("免责声明") {
                         DisclaimerScreen()
                     }

@@ -465,26 +465,51 @@ class _MineScreenState extends State<MineScreen> {
             child: Text('听书数据',
                 style: Theme.of(context).textTheme.labelLarge),
           ),
-          ListTile(
-            leading: const Icon(Icons.headphones),
-            title: const Text('总时长'),
-            trailing: Text(formatListeningTime(store.totalListeningMs)),
-          ),
-          ListTile(
-            leading: const Icon(Icons.schedule),
-            title: const Text('今日时长'),
-            trailing: Text(formatListeningTime(store.todayListeningMs)),
-          ),
-          ListTile(
-            leading: const Icon(Icons.local_fire_department),
-            title: const Text('连续听书'),
-            trailing: Text('${store.streakDays} 天'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    children: [
+                      Text(formatListeningTime(store.totalListeningMs),
+                          style: Theme.of(context).textTheme.titleMedium),
+                      const SizedBox(height: 4),
+                      const Text('总时长',
+                          style: TextStyle(fontSize: 12)),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      Text(formatListeningTime(store.todayListeningMs),
+                          style: Theme.of(context).textTheme.titleMedium),
+                      const SizedBox(height: 4),
+                      const Text('今日时长',
+                          style: TextStyle(fontSize: 12)),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      Text('${store.streakDays} 天',
+                          style: Theme.of(context).textTheme.titleMedium),
+                      const SizedBox(height: 4),
+                      const Text('连续听书',
+                          style: TextStyle(fontSize: 12)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
           const Divider(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child:
-                Text('外观', style: Theme.of(context).textTheme.labelLarge),
+                Text('常用', style: Theme.of(context).textTheme.labelLarge),
           ),
           ListTile(
             leading: const Icon(Icons.brightness_6),
@@ -496,12 +521,6 @@ class _MineScreenState extends State<MineScreen> {
               ),
             ),
           ),
-          const Divider(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child:
-                Text('音源', style: Theme.of(context).textTheme.labelLarge),
-          ),
           ListTile(
             leading: const Icon(Icons.source),
             title: const Text('音源管理'),
@@ -512,12 +531,6 @@ class _MineScreenState extends State<MineScreen> {
               ),
             ),
           ),
-          const Divider(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child:
-                Text('缓存', style: Theme.of(context).textTheme.labelLarge),
-          ),
           ListTile(
             leading: const Icon(Icons.cleaning_services),
             title: const Text('清理缓存'),
@@ -525,17 +538,10 @@ class _MineScreenState extends State<MineScreen> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _clearCache(context),
           ),
-          const Divider(),
-          // v2.3.0：撤销 v2.2.9 独立授权码入口——授权码回归「建议反馈」粘贴。
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child:
-                Text('反馈', style: Theme.of(context).textTheme.labelLarge),
-          ),
           ListTile(
             leading: const Icon(Icons.feedback),
             title: const Text('建议反馈'),
-            subtitle: const Text('通过 Telegram 发送给开发者'),
+            subtitle: const Text('想法与问题，欢迎反馈'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _openFeedback(context),
           ),
@@ -543,7 +549,7 @@ class _MineScreenState extends State<MineScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child:
-                Text('版本', style: Theme.of(context).textTheme.labelLarge),
+                Text('关于', style: Theme.of(context).textTheme.labelLarge),
           ),
           ListTile(
             leading: Icon(Icons.system_update_alt_rounded,
@@ -565,7 +571,7 @@ class _MineScreenState extends State<MineScreen> {
               ],
             ),
             subtitle: Text(
-              '当前 v${AppMeta.version} · 中转加速，GitHub 归档',
+              '当前 v${AppMeta.version}',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -591,12 +597,6 @@ class _MineScreenState extends State<MineScreen> {
             },
           ),
           if (_updatePanelOpen) _updatePanel(context),
-          const Divider(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child:
-                Text('免责声明', style: Theme.of(context).textTheme.labelLarge),
-          ),
           ListTile(
             leading: const Icon(Icons.gavel),
             title: const Text('免责声明'),

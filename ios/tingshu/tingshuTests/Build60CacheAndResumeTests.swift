@@ -43,15 +43,17 @@ final class Build60CacheAndResumeTests: XCTestCase {
     func testCacheCleanerModuleExistsOnBothPlatforms() throws {
         let iosMine = try Self.loadSource("tingshu/UI/Mine/MineScreen.swift")
         let andMine = try Self.loadSource("../../android_app/lib/ios_style/mine_screen.dart")
-        XCTAssertTrue(iosMine.contains("Section(\"缓存\")"),
-                      "iOS「我的」页须有缓存 Section")
-        XCTAssertTrue(andMine.contains("Text('缓存',"),
-                      "Android「我的」页须有缓存区块")
-        // 顺序：音源 → 缓存 → 版本
-        XCTAssertTrue(Self.order(iosMine, ["Section(\"音源\")", "Section(\"缓存\")", "Section(\"版本\")"]),
-                      "iOS 缓存模块须位于音源与版本之间")
-        XCTAssertTrue(Self.order(andMine, ["Text('音源',", "Text('缓存',", "Text('版本',"]),
-                      "Android 缓存模块须位于音源与版本之间")
+        // v2.4.8：缓存入口并入「常用」组，不再是独立 Section
+        XCTAssertTrue(iosMine.contains("Section(\"常用\")"),
+                      "iOS「我的」页须有常用 Section")
+        XCTAssertTrue(iosMine.contains("Label(\"清理缓存\""))
+        XCTAssertTrue(andMine.contains("Text('常用',"))
+        XCTAssertTrue(andMine.contains("Text('清理缓存')"))
+        // v2.4.8：分组压为「常用 → 关于」；数据区三列卡在两组之前
+        XCTAssertTrue(Self.order(iosMine, ["Section(\"听书数据\")", "Section(\"常用\")", "Section(\"关于\")"]),
+                      "iOS 分组顺序须为 听书数据 → 常用 → 关于")
+        XCTAssertTrue(Self.order(andMine, ["Text('听书数据'", "Text('常用',", "Text('关于',"]),
+                      "Android 分组顺序须为 听书数据 → 常用 → 关于")
         // 清理服务实现存在
         _ = try Self.loadSource("tingshu/Services/CacheCleaner.swift")
         _ = try Self.loadSource("../../android_app/lib/ios_style/cache_cleaner.dart")

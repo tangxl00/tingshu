@@ -255,12 +255,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (!browseSources.contains(_source)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _switchSource(browseSources.first));
     }
-    // v2.4.7 · 三段式：groups 供一级分段，categories 取当前段（无匹配回落全部）。
+    // v2.4.8 · 三段式：groups 供一级分段下拉；二级分类取各段自身的 categories。
     final groups = DiscoverCatalog.groups(_source);
-    final currentGroup = groups.where((g) => g.id == _groupId);
-    final categories = currentGroup.isEmpty
-        ? DiscoverCatalog.categories(_source)
-        : currentGroup.first.categories;
     final showHistory = _focus.hasFocus &&
         _controller.text.trim().isEmpty &&
         !_searchMode;
@@ -338,7 +334,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                   .toList(),
                               child: Row(
                                 children: [
-                                  Text('音源：${SourceRegistry.displayName(_source)}',
+                                  Text(SourceRegistry.displayName(_source),
                                       style: const TextStyle(fontSize: 14)),
                                   const Icon(Icons.expand_more, size: 16),
                                 ],
@@ -350,20 +346,47 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                 child: Row(
                                   children: groups.map((g) {
                                     final selected = g.id == _groupId;
-                                    return TextButton(
-                                      onPressed: () => _switchGroup(g.id),
-                                      child: Text(
-                                        g.name,
-                                        style: TextStyle(
-                                          fontWeight: selected
-                                              ? FontWeight.bold
-                                              : FontWeight.normal,
-                                          color: selected
-                                              ? Theme.of(context).colorScheme.primary
-                                              : Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurfaceVariant,
-                                        ),
+                                    final groupId = g.id;
+                                    final groupCategories = g.categories;
+                                    return PopupMenuButton<String>(
+                                      onSelected: (categoryId) {
+                                        setState(() {
+                                          _groupId = groupId;
+                                          _categoryId = categoryId;
+                                        });
+                                        _load();
+                                      },
+                                      itemBuilder: (_) =>
+                                          groupCategories.map((c) {
+                                        return PopupMenuItem<String>(
+                                          value: c.id,
+                                          child: Row(children: [
+                                            Text(c.name),
+                                            if (c.id == _categoryId)
+                                              const Icon(Icons.check, size: 16),
+                                          ]),
+                                        );
+                                      }).toList(),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            g.name,
+                                            style: TextStyle(
+                                              fontWeight: selected
+                                                  ? FontWeight.bold
+                                                  : FontWeight.normal,
+                                              color: selected
+                                                  ? Theme.of(context)
+                                                      .colorScheme
+                                                      .primary
+                                                  : Theme.of(context)
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                            ),
+                                          ),
+                                          const Icon(Icons.expand_more, size: 14),
+                                        ],
                                       ),
                                     );
                                   }).toList(),
@@ -371,37 +394,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                               ),
                             ),
                           ],
-                        ),
-                        // 第二行：二级分类 chip（原样式保留）
-                        SizedBox(
-                          height: 34,
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: categories.map((c) {
-                                final selected = c.id == _categoryId;
-                                return TextButton(
-                                  onPressed: () {
-                                    setState(() => _categoryId = c.id);
-                                    _load();
-                                  },
-                                  child: Text(
-                                    c.name,
-                                    style: TextStyle(
-                                      fontWeight: selected
-                                          ? FontWeight.bold
-                                          : FontWeight.normal,
-                                      color: selected
-                                          ? Theme.of(context).colorScheme.primary
-                                          : Theme.of(context)
-                                              .colorScheme
-                                              .onSurfaceVariant,
-                                    ),
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                          ),
                         ),
                       ],
                     ),

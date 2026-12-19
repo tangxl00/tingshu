@@ -59,15 +59,15 @@ final class Build247FeatureTests: XCTestCase {
 
     func testVersionLanding247() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.7"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 116"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.8"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 117"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.4.7</string>"))
-        XCTAssertTrue(plist.contains("<string>116</string>"))
+        XCTAssertTrue(plist.contains("<string>2.4.8</string>"))
+        XCTAssertTrue(plist.contains("<string>117</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.4.7+65"))
+        XCTAssertTrue(pubspec.contains("version: 2.4.8+66"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.4.7'"))
+        XCTAssertTrue(meta.contains("version = '2.4.8'"))
     }
 
     // MARK: - 5. 发现页三段式（所有音源）
@@ -109,7 +109,8 @@ final class Build247FeatureTests: XCTestCase {
         XCTAssertTrue(and.contains("_groupId"))
         XCTAssertTrue(and.contains("void _switchGroup(String groupId)"))
         XCTAssertTrue(and.contains("groups.map((g)"))
-        // 音源与分段同行：PopupMenuButton 与 groups.map 在 build 同一 Row 内
-        XCTAssertTrue(and.contains("音源：${SourceRegistry.displayName(_source)}"))
+        // v2.4.8：音源标签删「音源：」前缀，直接显示音源名；与分段同行
+        XCTAssertTrue(and.contains("Text(SourceRegistry.displayName(_source),"))
+        XCTAssertFalse(and.contains("音源：${SourceRegistry.displayName(_source)}"))
     }
 }
