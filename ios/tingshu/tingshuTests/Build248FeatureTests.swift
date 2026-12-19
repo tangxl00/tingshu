@@ -18,7 +18,8 @@ final class Build248FeatureTests: XCTestCase {
         XCTAssertTrue(ios.contains("Text(browseSourceName)"))
         XCTAssertFalse(ios.contains("Text(\"音源："))
         // 一级分段用 Menu（所有段带箭头），切段即选分类并弹二级菜单
-        XCTAssertTrue(ios.contains("ForEach(groups) { group in"))
+        // v2.5.0：改为 enumerated 四色胶囊，旧的 ForEach(groups) { group in 已移除
+        XCTAssertTrue(ios.contains("ForEach(Array(groups.enumerated()), id: \\.element.id) { index, group in"))
         XCTAssertTrue(ios.contains("Menu {"))
         XCTAssertTrue(ios.contains("Image(systemName: \"chevron.down\")"))
         XCTAssertTrue(ios.contains("selectedCategoryId = cat.id"))
@@ -26,9 +27,9 @@ final class Build248FeatureTests: XCTestCase {
         XCTAssertFalse(ios.contains("ForEach(categories) { cat in"))
 
         let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
-        XCTAssertTrue(and.contains("Text(SourceRegistry.displayName(_source),"))
+        XCTAssertTrue(and.contains("SourceRegistry.displayName(_source),"))
         XCTAssertFalse(and.contains("Text('音源："))
-        XCTAssertTrue(and.contains("groups.map((g)"))
+        XCTAssertTrue(and.contains("groups.asMap().entries.expand"))
         XCTAssertTrue(and.contains("PopupMenuButton<String>("))
         XCTAssertTrue(and.contains("Icons.expand_more"))
         XCTAssertTrue(and.contains("_categoryId = categoryId"))
@@ -82,14 +83,14 @@ final class Build248FeatureTests: XCTestCase {
 
     func testVersionLanding() throws {
         let yml = try Self.source("../../ios/tingshu/project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.9"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 118"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.5.0"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 119"))
         let plist = try Self.source("../../ios/tingshu/tingshu/Info.plist")
         XCTAssertTrue(plist.contains("<string>2.5.0</string>"))
         XCTAssertTrue(plist.contains("<string>119</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
         XCTAssertTrue(pubspec.contains("version: 2.5.0+68"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.4.9'"))
+        XCTAssertTrue(meta.contains("version = '2.5.0'"))
     }
 }

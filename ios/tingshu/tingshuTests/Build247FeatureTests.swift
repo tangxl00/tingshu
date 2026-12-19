@@ -59,15 +59,15 @@ final class Build247FeatureTests: XCTestCase {
 
     func testVersionLanding247() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.9"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 118"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.5.0"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 119"))
         let plist = try Self.source("tingshu/Info.plist")
         XCTAssertTrue(plist.contains("<string>2.5.0</string>"))
         XCTAssertTrue(plist.contains("<string>119</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
         XCTAssertTrue(pubspec.contains("version: 2.5.0+68"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.4.9'"))
+        XCTAssertTrue(meta.contains("version = '2.5.0'"))
     }
 
     // MARK: - 5. 发现页三段式（所有音源）
@@ -104,13 +104,16 @@ final class Build247FeatureTests: XCTestCase {
     func testThreeGroupUIBothPlatforms() throws {
         let ios = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
         XCTAssertTrue(ios.contains("selectedGroupId"))
-        XCTAssertTrue(ios.contains("DiscoverGroup(id:") || ios.contains("ForEach(groups)"))
+        // v2.5.0：一级分段改为 enumerated 四色胶囊（整组居中），旧的 ForEach(groups) 已移除
+        XCTAssertTrue(ios.contains("ForEach(Array(groups.enumerated())"))
+        XCTAssertTrue(ios.contains("capsuleColor(at: index)"))
         let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
         XCTAssertTrue(and.contains("_groupId"))
         XCTAssertTrue(and.contains("void _switchGroup(String groupId)"))
-        XCTAssertTrue(and.contains("groups.map((g)"))
-        // v2.4.8：音源标签删「音源：」前缀，直接显示音源名；与分段同行
-        XCTAssertTrue(and.contains("Text(SourceRegistry.displayName(_source),"))
+        XCTAssertTrue(and.contains("groups.asMap().entries.expand"))
+        // v2.5.0：音源名进入蓝色胶囊，旧 Text(SourceRegistry.displayName(_source), 已移除
+        XCTAssertTrue(and.contains("SourceRegistry.displayName(_source),"))
+        XCTAssertTrue(and.contains("_capsuleChild("))
         XCTAssertFalse(and.contains("音源：${SourceRegistry.displayName(_source)}"))
     }
 }

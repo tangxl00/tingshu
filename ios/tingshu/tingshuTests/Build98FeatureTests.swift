@@ -106,7 +106,7 @@ final class Build98FeatureTests: XCTestCase {
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
         XCTAssertTrue(pubspec.contains("version: 2.5.0+68"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.4.9'"))
+        XCTAssertTrue(meta.contains("version = '2.5.0'"))
         // v2.3.4 起 README 不再参与版本同步（用户要求），故不再断言 README 版本文案。
     }
 
