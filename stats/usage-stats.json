@@ -13,7 +13,7 @@
         "bili": 2
       },
       "playFailures": {},
-      "networkFailures": 18,
+      "networkFailures": 21,
       "devices": [
         "285379677f34fd8b",
         "8e1842f97c76f279"
@@ -22,9 +22,9 @@
   },
   "versions": {
     "2.4.6": 4,
-    "2.4.7": 7,
+    "2.4.7": 8,
     "2.4.8": 1
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-19T03:27:13.445Z"
+  "updatedAt": "2026-12-19T04:59:15.012Z"
 }
