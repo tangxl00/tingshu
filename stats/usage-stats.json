@@ -30,19 +30,19 @@
     },
     "2026-12-20": {
       "sourcePlays": {
-        "tingyou_web": 1,
+        "tingyou_web": 5,
         "bili": 3,
-        "tingyou": 11
+        "tingyou": 18
       },
       "playFailures": {
         "PAID": 1
       },
-      "networkFailures": 4,
+      "networkFailures": 5,
       "networkFailureSources": {
-        "github": 4
+        "github": 5
       },
       "networkFailureReasons": {
-        "timeout": 4
+        "timeout": 5
       },
       "devices": [
         "97a5956bc2097aea"
@@ -56,8 +56,8 @@
     "2.4.9": 4,
     "2.5.1": 2,
     "2.5.0": 2,
-    "2.5.2": 7
+    "2.5.2": 8
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-19T18:43:57.518Z"
+  "updatedAt": "2026-12-19T18:48:55.509Z"
 }
