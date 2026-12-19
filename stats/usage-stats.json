@@ -31,9 +31,12 @@
     "2026-12-20": {
       "sourcePlays": {
         "tingyou_web": 1,
-        "bili": 3
+        "bili": 3,
+        "tingyou": 1
       },
-      "playFailures": {},
+      "playFailures": {
+        "PAID": 1
+      },
       "networkFailures": 3,
       "networkFailureSources": {
         "github": 3
@@ -53,8 +56,8 @@
     "2.4.9": 4,
     "2.5.1": 2,
     "2.5.0": 2,
-    "2.5.2": 3
+    "2.5.2": 4
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-19T18:32:04.622Z"
+  "updatedAt": "2026-12-19T18:33:19.194Z"
 }
