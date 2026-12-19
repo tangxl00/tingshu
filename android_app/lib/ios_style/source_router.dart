@@ -314,6 +314,16 @@ class SourceRouter {
   }) async {
     switch (source) {
       case SourceRegistry.tingyou:
+        // v2.4.7 · 三段式：c<cat>[t<type>] 走 category 真分类；
+        // 榜单 section（recommend/new/hot/serial）仍走 rank。
+        final parsed = DiscoverCatalog.parseTingyouCategory(categoryId);
+        if (parsed != null) {
+          return _tingyou.category(
+            catId: parsed.cat,
+            typeId: parsed.type,
+            page: page,
+          );
+        }
         return _tingyou.rank(section: categoryId, page: page);
       case SourceRegistry.bili:
         final cat = DiscoverCatalog.find(source, categoryId);

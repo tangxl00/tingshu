@@ -1,12 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show PlatformException;
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/app_meta.dart';
-import '../services/apk_installer.dart';
 import '../services/app_update.dart';
 import '../services/auto_update_checker.dart';
 import '../services/feedback_service.dart';
@@ -46,7 +44,6 @@ class _MineScreenState extends State<MineScreen> {
   /// 当前选中的下载镜像索引。
   int _mirrorIndex = 0;
   /// 下载安装中（显示进度）。
-  bool _installing = false;
   /// v2.4.2：「暂不更新」仅当次启动有效——实例字段，重新进入 App 后失效。
   String _dismissedVersion = '';
 
@@ -172,39 +169,15 @@ class _MineScreenState extends State<MineScreen> {
     });
   }
 
-  /// v2.2.1：应用内直接下载并安装 APK（对齐读书 UpdaterPlugin）。
-  /// 下载到应用私有目录后用 FileProvider 拉起系统安装器；原生失败回退浏览器直链。
+  /// v2.4.7：主按钮直接跳浏览器打开当前选中镜像的 APK 直链。
+  /// 镜像切换仍生效（首选镜像在前、原直链兜底）；复制下载链接保留作兜底。
   Future<void> _downloadAndInstall(UpdateResult info) async {
     final candidates = info.apkCandidates;
     if (candidates.isEmpty) return;
     final idx = _mirrorIndex.clamp(0, candidates.length - 1).toInt();
     final url = candidates[idx];
-    if (!mounted) return;
-    setState(() => _installing = true);
-    var handledByNative = false;
-    try {
-      if (ApkInstaller.isSupported) {
-        final dl = await ApkInstaller.download(
-          url: url,
-          fileName: 'tingyou-${info.latestVersion ?? 'update'}.apk',
-        );
-        final res = await ApkInstaller.install(dl.path);
-        handledByNative = true;
-        if (res.needPermission && mounted) {
-          _toast(context, '请允许「安装未知应用」后再次点击立即更新');
-        }
-      }
-    } on PlatformException catch (_) {
-      handledByNative = false; // 原生下载/安装失败 → 回退浏览器
-    } catch (_) {
-      handledByNative = false;
-    } finally {
-      if (mounted) setState(() => _installing = false);
-    }
-    if (!handledByNative && mounted) {
-      final ok = await Browser.open(url);
-      if (!ok) await Share.share(url);
-    }
+    final ok = await Browser.open(url);
+    if (!ok) await Share.share(url);
   }
 
   /// v2.2.1：GitHub 备用直链（读书：中转不可用时用户主动选择）。
@@ -319,17 +292,9 @@ class _MineScreenState extends State<MineScreen> {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: _installing ? null : () => _downloadAndInstall(info),
-                icon: _installing
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.download_rounded),
-                label: Text(_installing
-                    ? '正在下载并安装…'
-                    : '立即更新 · ${info.latestVersion ?? ''}'),
+                onPressed: () => _downloadAndInstall(info),
+                icon: const Icon(Icons.open_in_browser_rounded),
+                label: Text('立即更新 · ${info.latestVersion ?? ''}'),
               ),
             ),
             const SizedBox(height: 6),

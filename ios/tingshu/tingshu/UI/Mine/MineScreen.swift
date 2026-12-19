@@ -15,10 +15,7 @@ struct MineScreen: View {
     @State private var didAutoPresentUpdate = false
     // v2.0.6：下载镜像选择（0 = 首选镜像，最后一个 = 原直链）
     @State private var mirrorIndex = 0
-    // v2.4.3：App 内下载 IPA + 系统分享到文件 App，绕开 Safari 不弹下载提示。
-    @StateObject private var ipaDownloader = IPADownloadManager()
-    @State private var shareFileURL: URL?
-    @State private var showIPAShare = false
+    // v2.4.7：主按钮改为跳浏览器打开选中镜像直链；复制下载链接仍作兜底。
     @State private var copiedDownloadLink = false
     @State private var showingMessage = false
     @State private var updateMessage = ""
@@ -39,12 +36,6 @@ struct MineScreen: View {
     /// v2.0.13：记住的版本与当前版本不同即视为有更新（升级后自动消失）。
     private var hasNewerVersion: Bool {
         !updateAvailableVersion.isEmpty && updateAvailableVersion != UpdateInfo.currentVersion
-    }
-
-    /// v2.4.3：下载中禁重复点击（避免多任务并发下载）。
-    private var ipaIsDownloading: Bool {
-        if case .downloading = ipaDownloader.phase { return true }
-        return false
     }
 
     /// 展示版本号：动态读 Bundle 的 CFBundleShortVersionString / CFBundleVersion，
@@ -221,12 +212,6 @@ struct MineScreen: View {
         } message: {
             Text(cacheMessage)
         }
-        // v2.4.3：下载完成后弹系统分享面板，把 IPA 交到「文件」App / 自签工具。
-        .sheet(isPresented: $showIPAShare) {
-            if let fileURL = shareFileURL {
-                IPAShareSheet(fileURL: fileURL)
-            }
-        }
     }
 
     @MainActor
@@ -306,23 +291,19 @@ struct MineScreen: View {
 
     @MainActor
     private func openDownload(for info: UpdateInfo) {
-        // v2.4.3：不再跳 Safari（iOS Safari 对 IPA octet-stream 不弹下载提示）。
-        // App 内逐个尝试镜像候选下载，成功后弹系统分享面板存到「文件」App。
-        // 守卫保留 info.ipaCandidates / mirrorIndex：镜像失效仍可手动切换。
-        let candidates = IPADownloadManager.reorder(info.ipaCandidates, preferred: mirrorIndex)
-        if candidates.isEmpty {
+        // v2.4.7：主按钮直接跳浏览器打开当前选中镜像的 IPA 直链。
+        // 镜像切换仍生效（首选镜像在前、原直链兜底）；复制下载链接保留作兜底。
+        let candidates = info.ipaCandidates
+        let link = candidates.indices.contains(mirrorIndex)
+            ? candidates[mirrorIndex]
+            : (info.ipaUrl ?? info.htmlUrl)
+        guard !link.isEmpty, let u = URL(string: link) else {
             updateMessage = "无可用的 iOS 安装包下载链接，请稍后重试"
             showingMessage = true
             return
         }
         showUpdateDialog = false
-        Task {
-            await ipaDownloader.download(candidates: candidates, version: info.displayVersion)
-            if case .ready(let fileURL) = ipaDownloader.phase {
-                shareFileURL = fileURL
-                showIPAShare = true
-            }
-        }
+        UIApplication.shared.open(u)
     }
 
     /// v2.4.3：复制当前选中镜像的直链，供用户在自签工具/下载器中手动粘贴。
@@ -409,7 +390,7 @@ struct MineScreen: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.tertiary)
                             .textSelection(.enabled)
-                        Text("提示：v2.4.3 起点「立即更新」会在 App 内下载，完成后弹出分享面板，选「存储到文件」保存，再用自签工具（AltStore / Sideloadly / 爱思助手等）签名安装。若下载失败，可点「复制下载链接」粘贴到下载器/自签工具手动下载。")
+                        Text("提示：v2.4.7 起「立即更新」直接跳浏览器下载 IPA，下载后需自签工具（AltStore / Sideloadly / 爱思助手等）签名安装。若浏览器不弹下载，可点「复制下载链接」粘贴到下载器/自签工具手动下载。")
                             .font(.system(size: 11))
                             .foregroundStyle(.tertiary)
                             .padding(.top, 4)
@@ -425,12 +406,6 @@ struct MineScreen: View {
                         .foregroundStyle(.blue)
                         .padding(.top, 6)
 
-                        if case .failed(let message) = ipaDownloader.phase {
-                            Text(message)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.red)
-                                .padding(.top, 4)
-                        }
                     }
                     .padding(.top, 4)
                 }
@@ -439,26 +414,15 @@ struct MineScreen: View {
                 Button {
                     openDownload(for: info)
                 } label: {
-                    HStack(spacing: 8) {
-                        if ipaIsDownloading {
-                            ProgressView()
-                                .tint(Color(uiColor: .systemBackground))
-                        }
-                        if case .downloading(let cur, let total) = ipaDownloader.phase {
-                            Text("下载中 \(cur)/\(total) · v\(info.displayVersion)")
-                        } else {
-                            Text(info.ipaUrl == nil
-                                 ? "前往下载 · v\(info.displayVersion)"
-                                 : "立即更新 · v\(info.displayVersion)")
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(Color.primary)
-                    .foregroundStyle(Color(uiColor: .systemBackground))
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    Text(info.ipaUrl == nil
+                         ? "前往下载 · v\(info.displayVersion)"
+                         : "立即更新 · v\(info.displayVersion)")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Color.primary)
+                        .foregroundStyle(Color(uiColor: .systemBackground))
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
-                .disabled(ipaIsDownloading)
                 .padding(.top, 18)
 
                 HStack(spacing: 12) {

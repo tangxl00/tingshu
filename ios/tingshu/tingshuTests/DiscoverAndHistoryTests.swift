@@ -83,11 +83,16 @@ final class DiscoverCatalogTests: XCTestCase {
         )
     }
 
-    func testTingyouCategoriesMatchRankSections() {
+    /// v2.4.7 · 三段式：旧 story=评书 假分类删除（上游 rank story 实测返回有声小说，
+    /// 与 new 完全相同）；评书改走 category=1 真分类。
+    func testTingyouCategoriesUseThreeGroups() {
         let cats = DiscoverCatalog.categories(for: SourceRegistry.TINGYOU)
-        XCTAssertEqual(cats.count, 5)
-        XCTAssertEqual(Set(cats.map(\.id)), Set(["recommend", "new", "hot", "serial", "story"]),
-                       "tingyou 分类必须与 rank API 支持的 section 一一对应")
+        XCTAssertFalse(cats.contains { $0.id == "story" }, "story 假评书分类必须删除")
+        XCTAssertTrue(cats.contains { $0.id == "c1" }, "评书需走 category=1")
+        XCTAssertTrue(cats.contains { $0.id == "c2" }, "小说需走 category=2")
+        let groups = DiscoverCatalog.groups(for: SourceRegistry.TINGYOU)
+        XCTAssertEqual(groups.map(\.name), ["榜单", "评书", "小说"])
+        XCTAssertEqual(groups.flatMap { $0.categories }.map(\.id), cats.map(\.id))
     }
 
     /// build 37 · 反馈 1：听十五（ting15）/ 书音FM（mekui）下架——分类清单不得残留。

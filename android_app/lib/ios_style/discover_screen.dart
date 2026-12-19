@@ -23,6 +23,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   String _source = SourceRegistry.tingyou;
   String _categoryId = 'recommend';
+  /// v2.4.7 · 三段式：一级分段 id（榜单/评书/小说…）。
+  String _groupId = 'rank';
   List<AppAlbum> _albums = [];
   bool _loading = false;
   bool _hasMore = false;
@@ -158,12 +160,30 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   void _switchSource(String source) {
     if (source == _source) return;
-    final categories = DiscoverCatalog.categories(source);
+    final groups = DiscoverCatalog.groups(source);
     setState(() {
       _source = source;
-      _categoryId = categories.isEmpty ? '' : categories.first.id;
+      _groupId = groups.isEmpty ? '' : groups.first.id;
+      _categoryId = groups.isEmpty
+          ? ''
+          : groups.first.categories.first.id;
       _searchMode = false;
       _results = [];
+    });
+    _load();
+  }
+
+  /// v2.4.7 · 切换一级分段：切到该段首项并重载；与 iOS 切段行为一致。
+  void _switchGroup(String groupId) {
+    final groups = DiscoverCatalog.groups(_source);
+    DiscoverGroup? group;
+    for (final g in groups) {
+      if (g.id == groupId) { group = g; break; }
+    }
+    if (group == null || group.categories.isEmpty) return;
+    setState(() {
+      _groupId = groupId;
+      _categoryId = group.categories.first.id;
     });
     _load();
   }
@@ -234,7 +254,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (!browseSources.contains(_source)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _switchSource(browseSources.first));
     }
-    final categories = DiscoverCatalog.categories(_source);
+    // v2.4.7 · 三段式：groups 供一级分段，categories 取当前段（无匹配回落全部）。
+    final groups = DiscoverCatalog.groups(_source);
+    final currentGroup = groups.where((g) => g.id == _groupId);
+    final categories = currentGroup.isEmpty
+        ? DiscoverCatalog.categories(_source)
+        : currentGroup.first.categories;
     final showHistory = _focus.hasFocus &&
         _controller.text.trim().isEmpty &&
         !_searchMode;
@@ -296,25 +321,59 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        PopupMenuButton<String>(
-                          onSelected: _switchSource,
-                          itemBuilder: (_) => browseSources
-                              .map((s) => PopupMenuItem<String>(
-                                    value: s,
-                                    child: Text(SourceRegistry.displayName(s)),
-                                  ))
-                              .toList(),
-                          child: Row(
-                            children: [
-                              Text('音源：${SourceRegistry.displayName(_source)}',
-                                  style: const TextStyle(fontSize: 14)),
-                              const Icon(Icons.expand_more, size: 16),
-                            ],
-                          ),
+                        // v2.4.7 · 第一行：音源下拉 + 一级分段同行（与 iOS 一致）
+                        Row(
+                          children: [
+                            PopupMenuButton<String>(
+                              onSelected: _switchSource,
+                              itemBuilder: (_) => browseSources
+                                  .map((s) => PopupMenuItem<String>(
+                                        value: s,
+                                        child: Text(SourceRegistry.displayName(s)),
+                                      ))
+                                  .toList(),
+                              child: Row(
+                                children: [
+                                  Text('音源：${SourceRegistry.displayName(_source)}',
+                                      style: const TextStyle(fontSize: 14)),
+                                  const Icon(Icons.expand_more, size: 16),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: groups.map((g) {
+                                    final selected = g.id == _groupId;
+                                    return TextButton(
+                                      onPressed: () => _switchGroup(g.id),
+                                      child: Text(
+                                        g.name,
+                                        style: TextStyle(
+                                          fontWeight: selected
+                                              ? FontWeight.bold
+                                              : FontWeight.normal,
+                                          color: selected
+                                              ? Theme.of(context).colorScheme.primary
+                                              : Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        Expanded(
+                        // 第二行：二级分类 chip（原样式保留）
+                        SizedBox(
+                          height: 34,
                           child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
                             child: Row(

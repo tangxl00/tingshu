@@ -14,6 +14,8 @@ struct DiscoverScreen: View {
     @Environment(\.appContainer) private var appContainer
     @State private var viewModel = DiscoverViewModel()
     @State private var selectedCategoryId = "recommend"
+    /// v2.4.7 · 三段式：一级分段 id（榜单/评书/小说…），切换时二级 chip 与列表同步刷新。
+    @State private var selectedGroupId = "rank"
     /// build 48 · 需求 1：搜索框聚焦态——历史搜索区「点击才显示」的显隐开关
     ///（聚焦 && 未输入 → 显示；失焦 / 输入中 / 搜索结果态 → 隐藏不占位）。
     /// build 41 教训评估：当时删 @FocusState 的根因是「聚焦翻转触发全 body
@@ -75,9 +77,18 @@ struct DiscoverScreen: View {
             ?? SourceRegistry.displayName(src: browseSource)
     }
 
-    /// 当前音源的分类清单（原始分类结构）
+    /// v2.4.7 · 三段式：当前音源的分段清单，默认取第一段。
+    private var groups: [DiscoverGroup] {
+        DiscoverCatalog.groups(for: browseSource)
+    }
+
+    private var selectedGroup: DiscoverGroup? {
+        groups.first(where: { $0.id == selectedGroupId }) ?? groups.first
+    }
+
+    /// 当前段的二级分类清单（原始分类结构）
     private var categories: [DiscoverCategory] {
-        DiscoverCatalog.categories(for: browseSource)
+        selectedGroup?.categories ?? []
     }
 
     private var selectedCategory: DiscoverCategory? {
@@ -165,6 +176,7 @@ struct DiscoverScreen: View {
                    !browseSources.contains(where: { $0.id == browseSource }) {
                     browseSource = SourceRegistry.TINGYOU
                     selectedCategoryId = DiscoverCatalog.categories(for: SourceRegistry.TINGYOU).first?.id ?? "recommend"
+                    selectedGroupId = DiscoverCatalog.groups(for: SourceRegistry.TINGYOU).first?.id ?? "rank"
                     Task { await loadCurrent() }
                 }
             }
@@ -273,11 +285,9 @@ struct DiscoverScreen: View {
     /// 两源共用现有的翻页 / 加载更多 / 失败重试机制。
     private func loadCurrent() async {
         guard let cat = selectedCategory else { return }
-        if browseSource == SourceRegistry.TINGYOU {
-            await viewModel.load(target: .tingyouRank(section: cat.id))
-        } else {
-            await viewModel.load(target: .category(src: browseSource, categoryId: cat.id))
-        }
+        // v2.4.7：统一走 category 路由——SourceRouter 对听友 c 编码走 category 真分类、
+        // 榜单 section 走 rank；其余源按各自路由。段切换与主按钮共用此入口。
+        await viewModel.load(target: .category(src: browseSource, categoryId: cat.id))
     }
 
     /// v1.4.1：切换浏览音源——分类重置为该源第一个，列表重新加载；
@@ -287,6 +297,8 @@ struct DiscoverScreen: View {
         guard src != browseSource else { return }
         browseSource = src
         selectedCategoryId = DiscoverCatalog.categories(for: src).first?.id ?? ""
+        // v2.4.7：切源重置到第一段的第一项（categories 展平首项即第一段首项）。
+        selectedGroupId = DiscoverCatalog.groups(for: src).first?.id ?? ""
         Task { await loadCurrent() }
     }
 
@@ -379,6 +391,22 @@ struct DiscoverScreen: View {
                     }
                 }
                 .fixedSize()
+                // v2.4.7 · 一级分段（榜单/评书/小说…）：切段同步切到该段首项并重载。
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 14) {
+                        ForEach(groups) { group in
+                            Button(group.name) {
+                                selectedGroupId = group.id
+                                selectedCategoryId = group.categories.first?.id ?? ""
+                                Task { await loadCurrent() }
+                            }
+                            .fontWeight(selectedGroupId == group.id ? .bold : .regular)
+                            .foregroundStyle(selectedGroupId == group.id ? .primary : .secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+                // 二级分类 chip（原样式守卫保留）
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 16) {
                         ForEach(categories) { cat in

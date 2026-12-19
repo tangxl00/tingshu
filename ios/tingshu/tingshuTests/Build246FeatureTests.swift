@@ -1,7 +1,7 @@
 import XCTest
 @testable import tingshu
 
-/// v2.4.6：匿名使用统计守卫（音源分布 / 播放失败 / 网络失败 / 版本分布 / 设备数）。
+/// v2.4.7：匿名使用统计守卫（音源分布 / 播放失败 / 网络失败 / 版本分布 / 设备数）。
 /// 无登录、无个人信息：只存聚合计数与 SHA-256 设备摘要，不存搜索词/时长/章节内容。
 final class Build246FeatureTests: XCTestCase {
     private static func source(_ rel: String) throws -> String {
@@ -76,14 +76,14 @@ final class Build246FeatureTests: XCTestCase {
 
     func testVersionIs246() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.6"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 115"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.7"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 116"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.4.6</string>"))
-        XCTAssertTrue(plist.contains("<string>115</string>"))
+        XCTAssertTrue(plist.contains("<string>2.4.7</string>"))
+        XCTAssertTrue(plist.contains("<string>116</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.4.6+64"))
+        XCTAssertTrue(pubspec.contains("version: 2.4.7+65"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.4.6'"))
+        XCTAssertTrue(meta.contains("version = '2.4.7'"))
     }
 }

@@ -1,11 +1,11 @@
 import XCTest
 
-/// v2.4.6 守卫：
+/// v2.4.7 守卫：
 /// 1. iOS「GitHub 备用直链」须打开 IPA asset 直链（ipaUrl），不再跳 release 网页；
 /// 2. 播放器「设置」按钮文案改为「片头」（双端），面板功能不变；
 /// 3. 双端开屏动画每次启动从六种形式随机选一（呼吸/音波/涟漪/唱片/音符/流光），
 ///    音波柱与 tick/兜底语义保留双端同构；
-/// 4. 版本 2.4.6 / 115 / 2.4.6+64。
+/// 4. 版本 2.4.7 / 116 / 2.4.7+65。
 final class Build245FeatureTests: XCTestCase {
 
     private static func source(_ rel: String) throws -> String {
@@ -79,14 +79,14 @@ final class Build245FeatureTests: XCTestCase {
 
     func testVersionLanding245() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.6"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 115"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.7"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 116"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.4.6</string>"))
-        XCTAssertTrue(plist.contains("<string>115</string>"))
+        XCTAssertTrue(plist.contains("<string>2.4.7</string>"))
+        XCTAssertTrue(plist.contains("<string>116</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.4.6+64"))
+        XCTAssertTrue(pubspec.contains("version: 2.4.7+65"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.4.6'"))
+        XCTAssertTrue(meta.contains("version = '2.4.7'"))
     }
 }

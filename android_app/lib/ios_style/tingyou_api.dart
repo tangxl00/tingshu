@@ -201,6 +201,31 @@ class TingYouApi {
     return (items: items, hasMore: _hasMore(body));
   }
 
+  /// v2.4.7 · 三段式真分类：category=1 评书 / category=2 小说，可加 type 细分。
+  Future<({List<AppAlbum> items, bool hasMore})> category({
+    required int catId,
+    int? typeId,
+    int page = 1,
+  }) async {
+    final query = <String, dynamic>{
+      'category': catId,
+      'cat_id': catId,
+      'page': page,
+    };
+    if (typeId != null) {
+      query['type'] = typeId;
+      query['type_id'] = typeId;
+    }
+    final body = await _get('category', query: query);
+    final items = asList(body['data'])
+        .whereType<Map>()
+        .map((e) => _albumFromDto(asMap(e)))
+        .toList();
+    final p = asInt(body['page'], 1);
+    final pages = asInt(body['pages'], 1);
+    return (items: items, hasMore: p < pages);
+  }
+
   Future<({List<AppAlbum> items, bool hasMore})> search({
     required String keyword,
     int page = 1,

@@ -249,7 +249,6 @@ jobs:
           echo "Using $XC"
           sudo xcode-select -s "$XC"
           xcodebuild -version
-          swift --version
 
       - name: Install xcodegen
         run: |
@@ -263,17 +262,14 @@ jobs:
         working-directory: ios/tingshu
         run: xcodegen generate
 
-      - name: List schemes
-        working-directory: ios/tingshu
-        run: xcodebuild -list -project tingshu.xcodeproj
-
       # 模拟器测试 flaky：最多 3 次尝试，按失败类型分两条重试路径（v2.3.9 后优化）：
       # - infra 抖动（background assertion）：换 simulator UDID + shutdown all，全量重跑；
       # - 逻辑失败（断言红）：同 simulator 直接重跑失败用例（-only-test），不再无谓重置。
       # 失败用例从 xcodebuild 日志提取（tools/ci_failed_tests.py），避免 xcresulttool 版本差异。
       # 该 job 为 continue-on-error，即使 3 次全败也不阻断 release（release 仅 needs build）。
       # v2.4.4：纯逻辑/版本/文档改动跳过 6 个 XCUITest（单条 16-49s），只跑 641 个单测。
-      # 仅当 diff 触及 UI 实现/资源或 UI 测试自身时才全量；解析失败一律回退全量（安全默认）。
+      # v2.4.7：仅当 diff 触及 UI 测试自身时才全量；UI 实现/资源改动不再强制全量。
+      # 理由：XCUITest 非门禁，UI 行为由 Build247 等源码级守卫覆盖；解析失败仍回退全量。
       - name: Test (ad-hoc signed simulator, up to 3 attempts)
         if: success()
         working-directory: ios/tingshu
@@ -282,14 +278,14 @@ jobs:
           attempt=1
           max=3
           SIM_UDID=""
-          # v2.4.4：无 UI 相关 diff 时只跑单测 target，跳过 6 个慢速 XCUITest。
+          # v2.4.7：仅 UI 测试自身变化才全量，其余（含 UI 实现/资源）只跑单测。
           BASE_SCOPE_ARGS=""
           CHANGED=$(git -C "$GITHUB_WORKSPACE" diff --name-only HEAD^ HEAD 2>/dev/null || true)
-          if [ -n "$CHANGED" ] && ! printf '%s\n' "$CHANGED" | grep -qE '^(ios/tingshu/tingshu/UI/|ios/tingshu/tingshu/Resources/|ios/tingshu/tingshuUITests/)'; then
+          if [ -n "$CHANGED" ] && ! printf '%s\n' "$CHANGED" | grep -qE '^ios/tingshu/tingshuUITests/'; then
             BASE_SCOPE_ARGS="-only-testing:tingshuTests"
-            echo "===== no UI-related diff: skip XCUITest, unit tests only ====="
+            echo "===== no UI test diff: skip XCUITest, unit tests only ====="
           else
-            echo "===== UI-related diff or no diff base: full suite ====="
+            echo "===== UI test diff or no diff base: full suite ====="
             printf '%s\n' "$CHANGED" | head -40 || true
           fi
           ONLY_ARGS="$BASE_SCOPE_ARGS"

@@ -1,0 +1,115 @@
+import XCTest
+@testable import tingshu
+
+/// v2.4.7：「立即更新」主按钮改为跳浏览器直接下载（双端）。
+/// 保留镜像切换与复制下载链接兜底；App 内下载/原生安装代码保留供存量但主按钮不再调用。
+final class Build247FeatureTests: XCTestCase {
+    private static func source(_ rel: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: root.appendingPathComponent(rel), encoding: .utf8)
+    }
+
+    // MARK: - 1. iOS 主按钮跳浏览器
+
+    func testIOSMainButtonOpensBrowser() throws {
+        let mine = try Self.source("tingshu/UI/Mine/MineScreen.swift")
+        XCTAssertTrue(mine.contains("openDownload(for: info)"), "主按钮仍调用 openDownload")
+        XCTAssertTrue(mine.contains("UIApplication.shared.open(u)"), "须跳浏览器打开直链")
+        XCTAssertTrue(mine.contains("let link = candidates.indices.contains(mirrorIndex)"),
+                      "须按选中镜像取直链")
+        XCTAssertFalse(mine.contains("ipaDownloader.download("), "不再 App 内下载")
+        XCTAssertFalse(mine.contains("showIPAShare"), "不再弹分享面板")
+        XCTAssertFalse(mine.contains("ipaIsDownloading"), "不再有下载中态")
+        XCTAssertTrue(mine.contains("复制下载链接"), "保留复制直链兜底")
+        XCTAssertTrue(mine.contains("UIApplication.shared.open"), "备用直链仍在")
+        // 代码保留供存量
+        XCTAssertTrue(try Self.source("tingshu/Services/IPADownloadManager.swift")
+            .contains("final class IPADownloadManager"))
+        XCTAssertTrue(try Self.source("tingshu/UI/Components/IPAShareSheet.swift")
+            .contains("UIActivityViewController"))
+    }
+
+    // MARK: - 2. Android 主按钮跳浏览器
+
+    func testAndroidMainButtonOpensBrowser() throws {
+        let mine = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
+        XCTAssertTrue(mine.contains("Browser.open(url)"), "主按钮须跳浏览器")
+        XCTAssertTrue(mine.contains("_mirrorIndex.clamp"), "须按选中镜像取直链")
+        XCTAssertTrue(mine.contains("if (!ok) await Share.share(url)"), "失败回退分享直链")
+        XCTAssertFalse(mine.contains("ApkInstaller.download("), "不再原生下载")
+        XCTAssertFalse(mine.contains("ApkInstaller.install("), "不再原生安装")
+        XCTAssertFalse(mine.contains("_installing"), "不再有安装中态")
+        XCTAssertTrue(mine.contains("Share.share(candidates[idx])"), "保留复制直链兜底")
+        // Channel 代码保留供存量
+        XCTAssertTrue(try Self.source("../../android_app/android/app/src/main/kotlin/dev/pages/tingyou/MainActivity.kt")
+            .contains("\"tingyou/apk_installer\""), "原生 Channel 保留供存量")
+    }
+
+    // MARK: - 3. 双端提示文案
+
+    func testHintTextUpdatedBothPlatforms() throws {
+        let ios = try Self.source("tingshu/UI/Mine/MineScreen.swift")
+        XCTAssertTrue(ios.contains("v2.4.7 起"), "iOS 须更新跳浏览器提示")
+        let and = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
+        XCTAssertTrue(and.contains("Icons.open_in_browser_rounded"), "Android 主按钮图标须体现浏览器")
+    }
+
+    // MARK: - 4. 版本号
+
+    func testVersionLanding247() throws {
+        let yml = try Self.source("project.yml")
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.7"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 116"))
+        let plist = try Self.source("tingshu/Info.plist")
+        XCTAssertTrue(plist.contains("<string>2.4.7</string>"))
+        XCTAssertTrue(plist.contains("<string>116</string>"))
+        let pubspec = try Self.source("../../android_app/pubspec.yaml")
+        XCTAssertTrue(pubspec.contains("version: 2.4.7+65"))
+        let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
+        XCTAssertTrue(meta.contains("version = '2.4.7'"))
+    }
+
+    // MARK: - 5. 发现页三段式（所有音源）
+
+    func testThreeGroupsAllSourcesBothPlatforms() {
+        // 所有可选音源都有分段，且展平后与 categories 一致。
+        for src in DiscoverCatalog.sourceOptions.map(\.id) {
+            let groups = DiscoverCatalog.groups(for: src)
+            XCTAssertFalse(groups.isEmpty, "音源 \(src) 缺少分段")
+            XCTAssertEqual(groups.flatMap { $0.categories }.map(\.id),
+                           DiscoverCatalog.categories(for: src).map(\.id))
+        }
+        // 听友三段命名
+        XCTAssertEqual(DiscoverCatalog.groups(for: SourceRegistry.TINGYOU).map(\.name),
+                       ["榜单", "评书", "小说"])
+    }
+
+    func testTingyouCategoryCodeRoutingBothPlatforms() throws {
+        XCTAssertEqual(DiscoverCatalog.parseTingyouCategory("c1")?.cat, 1)
+        XCTAssertNil(DiscoverCatalog.parseTingyouCategory("c1")?.type)
+        XCTAssertEqual(DiscoverCatalog.parseTingyouCategory("c1t12")?.type, 12)
+        XCTAssertNil(DiscoverCatalog.parseTingyouCategory("recommend"))
+
+        let iosRouter = try Self.source("tingshu/Services/SourceRouter.swift")
+        XCTAssertTrue(iosRouter.contains("DiscoverCatalog.parseTingyouCategory(categoryId)"))
+        XCTAssertTrue(iosRouter.contains("albumRepository.category(page: page"))
+        let andRouter = try Self.source("../../android_app/lib/ios_style/source_router.dart")
+        XCTAssertTrue(andRouter.contains("DiscoverCatalog.parseTingyouCategory(categoryId)"))
+        XCTAssertTrue(andRouter.contains("_tingyou.category("))
+        let andApi = try Self.source("../../android_app/lib/ios_style/tingyou_api.dart")
+        XCTAssertTrue(andApi.contains("Future<({List<AppAlbum> items, bool hasMore})> category("))
+    }
+
+    func testThreeGroupUIBothPlatforms() throws {
+        let ios = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
+        XCTAssertTrue(ios.contains("selectedGroupId"))
+        XCTAssertTrue(ios.contains("DiscoverGroup(id:") || ios.contains("ForEach(groups)"))
+        let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
+        XCTAssertTrue(and.contains("_groupId"))
+        XCTAssertTrue(and.contains("void _switchGroup(String groupId)"))
+        XCTAssertTrue(and.contains("groups.map((g)"))
+        // 音源与分段同行：PopupMenuButton 与 groups.map 在 build 同一 Row 内
+        XCTAssertTrue(and.contains("音源：${SourceRegistry.displayName(_source)}"))
+    }
+}

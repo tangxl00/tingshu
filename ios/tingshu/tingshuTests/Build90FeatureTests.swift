@@ -95,18 +95,20 @@ final class Build90FeatureTests: XCTestCase {
         XCTAssertTrue(svc.contains("Future<({String path, int size})> download"), "须封装 download")
         XCTAssertTrue(svc.contains("Future<ApkInstallResult> install"), "须封装 install")
         let mine = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
-        XCTAssertTrue(mine.contains("ApkInstaller.download("), "立即更新须走原生下载")
-        XCTAssertTrue(mine.contains("ApkInstaller.install("), "立即更新须走原生安装")
+        // v2.4.7：原生下载/安装 Channel 代码保留供存量，但主按钮改跳浏览器
+        XCTAssertFalse(mine.contains("ApkInstaller.download("), "主按钮不再走原生下载")
+        XCTAssertFalse(mine.contains("ApkInstaller.install("), "主按钮不再走原生安装")
+        XCTAssertTrue(mine.contains("Browser.open(url)"), "主按钮须跳浏览器打开 APK 直链")
     }
 
     // MARK: - 版本号
 
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.4.6</string>"))
-        XCTAssertTrue(plist.contains("<string>115</string>"))
+        XCTAssertTrue(plist.contains("<string>2.4.7</string>"))
+        XCTAssertTrue(plist.contains("<string>116</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.4.6+64"))
+        XCTAssertTrue(pubspec.contains("version: 2.4.7+65"))
     }
 
     // MARK: - Helpers

@@ -202,6 +202,14 @@ actor SourceRouter {
     func discoverCategory(src: String, categoryId: String, page: Int) async throws -> (albums: [Album], hasMore: Bool) {
         switch src {
         case SourceRegistry.TINGYOU:
+            // v2.4.7 · 三段式：c<cat>[t<type>] 走 category 真分类（评书/小说）；
+            // 榜单 section（recommend/new/hot/serial）仍走 rank。
+            if let parsed = DiscoverCatalog.parseTingyouCategory(categoryId) {
+                let result = try await albumRepository.category(page: page,
+                                                               catId: parsed.cat,
+                                                               typeId: parsed.type)
+                return (result.items, result.hasMore)
+            }
             let result = try await albumRepository.rank(section: categoryId, page: page)
             return (result.items, result.hasMore)
         case SourceRegistry.BILI:

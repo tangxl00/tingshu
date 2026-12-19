@@ -97,14 +97,42 @@ class DiscoverCategory {
   const DiscoverCategory(this.id, this.name, {this.keyword, this.order});
 }
 
+/// v2.4.7 · 发现页一级分段（二级为段内 categories），与 iOS DiscoverGroup 对齐。
+class DiscoverGroup {
+  final String id;
+  final String name;
+  final List<DiscoverCategory> categories;
+
+  const DiscoverGroup(this.id, this.name, this.categories);
+}
+
 class DiscoverCatalog {
   static const Map<String, List<DiscoverCategory>> _categories = {
+    // v2.4.7 · 三段式：榜单 rank + 评书 category=1 + 小说 category=2。
+    // 旧 story=评书 已删（上游 rank story 实测返回有声小说，与 new 完全相同）。
     SourceRegistry.tingyou: [
       DiscoverCategory('recommend', '推荐'),
       DiscoverCategory('new', '最新'),
       DiscoverCategory('hot', '热门'),
       DiscoverCategory('serial', '连载'),
-      DiscoverCategory('story', '评书'),
+      DiscoverCategory('c1', '全部评书'),
+      DiscoverCategory('c1t1', '单田芳'),
+      DiscoverCategory('c1t2', '刘兰芳'),
+      DiscoverCategory('c1t3', '田连元'),
+      DiscoverCategory('c1t4', '袁阔成'),
+      DiscoverCategory('c1t12', '粤语评书'),
+      DiscoverCategory('c1t13', '其他评书'),
+      DiscoverCategory('c2', '全部小说'),
+      DiscoverCategory('c2t46', '玄幻奇幻'),
+      DiscoverCategory('c2t11', '武侠小说'),
+      DiscoverCategory('c2t19', '言情通俗'),
+      DiscoverCategory('c2t14', '恐怖惊悚'),
+      DiscoverCategory('c2t15', '历史军事'),
+      DiscoverCategory('c2t48', '悬疑灵异'),
+      DiscoverCategory('c2t49', '都市现代'),
+      DiscoverCategory('c2t50', '仙侠修仙'),
+      DiscoverCategory('c2t51', '科幻'),
+      DiscoverCategory('c2t36', '广播剧'),
     ],
     SourceRegistry.bili: [
       DiscoverCategory('hot', '热门推荐', keyword: '有声小说', order: 'click'),
@@ -196,6 +224,82 @@ class DiscoverCatalog {
 
   static List<DiscoverCategory> categories(String source) {
     return _categories[source] ?? const [];
+  }
+
+  /// v2.4.7 · 三段式：按源返回一级分段，与 iOS DiscoverCatalog.groups 对齐。
+  /// 分段仅是对 categories 的语义切片，顺序与展平清单一致。
+  static List<DiscoverGroup> groups(String source) {
+    final cats = categories(source);
+    if (cats.isEmpty) return const [];
+    switch (source) {
+      case SourceRegistry.tingyou:
+        return [
+          DiscoverGroup('rank', '榜单', cats.sublist(0, 4)),
+          DiscoverGroup('pingshu', '评书', cats.sublist(4, 11)),
+          DiscoverGroup('novel', '小说', cats.sublist(11)),
+        ];
+      case SourceRegistry.bili:
+        return [
+          DiscoverGroup('recommend', '推荐', cats.sublist(0, 1)),
+          DiscoverGroup('quyi', '曲艺', cats.sublist(1, 3)),
+          DiscoverGroup('novel', '小说', cats.sublist(3)),
+        ];
+      case SourceRegistry.ytysxs:
+        return [
+          DiscoverGroup('romance', '言情仙侠', cats.sublist(0, 3)),
+          DiscoverGroup('history', '历史都市', cats.sublist(3, 6)),
+          DiscoverGroup('other', '武侠科幻', cats.sublist(6)),
+        ];
+      case SourceRegistry.qingting:
+        return [
+          DiscoverGroup('novel', '小说', cats.sublist(0, 2)),
+          DiscoverGroup('culture', '文化', cats.sublist(2, 6)),
+          DiscoverGroup('quyi', '曲艺', cats.sublist(6)),
+        ];
+      case SourceRegistry.ximalaya:
+        return [
+          DiscoverGroup('hot', '热门', cats.sublist(0, 4)),
+          DiscoverGroup('story', '故事', cats.sublist(4, 9)),
+          DiscoverGroup('life', '生活', cats.sublist(9)),
+        ];
+      case SourceRegistry.children:
+        return [
+          DiscoverGroup('recommend', '推荐', cats.sublist(0, 1)),
+          DiscoverGroup('story', '故事', cats.sublist(1, 6)),
+          DiscoverGroup('enlighten', '启蒙', cats.sublist(6)),
+        ];
+      case SourceRegistry.tingyouWeb:
+        return [
+          DiscoverGroup('novel', '小说', cats.sublist(0, 4)),
+          DiscoverGroup('fantasy', '幻想', cats.sublist(4, 7)),
+          DiscoverGroup('other', '其他', cats.sublist(7)),
+        ];
+      case SourceRegistry.tingyouXimalaya:
+        return [
+          DiscoverGroup('rank', '榜单', cats.sublist(0, 2)),
+          DiscoverGroup('fantasy', '都市幻想', cats.sublist(2, 6)),
+          DiscoverGroup('humanity', '人文', cats.sublist(6)),
+        ];
+      case SourceRegistry.tingyouQingting:
+        return [
+          DiscoverGroup('rank', '榜单', cats.sublist(0, 2)),
+          DiscoverGroup('novel', '小说', cats.sublist(2, 4)),
+          DiscoverGroup('other', '其他', cats.sublist(4)),
+        ];
+      default:
+        return [DiscoverGroup('all', '全部', cats)];
+    }
+  }
+
+  /// 解析听友FM 分类 id：c<cat>[t<type>] → (catId, typeId)。榜单 section 返回 null。
+  static ({int cat, int? type})? parseTingyouCategory(String id) {
+    if (!id.startsWith('c') || id.length <= 1) return null;
+    final rest = id.substring(1);
+    final parts = rest.split('t');
+    final cat = int.tryParse(parts[0]);
+    if (cat == null) return null;
+    final type = parts.length > 1 ? int.tryParse(parts[1]) : null;
+    return (cat: cat, type: type);
   }
 
   static DiscoverCategory? find(String source, String id) {
