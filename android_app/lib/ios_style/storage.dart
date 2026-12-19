@@ -276,7 +276,6 @@ class LocalStore extends ChangeNotifier {
     daily[today] = (daily[today] ?? 0) + ms;
     await prefs.setString(_kListeningDaily, jsonEncode(daily));
     // v2.0.10：连续天数（与 iOS nextStreak 同口径）
-    final today = _todayKey();
     final last = prefs.getString(_kLastListenDay) ?? '';
     final next = nextStreak(lastDay: last, today: today,
         current: prefs.getInt(_kStreak) ?? 0);

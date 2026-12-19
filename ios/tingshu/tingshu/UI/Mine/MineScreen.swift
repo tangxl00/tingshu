@@ -32,7 +32,7 @@ struct MineScreen: View {
     @State private var showCacheMessage = false
     // 优化·缓存清理量化：记录上次清理时间与释放量，清理后一并返回给用户。
     @AppStorage("cacheLastClearedAt") private var cacheLastClearedAt: Double = 0
-    @AppStorage("cacheLastFreedBytes") private var cacheLastFreedBytes: Int64 = 0
+    @AppStorage("cacheLastFreedBytes") private var cacheLastFreedBytes: Int = 0
     // v2.0.7：建议反馈（Telegram Bot 接收）
     @State private var showFeedbackComposer = false
     @State private var feedbackDraft = ""
@@ -63,33 +63,7 @@ struct MineScreen: View {
                     NavigationLink {
                         ListeningTrendScreen()
                     } label: {
-                        HStack(spacing: 0) {
-                            VStack(spacing: 4) {
-                                Text(formatTime(container?.listeningTimeStore.totalMs ?? 0))
-                                    .font(.headline)
-                                Text("总时长")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity)
-                            VStack(spacing: 4) {
-                                Text(formatTime(container?.listeningTimeStore.todayMs ?? 0))
-                                    .font(.headline)
-                                Text("今日时长")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity)
-                            VStack(spacing: 4) {
-                                Text("\(container?.listeningTimeStore.streakDays ?? 0) 天")
-                                    .font(.headline)
-                                Text("连续听书")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                        .padding(.vertical, 4)
+                        DataCardContent(store: container?.listeningTimeStore)
                     }
                     // 优化·播放历史入口：数据卡区直达最近收听
                     if let latest = histories.first {
@@ -98,7 +72,7 @@ struct MineScreen: View {
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: "clock.arrow.circlepath")
-                                    .foregroundStyle(.accent)
+                                    .foregroundStyle(Color.accentColor)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("最近收听")
                                         .font(.caption)
@@ -109,7 +83,7 @@ struct MineScreen: View {
                                 }
                                 Spacer()
                                 Image(systemName: "play.circle")
-                                    .foregroundStyle(.accent)
+                                    .foregroundStyle(Color.accentColor)
                             }
                             .contentShape(Rectangle())
                         }
@@ -136,7 +110,7 @@ struct MineScreen: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                 if cacheLastClearedAt > 0 {
-                                    Text("上次清理 \(Self.formatClearDate(cacheLastClearedAt)) · 释放 \(CacheCleaner.format(cacheLastFreedBytes))")
+                                    Text("上次清理 \(Self.formatClearDate(cacheLastClearedAt)) · 释放 \(CacheCleaner.format(Int64(cacheLastFreedBytes)))")
                                         .font(.caption2)
                                         .foregroundStyle(.tertiary)
                                 }
@@ -235,7 +209,7 @@ struct MineScreen: View {
             Button("清理", role: .destructive) {
                 let freed = CacheCleaner.clear()
                 cacheBytes = CacheCleaner.cacheSizeBytes()
-                cacheLastFreedBytes = freed
+                cacheLastFreedBytes = Int(freed)
                 cacheLastClearedAt = Date().timeIntervalSince1970
                 cacheMessage = "已释放 \(CacheCleaner.format(freed)) 缓存\n上次清理：\(Self.formatClearDate(cacheLastClearedAt))"
                 showCacheMessage = true
@@ -789,7 +763,7 @@ struct BookmarkListScreen: View {
             } else {
                 ForEach(bookmarks, id: \.createdAt) { bm in
                     HStack {
-                        Image(systemName: "bookmark.fill").foregroundStyle(.accent)
+                        Image(systemName: "bookmark.fill").foregroundStyle(Color.accentColor)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(bm.title.isEmpty ? "第 \(bm.chapterIdx + 1) 章" : bm.title)
                                 .lineLimit(1)
@@ -810,5 +784,36 @@ struct BookmarkListScreen: View {
         }
         .navigationTitle("章节书签")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+
+/// 优化·数据卡内容：拆成独立视图，降低 SwiftUI 类型检查负担。
+private struct DataCardContent: View {
+    let store: ListeningTimeStore?
+
+    var body: some View {
+        HStack(spacing: 0) {
+            cell(title: "总时长", value: formatTime(store?.totalMs ?? 0))
+            cell(title: "今日时长", value: formatTime(store?.todayMs ?? 0))
+            cell(title: "连续听书", value: "\(store?.streakDays ?? 0) 天")
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func cell(title: String, value: String) -> some View {
+        VStack(spacing: 4) {
+            Text(value).font(.headline)
+            Text(title).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func formatTime(_ ms: Int64) -> String {
+        let sec = ms / 1000
+        let h = sec / 3600
+        let m = (sec % 3600) / 60
+        if h > 0 { return "\(h)小时\(m)分" }
+        return "\(m)分钟"
     }
 }

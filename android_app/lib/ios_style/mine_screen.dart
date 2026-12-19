@@ -562,7 +562,7 @@ class _MineScreenState extends State<MineScreen> {
             ListTile(
               leading: const Icon(Icons.history),
               title: const Text('最近收听', style: TextStyle(fontSize: 12)),
-              subtitle: Text(store.histories.first.title, maxLines: 1,
+              subtitle: Text(store.histories.first.albumTitle, maxLines: 1,
                   overflow: TextOverflow.ellipsis),
               trailing: const Icon(Icons.play_circle_outline),
               onTap: widget.onOpenShelf,
