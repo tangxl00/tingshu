@@ -9,18 +9,22 @@
       ]
     },
     "2026-12-19": {
-      "sourcePlays": {},
+      "sourcePlays": {
+        "bili": 2
+      },
       "playFailures": {},
       "networkFailures": 18,
       "devices": [
-        "285379677f34fd8b"
+        "285379677f34fd8b",
+        "8e1842f97c76f279"
       ]
     }
   },
   "versions": {
     "2.4.6": 4,
-    "2.4.7": 7
+    "2.4.7": 7,
+    "2.4.8": 1
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-19T03:24:28.700Z"
+  "updatedAt": "2026-12-19T03:27:13.445Z"
 }
