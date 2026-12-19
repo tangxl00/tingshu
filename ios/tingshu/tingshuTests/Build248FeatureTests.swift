@@ -47,8 +47,14 @@ final class Build248FeatureTests: XCTestCase {
         XCTAssertFalse(ios.contains("Section(\"版本\")"))
         XCTAssertFalse(ios.contains("Section(\"反馈\")"))
         XCTAssertFalse(ios.contains("Section(\"免责声明\")"))
-        // 三列数据卡：frame(maxWidth: .infinity) 出现三次
-        XCTAssertEqual(ios.components(separatedBy: ".frame(maxWidth: .infinity)").count - 1, 3)
+        // 三列数据卡：听书数据 Section 内 frame(maxWidth: .infinity) 出现三次
+        // （全文件还有更新卡片的同类 frame，故须限定 Section 范围）。
+        guard let dataStart = ios.range(of: "Section(\"听书数据\")"),
+              let dataEnd = ios.range(of: "Section(\"常用\")") else {
+            return XCTFail("听书数据/常用 Section 缺失")
+        }
+        let dataSection = String(ios[dataStart.lowerBound..<dataEnd.lowerBound])
+        XCTAssertEqual(dataSection.components(separatedBy: ".frame(maxWidth: .infinity)").count - 1, 3)
         // 版本副标题精简
         XCTAssertTrue(ios.contains("Text(\"当前 v\\(UpdateInfo.currentVersion)\")"))
         XCTAssertFalse(ios.contains("当前 v\\(UpdateInfo.currentVersion) · 中转加速"))

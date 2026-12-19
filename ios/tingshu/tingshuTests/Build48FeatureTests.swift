@@ -30,20 +30,17 @@ final class Build48FeatureTests: XCTestCase {
                        "categoryExpanded 展开态必须已删除（build 48 需求 2）")
         XCTAssertFalse(src.contains("Text(\"分类："),
                        "「分类：xxx」入口按钮必须已删除（build 48 需求 2）")
-        // 横向分类标签栏常驻
-        XCTAssertTrue(src.contains("ScrollView(.horizontal, showsIndicators: false)"),
-                      "分类标签栏必须横向滚动常驻（build 48 需求 2）")
-        XCTAssertTrue(src.contains("ForEach(categories) { cat in"),
-                      "分类标签栏必须遍历当前音源的分类（build 48 需求 2）")
-        XCTAssertTrue(src.contains("Button(cat.name)"),
-                      "每个分类标签必须可点（build 48 需求 2）")
+        // v2.4.8：二级分类 chip 第二行删除，分类改由一级分段 Menu 下拉承载。
+        XCTAssertFalse(src.contains("ForEach(categories) { cat in"),
+                       "二级分类 chip 第二行必须删除（v2.4.8）")
+        XCTAssertFalse(src.contains("Button(cat.name)"),
+                       "旧分类 chip 按钮必须删除（v2.4.8）")
+        XCTAssertTrue(src.contains("ForEach(group.categories) { cat in"),
+                      "分类须由一级分段 Menu 下拉承载（v2.4.8）")
+        XCTAssertTrue(src.contains("Menu {"),
+                      "一级分段须为 Menu 下拉（v2.4.8）")
         XCTAssertTrue(src.contains("selectedCategoryId = cat.id"),
-                      "点击分类必须切换选中分类并重载（build 48 需求 2）")
-        // 样式沿用原展开态蓝框
-        XCTAssertTrue(src.contains(".fontWeight(selectedCategoryId == cat.id ? .bold : .regular)"),
-                      "选中分类必须粗体、未选中常规（沿用原展开态样式）")
-        XCTAssertTrue(src.contains(".foregroundStyle(selectedCategoryId == cat.id ? .primary : .secondary)"),
-                      "选中分类必须主色、未选中次级色（沿用原展开态样式）")
+                      "点选分类必须切换选中分类并重载（v2.4.8）")
         // 音源切换联动
         XCTAssertTrue(src.contains("private var categories: [DiscoverCategory]"),
                       "分类数据源必须取自当前 browseSource")
