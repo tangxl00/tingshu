@@ -10,10 +10,11 @@
     },
     "2026-12-19": {
       "sourcePlays": {
-        "bili": 2
+        "bili": 2,
+        "tingyou": 7
       },
       "playFailures": {},
-      "networkFailures": 40,
+      "networkFailures": 43,
       "devices": [
         "285379677f34fd8b",
         "8e1842f97c76f279",
@@ -21,10 +22,10 @@
       ],
       "networkFailureSources": {
         "cloud": 1,
-        "github": 3
+        "github": 6
       },
       "networkFailureReasons": {
-        "http_403": 4
+        "http_403": 7
       }
     }
   },
@@ -34,8 +35,9 @@
     "2.4.8": 1,
     "2.4.9": 4,
     "2.5.1": 2,
-    "2.5.0": 2
+    "2.5.0": 2,
+    "2.5.2": 1
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-19T15:27:36.350Z"
+  "updatedAt": "2026-12-19T15:30:56.142Z"
 }
