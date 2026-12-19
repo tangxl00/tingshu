@@ -85,17 +85,17 @@ final class AppUpdateTests: XCTestCase {
     func testMirrorPrimaryUsesFirstPrefix() {
         let raw = "https://github.com/tangxl00/tingshu/releases/download/v2.0.8/TingYou-unsigned-2.0.8-72.ipa"
         XCTAssertEqual(DownloadMirrors.primary(for: raw),
-                       "https://ghfast.top/" + raw)
+                       "https://gh-proxy.com/" + raw)
     }
 
     func testMirrorCandidatesIncludeAllAndDirectFallback() {
         let raw = "https://github.com/tangxl00/tingshu/releases/download/v2.0.8/app.apk"
         let c = DownloadMirrors.candidates(for: raw)
-        XCTAssertEqual(c.count, 4, "3 个镜像 + 1 个原直链")
-        XCTAssertEqual(c[0], "https://ghfast.top/" + raw)
-        XCTAssertEqual(c[1], "https://gh-proxy.com/" + raw)
-        XCTAssertEqual(c[2], "https://ghproxy.net/" + raw)
-        XCTAssertEqual(c[3], raw, "最后必须是原直链兜底")
+        XCTAssertEqual(c.count, 3, "2 个镜像 + 1 个原直链")
+        XCTAssertEqual(c[0], "https://gh-proxy.com/" + raw, "首选必须是可用镜像 gh-proxy.com")
+        XCTAssertEqual(c[1], "https://ghproxy.net/" + raw)
+        XCTAssertEqual(c[2], raw, "最后必须是原直链兜底")
+        XCTAssertFalse(c.contains("https://ghfast.top/" + raw), "失效镜像 ghfast.top 必须移除")
     }
 
     func testMirrorLeavesNonReleaseURLsUntouched() {

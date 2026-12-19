@@ -91,7 +91,6 @@ struct UpdateInfo {
 enum DownloadMirrors {
     /// 依次尝试的镜像前缀；拼接方式为 `前缀 + 原 GitHub 直链`。
     static let prefixes: [String] = [
-        "https://ghfast.top/",
         "https://gh-proxy.com/",
         "https://ghproxy.net/",
     ]
@@ -136,7 +135,7 @@ enum AppUpdate {
     ///
     /// GitHub 匿名 API 限额 60 次/小时/IP；国内蜂窝/宽带共享 NAT 出口极易触发 HTTP 403。
     /// 官方优先，403 / 超时 / 解析失败自动切下一个源；实测 gh-proxy.com 的 API 代理
-    /// 返回完整 JSON（约 1s）。ghfast.top / ghproxy.net 不支持 API 代理，故不列入。
+    /// 返回完整 JSON（约 1s）。ghproxy.net 不支持 API 代理，故不列入。
     static let apiURLs: [String] = [
         "https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/latest",
         "https://api.github.com/repos/tangxl00/tingshu/releases/latest",
