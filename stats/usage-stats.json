@@ -32,7 +32,7 @@
       "sourcePlays": {
         "tingyou_web": 1,
         "bili": 3,
-        "tingyou": 2
+        "tingyou": 11
       },
       "playFailures": {
         "PAID": 1
@@ -56,8 +56,8 @@
     "2.4.9": 4,
     "2.5.1": 2,
     "2.5.0": 2,
-    "2.5.2": 6
+    "2.5.2": 7
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-19T18:38:59.573Z"
+  "updatedAt": "2026-12-19T18:43:57.518Z"
 }
