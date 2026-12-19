@@ -37,6 +37,15 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
     ),
   ];
 
+  /// 优化·跨源音量均衡：可调节的音源
+  static const _volumeSources = <({String id, String name})>[
+    (id: SourceRegistry.tingyou, name: '听友FM'),
+    (id: SourceRegistry.bili, name: 'B站'),
+    (id: SourceRegistry.ytysxs, name: '悦听'),
+    (id: SourceRegistry.children, name: '儿童'),
+    (id: SourceRegistry.qingting, name: '蜻蜓FM'),
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -184,6 +193,29 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 8, 16, 16),
             child: Text('检测为瞬时状态，重新点右上角「检测」可重测',
+                style: TextStyle(fontSize: 12, color: Colors.grey)),
+          ),
+          // 优化·跨源音量均衡
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Text('音量均衡',
+                style: Theme.of(context).textTheme.labelLarge),
+          ),
+          for (final src in _volumeSources)
+            ListTile(
+              title: Text(src.name),
+              subtitle: Slider(
+                value: store.volumeFactor(src.id),
+                min: 0.5,
+                max: 2.0,
+                divisions: 15,
+                label: '${store.volumeFactor(src.id).toStringAsFixed(1)}x',
+                onChanged: (v) => store.setVolumeFactor(src.id, v),
+              ),
+            ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: Text('不同音源响度不同，可单独调整；1.0 为原始音量',
                 style: TextStyle(fontSize: 12, color: Colors.grey)),
           ),
         ],

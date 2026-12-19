@@ -54,6 +54,8 @@ final class ListeningTimeStore {
     // v2.0.10：连续听书天数（纯本地，无账号、无云同步）
     private let kStreak = "listening_streak_days"
     private let kLastListenDay = "listening_last_day"
+    /// 优化·数据卡详情：按天收听时长（yyyy-MM-dd → 毫秒），用于近 7 天趋势。
+    private let kDaily = "listening_daily_ms"
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
@@ -127,6 +129,26 @@ final class ListeningTimeStore {
                                    current: defaults.integer(forKey: kStreak))
         defaults.set(next, forKey: kStreak)
         defaults.set(today, forKey: kLastListenDay)
+        // 优化·数据卡详情：累计到当天
+        var daily = defaults.dictionary(forKey: kDaily) as? [String: NSNumber] ?? [:]
+        let dayMs = daily[today]?.int64Value ?? 0
+        daily[today] = NSNumber(value: dayMs + ms)
+        defaults.set(daily, forKey: kDaily)
+    }
+
+    /// 优化·数据卡详情：近 N 天（含今天）的收听时长，按日期升序返回。
+    /// - Parameter days: 天数，默认 7
+    /// - Returns: 数组元素为 (yyyy-MM-dd, 毫秒)，缺失的日期补 0。
+    func lastNDays(_ days: Int = 7) -> [(day: String, ms: Int64)] {
+        let daily = defaults.dictionary(forKey: kDaily) as? [String: NSNumber] ?? [:]
+        let today = Self.todayKey()
+        var result: [(day: String, ms: Int64)] = []
+        var cursor = today
+        for _ in 0..<max(0, days) {
+            result.insert((day: cursor, ms: daily[cursor]?.int64Value ?? 0), at: 0)
+            cursor = Self.previousDayKey(after: cursor)
+        }
+        return result
     }
 }
 
@@ -227,5 +249,102 @@ final class ShelfLayoutStore {
     var layout: Int {
         get { max(0, min(1, UserDefaults.standard.integer(forKey: "shelf_layout"))) }
         set { UserDefaults.standard.set(newValue, forKey: "shelf_layout") }
+    }
+}
+
+
+/// 优化·章节书签：按 (src, albumId, chapterIdx) 记录进度，供快速回听。
+/// 纯本地，无账号无云同步。key 参数化避开特殊字符。
+final class BookmarkStore {
+    static let storageKey = "chapter_bookmarks"
+
+    struct Bookmark: Codable, Hashable, Sendable {
+        let src: String
+        let albumId: Int64
+        let chapterIdx: Int
+        let positionMs: Int64
+        let title: String
+        let createdAt: Double
+    }
+
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    static func key(src: String, albumId: Int64, chapterIdx: Int) -> String {
+        "\(src)|\(albumId)|\(chapterIdx)"
+    }
+
+    private var all: [Bookmark] {
+        guard let data = defaults.data(forKey: Self.storageKey),
+              let arr = try? JSONDecoder().decode([Bookmark].self, from: data) else { return [] }
+        return arr
+    }
+
+    func bookmarks() -> [Bookmark] {
+        all.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    func isBookmarked(src: String, albumId: Int64, chapterIdx: Int) -> Bool {
+        let key = Self.key(src: src, albumId: albumId, chapterIdx: chapterIdx)
+        return all.contains { Self.key(src: $0.src, albumId: $0.albumId, chapterIdx: $0.chapterIdx) == key }
+    }
+
+    func toggle(src: String, albumId: Int64, chapterIdx: Int, positionMs: Int64, title: String) -> Bool {
+        let key = Self.key(src: src, albumId: albumId, chapterIdx: chapterIdx)
+        var arr = all
+        let idx = arr.firstIndex { Self.key(src: $0.src, albumId: $0.albumId, chapterIdx: $0.chapterIdx) == key }
+        if let i = idx {
+            arr.remove(at: i)
+            save(arr)
+            return false
+        }
+        arr.append(Bookmark(src: src, albumId: albumId, chapterIdx: chapterIdx,
+                            positionMs: positionMs, title: title,
+                            createdAt: Date().timeIntervalSince1970))
+        save(arr)
+        return true
+    }
+
+    func remove(src: String, albumId: Int64, chapterIdx: Int) {
+        let key = Self.key(src: src, albumId: albumId, chapterIdx: chapterIdx)
+        let arr = all.filter { Self.key(src: $0.src, albumId: $0.albumId, chapterIdx: $0.chapterIdx) != key }
+        save(arr)
+    }
+
+    private func save(_ arr: [Bookmark]) {
+        if let data = try? JSONEncoder().encode(arr) {
+            defaults.set(data, forKey: Self.storageKey)
+        }
+    }
+}
+
+
+/// 优化·跨源音量均衡：每个音源一个音量补偿系数，默认 1.0。
+/// 各源音频响度差异大，用户可为响度偏高/偏低的源单独调整。
+final class VolumeBalanceStore {
+    static let storageKey = "source_volume_balance"
+    private let defaults: UserDefaults
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    /// 补偿系数范围 0.5 ~ 2.0
+    static func clamp(_ v: Float) -> Float { min(max(v, 0.5), 2.0) }
+
+    func factor(for src: String) -> Float {
+        guard let dict = defaults.dictionary(forKey: Self.storageKey) as? [String: NSNumber],
+              let n = dict[src] else { return 1.0 }
+        return Self.clamp(n.floatValue)
+    }
+
+    func setFactor(_ v: Float, for src: String) {
+        var dict = defaults.dictionary(forKey: Self.storageKey) as? [String: NSNumber] ?? [:]
+        dict[src] = NSNumber(value: Self.clamp(v))
+        defaults.set(dict, forKey: Self.storageKey)
+    }
+
+    func reset(_ src: String) {
+        var dict = defaults.dictionary(forKey: Self.storageKey) as? [String: NSNumber] ?? [:]
+        dict.removeValue(forKey: src)
+        defaults.set(dict, forKey: Self.storageKey)
     }
 }

@@ -147,6 +147,17 @@ class PlayerScreen extends StatelessWidget {
                     '收藏',
                     pm.toggleFavorite,
                   ),
+                  // 优化·章节书签
+                  _action(
+                    context,
+                    store.isBookmarked(
+                      src: pm.currentAlbum?.source ?? '',
+                      albumId: pm.currentAlbum?.albumId ?? 0,
+                      chapterIdx: pm.currentChapterIdx,
+                    ) ? Icons.bookmark : Icons.bookmark_border,
+                    '书签',
+                    () => _toggleBookmark(context, store, pm),
+                  ),
                   // 播放器页面调整：倍速下移，与章节/定时置于同一行（第 4 位）
                   _speedAction(context, pm),
                   _action(
@@ -185,6 +196,22 @@ class PlayerScreen extends StatelessWidget {
   }
 
   /// 倍速入口：与章节/定时同排，图标位显示当前倍速值，便于直接识别。
+  /// 优化·章节书签：切换当前章书签
+  Future<void> _toggleBookmark(BuildContext context, LocalStore store, PlaybackManager pm) async {
+    final added = await store.toggleBookmark(
+      src: pm.currentAlbum?.source ?? '',
+      albumId: pm.currentAlbum?.albumId ?? 0,
+      chapterIdx: pm.currentChapterIdx,
+      positionMs: pm.positionMs,
+      title: pm.currentChapterTitle,
+    );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(added ? '已添加书签' : '已移除书签'),
+      ));
+    }
+  }
+
   Widget _speedAction(BuildContext context, PlaybackManager pm) {
     return InkWell(
       onTap: () => _showSpeedSheet(context),

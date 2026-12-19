@@ -52,6 +52,29 @@ struct SourceManageScreen: View {
                     Text("检测为瞬时状态，重新点右上角「检测」可重测")
                 }
             }
+            // 优化·跨源音量均衡：各源响度补偿
+            Section {
+                ForEach(SourceRegistry.visible(SourceEnabledStore.searchSources), id: \.self) { src in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(SourceRegistry.displayName(src: src))
+                            Spacer()
+                            Text(String(format: "%.1fx", appContainer?.volumeBalanceStore.factor(for: src) ?? 1.0))
+                                .font(.caption).monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                        Slider(value: Binding(
+                            get: { Double(appContainer?.volumeBalanceStore.factor(for: src) ?? 1.0) },
+                            set: { appContainer?.volumeBalanceStore.setFactor(Float($0), for: src) }
+                        ), in: 0.5...2.0, step: 0.1)
+                    }
+                    .padding(.vertical, 2)
+                }
+            } header: {
+                Text("音量均衡")
+            } footer: {
+                Text("不同音源响度不同，可单独调整补偿；1.0 为原始音量")
+            }
         }
         .navigationTitle("音源管理")
         .toolbar {

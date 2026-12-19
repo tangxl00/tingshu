@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// 缓存清理服务（v2.0.5）。
 ///
@@ -69,6 +70,25 @@ class CacheCleaner {
       } catch (_) {}
     }
     return freed;
+  }
+
+  /// 优化·缓存清理量化：读取上次清理记录（释放字节, 时间文案）
+  Future<(int, String)> lastClearRecord() async {
+    final prefs = await SharedPreferences.getInstance();
+    final bytes = prefs.getInt('cache_last_freed_bytes') ?? 0;
+    final ts = prefs.getInt('cache_last_cleared_at') ?? 0;
+    if (ts <= 0) return (0, '');
+    final d = DateTime.fromMillisecondsSinceEpoch(ts);
+    final label = '${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')} '
+        '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+    return (bytes, label);
+  }
+
+  /// 优化·缓存清理量化：保存本次清理记录
+  Future<void> saveLastClear(int freed) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('cache_last_freed_bytes', freed);
+    await prefs.setInt('cache_last_cleared_at', DateTime.now().millisecondsSinceEpoch);
   }
 
   /// 人类可读体积。

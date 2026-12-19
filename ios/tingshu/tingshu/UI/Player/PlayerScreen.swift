@@ -15,6 +15,8 @@ struct PlayerScreen: View {
 
     @State private var activeSheet: PlayerSheet?
     @State private var isFavorite = false
+    /// 优化·章节书签状态
+    @State private var isBookmarked = false
     /// v2.4.6：播放失败计数去抖（同一条错误只记一次）。
     @State private var recordedError: String?
 
@@ -132,6 +134,16 @@ struct PlayerScreen: View {
                         }
                         .buttonStyle(.pressable)
                         // 播放器页面调整：倍速下移，与章节/定时置于同一行（第 4 位）
+                        // 优化·章节书签
+                        Button { toggleBookmark() } label: {
+                            VStack(spacing: 2) {
+                                Image(systemName: isBookmarked ? "bookmark.fill" : "bookmark")
+                                    .font(.title2)
+                                    .foregroundStyle(isBookmarked ? Color.accentColor : Color.secondary)
+                                Text("书签").font(.caption)
+                            }
+                        }
+                        .buttonStyle(.pressable)
                         Button { activeSheet = .speed } label: {
                             VStack(spacing: 2) {
                                 Text("\(String(format: "%.1f", pm?.speed ?? 1.0))x")
@@ -234,6 +246,7 @@ struct PlayerScreen: View {
         .task(id: favoriteKey) {
             // Bug 2：收藏态从数据库初始化（原为固定 false）
             await refreshFavorite()
+            refreshBookmark()
         }
     }
 
@@ -246,6 +259,24 @@ struct PlayerScreen: View {
         guard let album = pm?.currentAlbum,
               let repo = container?.albumRepository else { return }
         isFavorite = await repo.isFavorite(src: album.source, albumId: album.albumId)
+    }
+
+    /// 优化·章节书签：切换当前章书签（位置取当前播放进度）
+    private func toggleBookmark() {
+        guard let pm, let album = pm.currentAlbum else { return }
+        let idx = pm.currentChapterIdx
+        let title = pm.currentChapterTitle
+        let added = container?.bookmarkStore.toggle(
+            src: album.source, albumId: album.albumId, chapterIdx: idx,
+            positionMs: pm.currentPositionMs, title: title) ?? false
+        isBookmarked = added
+    }
+
+    /// 优化·章节书签：刷新当前章书签状态
+    private func refreshBookmark() {
+        guard let pm, let album = pm.currentAlbum else { isBookmarked = false; return }
+        isBookmarked = container?.bookmarkStore.isBookmarked(
+            src: album.source, albumId: album.albumId, chapterIdx: pm.currentChapterIdx) ?? false
     }
 
     private func toggleFavorite() {

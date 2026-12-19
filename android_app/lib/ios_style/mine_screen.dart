@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -12,6 +14,8 @@ import '../services/browser.dart';
 import '../services/wuyu_gateway.dart';
 import 'cache_cleaner.dart';
 import 'disclaimer_screen.dart';
+import 'about_screen.dart';
+import 'listening_trend_screen.dart';
 import 'source_manage_screen.dart';
 import 'storage.dart';
 import 'widgets.dart';
@@ -29,6 +33,9 @@ class _MineScreenState extends State<MineScreen> {
   bool _checking = false;
   bool _sendingFeedback = false;
   int _cacheBytes = 0;
+  /// 优化·缓存清理量化
+  int _lastFreedBytes = 0;
+  String _lastClearAt = '';
   /// v2.0.13：检查更新发现新版本后记住目标版本，在「检查更新」行常驻「有更新」提示。
   String _updateAvailableVersion = '';
 
@@ -92,7 +99,12 @@ class _MineScreenState extends State<MineScreen> {
 
   Future<void> _refreshCacheSize() async {
     final size = await CacheCleaner.instance.cacheSizeBytes();
-    if (mounted) setState(() => _cacheBytes = size);
+    final rec = await CacheCleaner.instance.lastClearRecord();
+    if (mounted) setState(() {
+      _cacheBytes = size;
+      _lastFreedBytes = rec.$1;
+      _lastClearAt = rec.$2;
+    });
   }
 
   Future<void> _clearCache(BuildContext context) async {
@@ -117,9 +129,10 @@ class _MineScreenState extends State<MineScreen> {
     );
     if (confirmed != true) return;
     final freed = await CacheCleaner.instance.clear();
+    await CacheCleaner.instance.saveLastClear(freed);
     await _refreshCacheSize();
     if (context.mounted) {
-      _toast(context, '已清理 ${CacheCleaner.formatBytes(freed)} 缓存');
+      _toast(context, '已释放 ${CacheCleaner.formatBytes(freed)} 缓存 · 上次清理 $_lastClearAt');
     }
   }
 
@@ -338,6 +351,7 @@ class _MineScreenState extends State<MineScreen> {
     final controller = TextEditingController();
     var savedAuthCode = false;
     String? authVerifyMessage; // v2.2.8：验签失败时弹窗内提示，不关闭对话框
+    File? attachedImage; // 优化·建议反馈加图片
     final sent = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -361,6 +375,32 @@ class _MineScreenState extends State<MineScreen> {
                   border: OutlineInputBorder(),
                 ),
               ),
+              // 优化·建议反馈加图片
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.image_outlined, size: 16),
+                label: Text(attachedImage == null ? '添加图片（可选）' : '更换图片'),
+                onPressed: () async {
+                  final picker = ImagePicker();
+                  final x = await picker.pickImage(source: ImageSource.gallery, imageQuality: 80);
+                  if (x != null && ctx.mounted) {
+                    setDialogState(() => attachedImage = File(x.path));
+                  }
+                },
+              ),
+              if (attachedImage != null) ...[
+                const SizedBox(height: 6),
+                Row(children: [
+                  Image.file(attachedImage!, width: 44, height: 44, fit: BoxFit.cover),
+                  const SizedBox(width: 8),
+                  const Text('已附图片', style: TextStyle(fontSize: 12)),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => setDialogState(() => attachedImage = null),
+                    child: const Text('移除'),
+                  ),
+                ]),
+              ],
               // v2.3.0：反馈框内即时诊断——粘贴时就标出是否 332/36-251-43，
               // 杜绝 v2.2.8「331 错版仍显示结构有效」的误导。
               if (GatewayTokenStore.extractJWT(controller.text) != null) ...[
@@ -418,7 +458,12 @@ class _MineScreenState extends State<MineScreen> {
                       }
                       setDialogState(() => _sendingFeedback = true);
                       try {
-                        await FeedbackService.send(text);
+                        if (attachedImage != null) {
+                          final bytes = await attachedImage!.readAsBytes();
+                          await FeedbackService.sendPhoto(text, bytes);
+                        } else {
+                          await FeedbackService.send(text);
+                        }
                         if (ctx.mounted) Navigator.pop(ctx, true);
                       } catch (e) {
                         if (ctx.mounted) _toast(ctx, '发送失败：$e');
@@ -467,44 +512,61 @@ class _MineScreenState extends State<MineScreen> {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    children: [
-                      Text(formatListeningTime(store.totalListeningMs),
-                          style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: 4),
-                      const Text('总时长',
-                          style: TextStyle(fontSize: 12)),
-                    ],
-                  ),
+            child: GestureDetector(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const ListeningTrendScreen(),
                 ),
-                Expanded(
-                  child: Column(
-                    children: [
-                      Text(formatListeningTime(store.todayListeningMs),
-                          style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: 4),
-                      const Text('今日时长',
-                          style: TextStyle(fontSize: 12)),
-                    ],
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Text(formatListeningTime(store.totalListeningMs),
+                            style: Theme.of(context).textTheme.titleMedium),
+                        const SizedBox(height: 4),
+                        const Text('总时长',
+                            style: TextStyle(fontSize: 12)),
+                      ],
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: Column(
-                    children: [
-                      Text('${store.streakDays} 天',
-                          style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: 4),
-                      const Text('连续听书',
-                          style: TextStyle(fontSize: 12)),
-                    ],
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Text(formatListeningTime(store.todayListeningMs),
+                            style: Theme.of(context).textTheme.titleMedium),
+                        const SizedBox(height: 4),
+                        const Text('今日时长',
+                            style: TextStyle(fontSize: 12)),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Text('${store.streakDays} 天',
+                            style: Theme.of(context).textTheme.titleMedium),
+                        const SizedBox(height: 4),
+                        const Text('连续听书',
+                            style: TextStyle(fontSize: 12)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
+          // 优化·播放历史入口：最近收听
+          if (store.histories.isNotEmpty)
+            ListTile(
+              leading: const Icon(Icons.history),
+              title: const Text('最近收听', style: TextStyle(fontSize: 12)),
+              subtitle: Text(store.histories.first.title, maxLines: 1,
+                  overflow: TextOverflow.ellipsis),
+              trailing: const Icon(Icons.play_circle_outline),
+              onTap: widget.onOpenShelf,
+            ),
           const Divider(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -534,7 +596,9 @@ class _MineScreenState extends State<MineScreen> {
           ListTile(
             leading: const Icon(Icons.cleaning_services),
             title: const Text('清理缓存'),
-            subtitle: Text('当前缓存 ${CacheCleaner.formatBytes(_cacheBytes)}'),
+            subtitle: Text(_lastClearAt.isEmpty
+                ? '当前缓存 ${CacheCleaner.formatBytes(_cacheBytes)}'
+                : '当前 ${CacheCleaner.formatBytes(_cacheBytes)} · 上次清理 $_lastClearAt 释放 ${CacheCleaner.formatBytes(_lastFreedBytes)}'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _clearCache(context),
           ),
@@ -598,12 +662,12 @@ class _MineScreenState extends State<MineScreen> {
           ),
           if (_updatePanelOpen) _updatePanel(context),
           ListTile(
-            leading: const Icon(Icons.gavel),
-            title: const Text('免责声明'),
+            leading: const Icon(Icons.info_outline),
+            title: const Text('关于'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => const DisclaimerScreen(),
+                builder: (_) => const AboutScreen(),
               ),
             ),
           ),
