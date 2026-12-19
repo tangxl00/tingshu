@@ -24,9 +24,11 @@ final class Build249FeatureTests: XCTestCase {
         let android = try Self.source("../../android_app/lib/services/app_update.dart")
         XCTAssertTrue(ios.contains("\"https://gh-proxy.com/\""))
         XCTAssertTrue(android.contains("'https://gh-proxy.com/'"))
-        // 首选必须是 gh-proxy.com（prefixes 数组首项）
-        let iosPrefixes = ios.components(separatedBy: "static let prefixes").last ?? ""
-        let andPrefixes = android.components(separatedBy: "static const List<String> prefixes").last ?? ""
+        // 首选必须是 gh-proxy.com（prefixes 数组首项）。
+        // 与 Android 守卫一致：按完整声明（含 `= [`）定位数组字面量，
+        // 避免 iOS 的 `[String]` 泛型标注让 `]` 提前截断。
+        let iosPrefixes = ios.components(separatedBy: "static let prefixes: [String] = [").last ?? ""
+        let andPrefixes = android.components(separatedBy: "static const List<String> prefixes = <String>[").last ?? ""
         let iosFirst = iosPrefixes.components(separatedBy: "]").first ?? ""
         let andFirst = andPrefixes.components(separatedBy: "]").first ?? ""
         XCTAssertTrue(iosFirst.contains("https://gh-proxy.com/"))
