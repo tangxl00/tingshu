@@ -143,6 +143,35 @@ enum AppUpdate {
     ]
     private static let fallbackURL = "https://github.com/tangxl00/tingshu/releases/latest"
 
+    /// v2.5.1：更新源短码（只存分类，不存 URL）。
+    private static func updateSourceCode(for url: String) -> String {
+        if url.contains("gh-proxy.com") { return "proxy" }
+        if url.contains("api.github.com") { return "github" }
+        if url.contains("1519991450-0vywqjh2s7") { return "cloud" }
+        return "other"
+    }
+
+    /// v2.5.1：失败原因短码（只存分类，不存错误原文）。
+    private static func updateFailureCode(for error: Error) -> String {
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .timedOut: return "timeout"
+            case .cannotConnectToHost, .cannotFindHost, .networkConnectionLost,
+                 .notConnectedToInternet, .dnsLookupFailed: return "network"
+            default: return "other"
+            }
+        }
+        if let updateError = error as? UpdateError {
+            switch updateError {
+            case .badStatus(let code):
+                if code == 403 { return "http_403" }
+                return code >= 500 ? "http_5xx" : "http_4xx"
+            case .badJSON: return "parse"
+            }
+        }
+        return "other"
+    }
+
     /// v2.2.1：对齐「读书」双保险——遍历全部 API 源，取版本最高者。
     ///
     /// 中转源（云函数）元数据可能滞后；只看首个成功源会把新版本误判为「已是最新」。
@@ -164,8 +193,11 @@ enum AppUpdate {
                 }
             } catch {
                 lastError = error
-                // v2.4.6：匿名网络失败计数（不含错误原文）。
-                UsageTracker.shared.recordNetworkFailure()
+                // v2.4.6 / v2.5.1：匿名网络失败计数（源 + 原因短码，不含错误原文）。
+                UsageTracker.shared.recordNetworkFailure(
+                    source: Self.updateSourceCode(for: api),
+                    reason: Self.updateFailureCode(for: error)
+                )
             }
         }
         guard let best else { throw lastError }

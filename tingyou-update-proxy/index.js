@@ -136,13 +136,15 @@ function recordUsage(body, rawDeviceId, userAgent) {
   try {
     const day = todayCN();
     if (!pendingUsage.days[day]) {
-      pendingUsage.days[day] = { sourcePlays: {}, playFailures: {}, networkFailures: 0, devices: [] };
+      pendingUsage.days[day] = { sourcePlays: {}, playFailures: {}, networkFailures: 0, networkFailureSources: {}, networkFailureReasons: {}, devices: [] };
     }
     const d = pendingUsage.days[day];
     const b = body && typeof body === 'object' ? body : {};
     for (const [k, v] of Object.entries(b.sourcePlays || {})) bump(d.sourcePlays, k, v);
     for (const [k, v] of Object.entries(b.playFailures || {})) bump(d.playFailures, k, v);
     d.networkFailures += Number(b.networkFailures) || 0;
+    for (const [k, v] of Object.entries(b.networkFailureSources || {})) bump(d.networkFailureSources, k, v);
+    for (const [k, v] of Object.entries(b.networkFailureReasons || {})) bump(d.networkFailureReasons, k, v);
 
     // 设备摘要（仅 16 位 hex，无原文），用于按日去重与累计。
     const h = hashDevice(rawDeviceId);
@@ -168,10 +170,14 @@ function flushUsage() {
       const days = Object.assign({}, base.days);
       for (const day of Object.keys(take.days)) {
         const inc = take.days[day];
-        const cur = days[day] || { sourcePlays: {}, playFailures: {}, networkFailures: 0, devices: [] };
+        const cur = days[day] || { sourcePlays: {}, playFailures: {}, networkFailures: 0, networkFailureSources: {}, networkFailureReasons: {}, devices: [] };
         for (const [k, v] of Object.entries(inc.sourcePlays || {})) bump(cur.sourcePlays, k, v);
         for (const [k, v] of Object.entries(inc.playFailures || {})) bump(cur.playFailures, k, v);
         cur.networkFailures = (Number(cur.networkFailures) || 0) + (Number(inc.networkFailures) || 0);
+        if (!cur.networkFailureSources) cur.networkFailureSources = {};
+        if (!cur.networkFailureReasons) cur.networkFailureReasons = {};
+        for (const [k, v] of Object.entries(inc.networkFailureSources || {})) bump(cur.networkFailureSources, k, v);
+        for (const [k, v] of Object.entries(inc.networkFailureReasons || {})) bump(cur.networkFailureReasons, k, v);
         const set = new Set(Array.isArray(cur.devices) ? cur.devices : []);
         for (const h of inc.devices || []) set.add(h);
         cur.devices = Array.from(set);
@@ -185,10 +191,14 @@ function flushUsage() {
       // 写失败：把增量并回 pending，下次再试。
       for (const day of Object.keys(take.days)) {
         const inc = take.days[day];
-        const cur = pendingUsage.days[day] || (pendingUsage.days[day] = { sourcePlays: {}, playFailures: {}, networkFailures: 0, devices: [] });
+        const cur = pendingUsage.days[day] || (pendingUsage.days[day] = { sourcePlays: {}, playFailures: {}, networkFailures: 0, networkFailureSources: {}, networkFailureReasons: {}, devices: [] });
         for (const [k, v] of Object.entries(inc.sourcePlays || {})) bump(cur.sourcePlays, k, v);
         for (const [k, v] of Object.entries(inc.playFailures || {})) bump(cur.playFailures, k, v);
         cur.networkFailures += inc.networkFailures || 0;
+        if (!cur.networkFailureSources) cur.networkFailureSources = {};
+        if (!cur.networkFailureReasons) cur.networkFailureReasons = {};
+        for (const [k, v] of Object.entries(inc.networkFailureSources || {})) bump(cur.networkFailureSources, k, v);
+        for (const [k, v] of Object.entries(inc.networkFailureReasons || {})) bump(cur.networkFailureReasons, k, v);
         for (const h of inc.devices || []) if (!cur.devices.includes(h)) cur.devices.push(h);
       }
       for (const [k, v] of Object.entries(take.versions || {})) bump(pendingUsage.versions, k, v);
@@ -215,10 +225,14 @@ async function currentUsage() {
     // 合并未落库增量（读数实时）
     for (const day of Object.keys(pendingUsage.days)) {
       const inc = pendingUsage.days[day];
-      const cur = days[day] || { sourcePlays: {}, playFailures: {}, networkFailures: 0, devices: [] };
+      const cur = days[day] || { sourcePlays: {}, playFailures: {}, networkFailures: 0, networkFailureSources: {}, networkFailureReasons: {}, devices: [] };
       for (const [k, v] of Object.entries(inc.sourcePlays || {})) bump(cur.sourcePlays, k, v);
       for (const [k, v] of Object.entries(inc.playFailures || {})) bump(cur.playFailures, k, v);
       cur.networkFailures = (Number(cur.networkFailures) || 0) + (Number(inc.networkFailures) || 0);
+      if (!cur.networkFailureSources) cur.networkFailureSources = {};
+      if (!cur.networkFailureReasons) cur.networkFailureReasons = {};
+      for (const [k, v] of Object.entries(inc.networkFailureSources || {})) bump(cur.networkFailureSources, k, v);
+      for (const [k, v] of Object.entries(inc.networkFailureReasons || {})) bump(cur.networkFailureReasons, k, v);
       const set = new Set(Array.isArray(cur.devices) ? cur.devices : []);
       for (const h of inc.devices || []) set.add(h);
       cur.devices = Array.from(set);

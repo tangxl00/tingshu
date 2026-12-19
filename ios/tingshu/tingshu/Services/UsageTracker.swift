@@ -13,6 +13,8 @@ final class UsageTracker {
     private var sourcePlays: [String: Int] = [:]
     private var playFailures: [String: Int] = [:]
     private var networkFailures: Int = 0
+    private var networkFailureSources: [String: Int] = [:]
+    private var networkFailureReasons: [String: Int] = [:]
     private var lastFlush: Date = .distantPast
     private var task: URLSessionDataTask?
     private var timer: Timer?
@@ -36,10 +38,22 @@ final class UsageTracker {
     }
 
     /// 网络失败（检查更新/音源请求）。
-    func recordNetworkFailure() {
+    /// v2.5.1：同时按更新源 + 原因短码归类；短码白名单，不存错误原文/URL。
+    func recordNetworkFailure(source: String = "unknown", reason: String = "other") {
+        let src = Self.shortCode(source)
+        let why = Self.shortCode(reason)
         lock.lock()
         networkFailures += 1
+        networkFailureSources[src, default: 0] += 1
+        networkFailureReasons[why, default: 0] += 1
         lock.unlock()
+    }
+
+    /// 只保留 24 位以内的 ASCII 短码，避免原文/URL 进入统计。
+    private static func shortCode(_ raw: String) -> String {
+        let s = raw.prefix(24)
+        return s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
+            ? String(s) : "other"
     }
 
     /// App 启动：起 5 分钟定时上报。测试宿主跳过。
@@ -63,10 +77,14 @@ final class UsageTracker {
         let plays = sourcePlays
         let fails = playFailures
         let net = networkFailures
+        let netSources = networkFailureSources
+        let netReasons = networkFailureReasons
         guard !plays.isEmpty || !fails.isEmpty || net > 0 else { lock.unlock(); return }
         sourcePlays.removeAll()
         playFailures.removeAll()
         networkFailures = 0
+        networkFailureSources.removeAll()
+        networkFailureReasons.removeAll()
         lastFlush = Date()
         lock.unlock()
 
@@ -78,6 +96,7 @@ final class UsageTracker {
         req.setValue("TingYou/\(UpdateInfo.currentVersion)", forHTTPHeaderField: "User-Agent")
         req.httpBody = try? JSONSerialization.data(withJSONObject: [
             "sourcePlays": plays, "playFailures": fails, "networkFailures": net,
+            "networkFailureSources": netSources, "networkFailureReasons": netReasons,
         ])
         task = URLSession.shared.dataTask(with: req)
         task?.resume()

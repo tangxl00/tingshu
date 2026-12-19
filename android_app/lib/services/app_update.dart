@@ -119,6 +119,35 @@ class AppUpdate {
     'https://gh-proxy.com/https://api.github.com/repos/tangxl00/tingshu/releases/latest',
   ];
 
+  /// v2.5.1：更新源短码（只存分类，不存 URL）。
+  static String _updateSourceCode(String url) {
+    if (url.contains('gh-proxy.com')) return 'proxy';
+    if (url.contains('api.github.com')) return 'github';
+    if (url.contains('1519991450-0vywqjh2s7')) return 'cloud';
+    return 'other';
+  }
+
+  /// v2.5.1：失败原因短码（只存分类，不存错误原文）。
+  static String _updateFailureCode(Object e) {
+    if (e is DioException) {
+      switch (e.type) {
+        case DioExceptionType.connectionTimeout:
+        case DioExceptionType.sendTimeout:
+        case DioExceptionType.receiveTimeout:
+          return 'timeout';
+        case DioExceptionType.connectionError:
+          return 'network';
+        case DioExceptionType.badResponse:
+          final code = e.response?.statusCode ?? 0;
+          if (code == 403) return 'http_403';
+          return code >= 500 ? 'http_5xx' : 'http_4xx';
+        default:
+          return 'other';
+      }
+    }
+    return 'other';
+  }
+
   static String get _downloadBase =>
       'https://github.com/$githubOwner/$githubRepo/releases/latest';
 
@@ -189,9 +218,12 @@ class AppUpdate {
         if (best == null || _compareVersion(cv, bv) > 0) {
           best = candidate;
         }
-      } catch (_) {
-        // v2.4.6：匿名网络失败计数。
-        UsageTracker.instance.recordNetworkFailure();
+      } catch (e) {
+        // v2.4.6 / v2.5.1：匿名网络失败计数（源 + 原因短码，不含原文）。
+        UsageTracker.instance.recordNetworkFailure(
+          source: _updateSourceCode(apiUrl),
+          reason: _updateFailureCode(e),
+        );
         continue;
       }
     }

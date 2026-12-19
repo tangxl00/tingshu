@@ -16,6 +16,8 @@ class UsageTracker {
   final Map<String, int> _sourcePlays = {};
   final Map<String, int> _playFailures = {};
   int _networkFailures = 0;
+  final Map<String, int> _networkFailureSources = {};
+  final Map<String, int> _networkFailureReasons = {};
   Timer? _timer;
   bool _started = false;
 
@@ -31,8 +33,18 @@ class UsageTracker {
     _playFailures[key] = (_playFailures[key] ?? 0) + 1;
   }
 
-  void recordNetworkFailure() {
+  /// v2.5.1：按更新源 + 原因短码归类；短码白名单，不存错误原文/URL。
+  void recordNetworkFailure({String source = 'unknown', String reason = 'other'}) {
+    final src = _shortCode(source);
+    final why = _shortCode(reason);
     _networkFailures++;
+    _networkFailureSources[src] = (_networkFailureSources[src] ?? 0) + 1;
+    _networkFailureReasons[why] = (_networkFailureReasons[why] ?? 0) + 1;
+  }
+
+  static String _shortCode(String raw) {
+    final s = raw.length > 24 ? raw.substring(0, 24) : raw;
+    return RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(s) ? s : 'other';
   }
 
   /// App 启动：起 5 分钟定时上报。
@@ -50,9 +62,13 @@ class UsageTracker {
     final plays = Map<String, int>.from(_sourcePlays);
     final fails = Map<String, int>.from(_playFailures);
     final net = _networkFailures;
+    final netSources = Map<String, int>.from(_networkFailureSources);
+    final netReasons = Map<String, int>.from(_networkFailureReasons);
     _sourcePlays.clear();
     _playFailures.clear();
     _networkFailures = 0;
+    _networkFailureSources.clear();
+    _networkFailureReasons.clear();
 
     try {
       final deviceId = await DeviceId.current();
@@ -62,6 +78,8 @@ class UsageTracker {
           'sourcePlays': plays,
           'playFailures': fails,
           'networkFailures': net,
+          'networkFailureSources': netSources,
+          'networkFailureReasons': netReasons,
         },
         options: Options(
           headers: {
