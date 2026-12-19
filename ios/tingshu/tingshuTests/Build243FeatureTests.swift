@@ -55,10 +55,10 @@ final class Build243FeatureTests: XCTestCase {
         XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.4.9"))
         XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 118"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.4.9</string>"))
-        XCTAssertTrue(plist.contains("<string>118</string>"))
+        XCTAssertTrue(plist.contains("<string>2.5.0</string>"))
+        XCTAssertTrue(plist.contains("<string>119</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.4.9+67"))
+        XCTAssertTrue(pubspec.contains("version: 2.5.0+68"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
         XCTAssertTrue(meta.contains("version = '2.4.9'"))
     }

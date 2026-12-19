@@ -33,6 +33,12 @@ struct DiscoverScreen: View {
     @State private var failedSources: [String] = []
     @State private var searchHasMore = false
     @State private var searchPage = 1
+    /// v2.5.0 · 发现页四色胶囊：音源蓝，分段依次为青/紫/橙（超出循环）。
+    private static let capsuleColors: [Color] = [.teal, .purple, .orange, .blue]
+    private func capsuleColor(at index: Int) -> Color {
+        Self.capsuleColors[index % Self.capsuleColors.count]
+    }
+
     /// build 21 · 反馈 7：发现页搜索框同步写入搜索历史
     private let historyStore = SearchHistoryStore()
     /// v1.4.3 · 需求 2：搜索历史展示（build 41 · 反馈 ① 收焦方式重构）：
@@ -368,7 +374,9 @@ struct DiscoverScreen: View {
         // 分类数据源 categories 取自当前 browseSource——音源切换后
         // 标签栏随之刷新（switchBrowseSource 重置 selectedCategoryId）。
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            // v2.5.0 · 四色胶囊标签：音源蓝 / 分段青紫橙，四个菜单整组居中，
+            // 字号与搜索提示一致（.body），间距 10pt，文字与箭头 6pt。
+            HStack(spacing: 10) {
                 Menu {
                     ForEach(browseSources, id: \.id) { src in
                         Button {
@@ -382,18 +390,26 @@ struct DiscoverScreen: View {
                         }
                     }
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 6) {
                         Text(browseSourceName)
-                            .font(.subheadline)
+                            .font(.body)
+                            .fontWeight(.semibold)
                         Image(systemName: "chevron.down")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .font(.footnote)
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.blue.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.blue.opacity(0.35), lineWidth: 0.5)
+                    )
+                    .foregroundStyle(Color.blue)
                 }
                 .fixedSize()
-                // v2.4.8 · 一级分段下拉（榜单/评书/小说…）：所有段带箭头，
-                // 点段即切段并在该段文字下就地弹二级分类菜单；二级 chip 第二行删除。
-                ForEach(groups) { group in
+                // 一级分段下拉（榜单/评书/小说…）：点段即切段并弹二级分类菜单。
+                ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
                     Menu {
                         ForEach(group.categories) { cat in
                             Button {
@@ -409,21 +425,29 @@ struct DiscoverScreen: View {
                             }
                         }
                     } label: {
-                        HStack(spacing: 2) {
+                        HStack(spacing: 6) {
                             Text(group.name)
-                                .font(.subheadline)
-                                .fontWeight(selectedGroupId == group.id ? .bold : .regular)
-                                .foregroundStyle(selectedGroupId == group.id ? .primary : .secondary)
+                                .font(.body)
+                                .fontWeight(selectedGroupId == group.id ? .semibold : .regular)
                             Image(systemName: "chevron.down")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .font(.footnote)
                         }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(capsuleColor(at: index).opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(capsuleColor(at: index).opacity(selectedGroupId == group.id ? 0.5 : 0.3), lineWidth: 0.5)
+                        )
+                        .foregroundStyle(capsuleColor(at: index))
                     }
                     .fixedSize()
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .center)
             .padding(.horizontal)
-            .padding(.vertical, 4)
+            .padding(.vertical, 8)
 
             if let error = viewModel.loadError {
                 VStack(spacing: 12) {

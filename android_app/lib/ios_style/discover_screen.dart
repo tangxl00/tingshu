@@ -25,6 +25,42 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   String _categoryId = 'recommend';
   /// v2.4.7 · 三段式：一级分段 id（榜单/评书/小说…）。
   String _groupId = 'rank';
+  /// v2.5.0 · 四色胶囊：音源蓝，分段依次青/紫/橙（超出循环）。
+  static const List<Color> _capsuleColors = <Color>[
+    Colors.teal,
+    Colors.deepPurple,
+    Colors.amber,
+    Colors.blue,
+  ];
+
+  Widget _capsuleChild(String label, Color color, {bool selected = false}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: color.withOpacity(selected ? 0.5 : 0.35),
+          width: 0.5,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: color,
+            ),
+          ),
+          Icon(Icons.expand_more, size: 14, color: color),
+        ],
+      ),
+    );
+  }
+
   List<AppAlbum> _albums = [];
   bool _loading = false;
   bool _hasMore = false;
@@ -321,8 +357,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // v2.4.7 · 第一行：音源下拉 + 一级分段同行（与 iOS 一致）
+                        // v2.5.0 · 四色胶囊标签：音源蓝 / 分段青紫橙，四个菜单整组居中。
                         Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             PopupMenuButton<String>(
                               onSelected: _switchSource,
@@ -332,67 +369,45 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                         child: Text(SourceRegistry.displayName(s)),
                                       ))
                                   .toList(),
-                              child: Row(
-                                children: [
-                                  Text(SourceRegistry.displayName(_source),
-                                      style: const TextStyle(fontSize: 14)),
-                                  const Icon(Icons.expand_more, size: 16),
-                                ],
+                              child: _capsuleChild(
+                                SourceRegistry.displayName(_source),
+                                Colors.blue,
                               ),
                             ),
-                            Expanded(
-                              child: SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: Row(
-                                  children: groups.map((g) {
-                                    final selected = g.id == _groupId;
-                                    final groupId = g.id;
-                                    final groupCategories = g.categories;
-                                    return PopupMenuButton<String>(
-                                      onSelected: (categoryId) {
-                                        setState(() {
-                                          _groupId = groupId;
-                                          _categoryId = categoryId;
-                                        });
-                                        _load();
-                                      },
-                                      itemBuilder: (_) =>
-                                          groupCategories.map((c) {
-                                        return PopupMenuItem<String>(
-                                          value: c.id,
-                                          child: Row(children: [
-                                            Text(c.name),
-                                            if (c.id == _categoryId)
-                                              const Icon(Icons.check, size: 16),
-                                          ]),
-                                        );
-                                      }).toList(),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            g.name,
-                                            style: TextStyle(
-                                              fontWeight: selected
-                                                  ? FontWeight.bold
-                                                  : FontWeight.normal,
-                                              color: selected
-                                                  ? Theme.of(context)
-                                                      .colorScheme
-                                                      .primary
-                                                  : Theme.of(context)
-                                                      .colorScheme
-                                                      .onSurfaceVariant,
-                                            ),
-                                          ),
-                                          const Icon(Icons.expand_more, size: 14),
-                                        ],
-                                      ),
+                            ...groups.asMap().entries.expand((entry) {
+                              final i = entry.key;
+                              final g = entry.value;
+                              final groupId = g.id;
+                              final groupCategories = g.categories;
+                              final color = _capsuleColors[i % _capsuleColors.length];
+                              return <Widget>[
+                                const SizedBox(width: 10),
+                                PopupMenuButton<String>(
+                                  onSelected: (categoryId) {
+                                    setState(() {
+                                      _groupId = groupId;
+                                      _categoryId = categoryId;
+                                    });
+                                    _load();
+                                  },
+                                  itemBuilder: (_) => groupCategories.map((c) {
+                                    return PopupMenuItem<String>(
+                                      value: c.id,
+                                      child: Row(children: [
+                                        Text(c.name),
+                                        if (c.id == _categoryId)
+                                          const Icon(Icons.check, size: 16),
+                                      ]),
                                     );
                                   }).toList(),
+                                  child: _capsuleChild(
+                                    g.name,
+                                    color,
+                                    selected: g.id == _groupId,
+                                  ),
                                 ),
-                              ),
-                            ),
+                              ];
+                            }),
                           ],
                         ),
                       ],
