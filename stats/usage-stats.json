@@ -13,19 +13,27 @@
         "bili": 2
       },
       "playFailures": {},
-      "networkFailures": 32,
+      "networkFailures": 33,
       "devices": [
         "285379677f34fd8b",
-        "8e1842f97c76f279"
-      ]
+        "8e1842f97c76f279",
+        "1e8b468a24259f2a"
+      ],
+      "networkFailureSources": {
+        "cloud": 1
+      },
+      "networkFailureReasons": {
+        "http_403": 1
+      }
     }
   },
   "versions": {
     "2.4.6": 4,
     "2.4.7": 9,
     "2.4.8": 1,
-    "2.4.9": 4
+    "2.4.9": 4,
+    "2.5.1": 1
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-19T11:48:46.123Z"
+  "updatedAt": "2026-12-19T11:56:37.225Z"
 }
