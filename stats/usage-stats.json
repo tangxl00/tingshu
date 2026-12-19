@@ -11,15 +11,16 @@
     "2026-12-19": {
       "sourcePlays": {},
       "playFailures": {},
-      "networkFailures": 7,
+      "networkFailures": 8,
       "devices": [
         "285379677f34fd8b"
       ]
     }
   },
   "versions": {
-    "2.4.6": 4
+    "2.4.6": 4,
+    "2.4.7": 1
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-19T01:11:52.532Z"
+  "updatedAt": "2026-12-19T03:18:51.959Z"
 }
