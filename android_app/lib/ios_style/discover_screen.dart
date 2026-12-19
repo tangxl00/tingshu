@@ -181,9 +181,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       if (g.id == groupId) { group = g; break; }
     }
     if (group == null || group.categories.isEmpty) return;
+    final firstCategoryId = group.categories.first.id;
     setState(() {
       _groupId = groupId;
-      _categoryId = group.categories.first.id;
+      _categoryId = firstCategoryId;
     });
     _load();
   }
