@@ -50,7 +50,7 @@ final class Build247FeatureTests: XCTestCase {
 
     func testHintTextUpdatedBothPlatforms() throws {
         let ios = try Self.source("tingshu/UI/Mine/MineScreen.swift")
-        XCTAssertTrue(ios.contains("v2.4.7 起"), "iOS 须更新跳浏览器提示")
+        XCTAssertFalse(ios.contains("v2.4.7 起"), "更新提示不得含过时版本号")
         let and = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
         XCTAssertTrue(and.contains("Icons.open_in_browser_rounded"), "Android 主按钮图标须体现浏览器")
     }

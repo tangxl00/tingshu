@@ -55,7 +55,9 @@ final class Build248FeatureTests: XCTestCase {
             return XCTFail("听书数据/常用 Section 缺失")
         }
         let dataSection = String(ios[dataStart.lowerBound..<dataEnd.lowerBound])
-        XCTAssertEqual(dataSection.components(separatedBy: ".frame(maxWidth: .infinity)").count - 1, 3)
+        // 三列数据卡已拆成 DataCardContent 子视图（降低 SwiftUI 类型检查负担）
+        XCTAssertTrue(dataSection.contains("DataCardContent"), "数据卡须使用 DataCardContent")
+        XCTAssertTrue(ios.contains("struct DataCardContent"), "DataCardContent 视图须存在")
         // 版本副标题精简
         XCTAssertTrue(ios.contains("Text(\"当前 v\\(UpdateInfo.currentVersion)\")"))
         XCTAssertFalse(ios.contains("当前 v\\(UpdateInfo.currentVersion) · 中转加速"))

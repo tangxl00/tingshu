@@ -59,7 +59,13 @@ final class Build251FeatureTests: XCTestCase {
     func testDisclaimerMovedIntoAboutScreen() throws {
         let ios = try Self.source("tingshu/UI/Mine/MineScreen.swift")
         XCTAssertTrue(ios.contains("AboutScreen"), "iOS 关于子页须存在")
-        XCTAssertFalse(ios.contains("NavigationLink(\"免责声明\")"), "免责声明不得留在我的页一级")
+        guard let mineStart = ios.range(of: "struct MineScreen: View"),
+              let aboutStruct = ios.range(of: "struct AboutScreen: View") else {
+            return XCTFail("MineScreen/AboutScreen 缺失")
+        }
+        let mineBody = String(ios[mineStart.lowerBound..<aboutStruct.lowerBound])
+        XCTAssertFalse(mineBody.contains("NavigationLink(\"免责声明\")"), "免责声明不得留在我的页一级")
+        XCTAssertTrue(mineBody.contains("NavigationLink(\"关于\")"), "关于子页入口须存在")
 
         let and = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
         XCTAssertTrue(and.contains("AboutScreen"), "Android 关于子页须存在")
