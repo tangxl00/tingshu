@@ -290,6 +290,12 @@ struct DiscoverScreen: View {
     /// B站 / 59听书网走分类路由（LoadTarget.category → SourceRouter.discoverCategory），
     /// 两源共用现有的翻页 / 加载更多 / 失败重试机制。
     private func loadCurrent() async {
+        // v2.5.5：悦听「推荐」为 hot 伪分类（热度索引），不属于任何 DiscoverGroup，
+        // 直通 category 路由；其余源沿用 selectedCategory。
+        if browseSource == SourceRegistry.YTYSXS && selectedCategoryId == "hot" {
+            await viewModel.load(target: .category(src: browseSource, categoryId: "hot"))
+            return
+        }
         guard let cat = selectedCategory else { return }
         // v2.4.7：统一走 category 路由——SourceRouter 对听友 c 编码走 category 真分类、
         // 榜单 section 走 rank；其余源按各自路由。段切换与主按钮共用此入口。
@@ -305,6 +311,11 @@ struct DiscoverScreen: View {
         selectedCategoryId = DiscoverCatalog.categories(for: src).first?.id ?? ""
         // v2.4.7：切源重置到第一段的第一项（categories 展平首项即第一段首项）。
         selectedGroupId = DiscoverCatalog.groups(for: src).first?.id ?? ""
+        // v2.5.5：悦听默认落「推荐」热度榜（hot 伪分类）。
+        if src == SourceRegistry.YTYSXS {
+            selectedCategoryId = "hot"
+            selectedGroupId = "hot"
+        }
         Task { await loadCurrent() }
     }
 
@@ -312,8 +323,11 @@ struct DiscoverScreen: View {
     /// 用户切换音源时命中内存缓存，避免「点一下转半天」。
     private func prewarmBrowseSources() async {
         let targets = browseSources.compactMap { src -> DiscoverViewModel.LoadTarget? in
-            guard src.id != browseSource,
-                  let cat = DiscoverCatalog.categories(for: src.id).first else { return nil }
+            guard src.id != browseSource else { return nil }
+            if src.id == SourceRegistry.YTYSXS {
+                return .category(src: src.id, categoryId: "hot")
+            }
+            guard let cat = DiscoverCatalog.categories(for: src.id).first else { return nil }
             return .category(src: src.id, categoryId: cat.id)
         }
         guard !targets.isEmpty else { return }
@@ -420,41 +434,114 @@ struct DiscoverScreen: View {
                     .foregroundStyle(Color.blue)
                 }
                 .fixedSize()
-                // 一级分段下拉（榜单/评书/小说…）：点段即切段并弹二级分类菜单。
-                ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                // v2.5.5：悦听一级只留「推荐 / 分类」两胶囊，连同音源共 3 项，
+                // 沿用四色胶囊样式（居中 / fixedSize / 不滚动），不再超屏。
+                if browseSource == SourceRegistry.YTYSXS {
                     Menu {
-                        ForEach(group.categories) { cat in
-                            Button {
-                                selectedGroupId = group.id
-                                selectedCategoryId = cat.id
-                                Task { await loadCurrent() }
-                            } label: {
-                                if selectedGroupId == group.id && selectedCategoryId == cat.id {
-                                    Label(cat.name, systemImage: "checkmark")
-                                } else {
-                                    Text(cat.name)
-                                }
-                            }
+                        Button {
+                            selectedGroupId = "hot"
+                            selectedCategoryId = "hot"
+                            Task { await loadCurrent() }
+                        } label: {
+                            Label("热门推荐", systemImage: selectedCategoryId == "hot" ? "checkmark" : "flame")
                         }
                     } label: {
                         HStack(spacing: 6) {
-                            Text(group.name)
+                            Text("推荐")
                                 .font(.body)
-                                .fontWeight(selectedGroupId == group.id ? .semibold : .regular)
+                                .fontWeight(selectedCategoryId == "hot" ? .semibold : .regular)
                             Image(systemName: "chevron.down")
                                 .font(.footnote)
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(capsuleColor(at: index).opacity(0.12))
+                        .background(Color.teal.opacity(0.12))
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .overlay(
                             RoundedRectangle(cornerRadius: 8)
-                                .stroke(capsuleColor(at: index).opacity(selectedGroupId == group.id ? 0.5 : 0.3), lineWidth: 0.5)
+                                .stroke(Color.teal.opacity(selectedCategoryId == "hot" ? 0.5 : 0.3), lineWidth: 0.5)
                         )
-                        .foregroundStyle(capsuleColor(at: index))
+                        .foregroundStyle(Color.teal)
                     }
                     .fixedSize()
+                    // 分类：三段（言情仙侠 / 历史都市 / 武侠科幻）各含详细类，
+                    // 用嵌套 Menu 保持「段 ▾ → 详细类」两级结构。
+                    Menu {
+                        ForEach(groups) { group in
+                            Menu {
+                                ForEach(group.categories) { cat in
+                                    Button {
+                                        selectedGroupId = group.id
+                                        selectedCategoryId = cat.id
+                                        Task { await loadCurrent() }
+                                    } label: {
+                                        if selectedGroupId == group.id && selectedCategoryId == cat.id {
+                                            Label(cat.name, systemImage: "checkmark")
+                                        } else {
+                                            Text(cat.name)
+                                        }
+                                    }
+                                }
+                            } label: {
+                                Text(group.name)
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("分类")
+                                .font(.body)
+                                .fontWeight(selectedCategoryId != "hot" ? .semibold : .regular)
+                            Image(systemName: "chevron.down")
+                                .font(.footnote)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.teal.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(Color.teal.opacity(selectedCategoryId != "hot" ? 0.5 : 0.3), lineWidth: 0.5)
+                        )
+                        .foregroundStyle(Color.teal)
+                    }
+                    .fixedSize()
+                } else {
+                    // 其它音源：沿用原分级胶囊（榜单/评书/小说…）。
+                    ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                        Menu {
+                            ForEach(group.categories) { cat in
+                                Button {
+                                    selectedGroupId = group.id
+                                    selectedCategoryId = cat.id
+                                    Task { await loadCurrent() }
+                                } label: {
+                                    if selectedGroupId == group.id && selectedCategoryId == cat.id {
+                                        Label(cat.name, systemImage: "checkmark")
+                                    } else {
+                                        Text(cat.name)
+                                    }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(group.name)
+                                    .font(.body)
+                                    .fontWeight(selectedGroupId == group.id ? .semibold : .regular)
+                                Image(systemName: "chevron.down")
+                                    .font(.footnote)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(capsuleColor(at: index).opacity(0.12))
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(capsuleColor(at: index).opacity(selectedGroupId == group.id ? 0.5 : 0.3), lineWidth: 0.5)
+                            )
+                            .foregroundStyle(capsuleColor(at: index))
+                        }
+                        .fixedSize()
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .center)
@@ -636,6 +723,10 @@ struct AlbumRow: View {
                 }
                 if let count = album.chapterCount {
                     Text("\(count)集").font(.caption2).foregroundStyle(.secondary)
+                }
+                // v2.5.5：悦听热度榜显示站点浏览量。
+                if album.source == SourceRegistry.YTYSXS, let views = album.playCount, views > 0 {
+                    Text("\(views)次浏览").font(.caption2).foregroundStyle(.secondary)
                 }
             }
             Spacer()

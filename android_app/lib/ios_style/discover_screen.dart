@@ -207,11 +207,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         ? null
         : firstGroup.categories.first;
     final newCategoryId = firstCat?.id ?? '';
-    final cached = DiscoverCache.instance.peekFresh('$source|$newCategoryId');
+    // v2.5.5：悦听默认落「推荐」热度榜（hot 伪分类）。
+    final isYtysxs = source == SourceRegistry.ytysxs;
+    final selectedCategoryId = isYtysxs ? 'hot' : newCategoryId;
+    final cached = DiscoverCache.instance.peekFresh('$source|$selectedCategoryId');
     setState(() {
       _source = source;
-      _groupId = firstGroup?.id ?? '';
-      _categoryId = newCategoryId;
+      _groupId = isYtysxs ? 'hot' : (firstGroup?.id ?? '');
+      _categoryId = selectedCategoryId;
       _searchMode = false;
       _results = [];
       // v2.5.4：先显示目标音源缓存，不留旧源内容；随后后台静默刷新。
@@ -230,17 +233,30 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     final router = context.read<SourceRouter>();
     for (final src in sources) {
       if (!mounted) return;
-      final groups = DiscoverCatalog.groups(src);
-      final group = groups.isEmpty ? null : groups.first;
-      final cat = group == null || group.categories.isEmpty
-          ? null
-          : group.categories.first;
-      if (cat == null) continue;
-      await DiscoverCache.instance.prewarm('$src|${cat.id}', () async {
-        final page = await router.discoverCategory(src, cat.id, page: 1);
+      String? catId;
+      if (src == SourceRegistry.ytysxs) {
+        catId = 'hot';
+      } else {
+        final gs = DiscoverCatalog.groups(src);
+        if (gs.isNotEmpty && gs.first.categories.isNotEmpty) {
+          catId = gs.first.categories.first.id;
+        }
+      }
+      if (catId == null) continue;
+      await DiscoverCache.instance.prewarm('$src|$catId', () async {
+        final page = await router.discoverCategory(src, catId, page: 1);
         return page.items;
       });
     }
+  }
+
+  /// v2.5.5 · 悦听「推荐」：切到 hot 伪分类（站点浏览量榜）并重载。
+  void _selectHot() {
+    setState(() {
+      _groupId = 'hot';
+      _categoryId = 'hot';
+    });
+    _load();
   }
 
   /// v2.4.7 · 切换一级分段：切到该段首项并重载；与 iOS 切段行为一致。
@@ -408,7 +424,76 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                 Colors.blue,
                               ),
                             ),
-                            ...groups.asMap().entries.expand((entry) {
+                            // v2.5.5：悦听一级只留「推荐 / 分类」两胶囊，连同音源共 3 项，
+                            // 沿用居中 + fixedSize 形态（Row.center），不再超屏。
+                            if (_source == SourceRegistry.ytysxs) ...[
+                              const SizedBox(width: 10),
+                              PopupMenuButton<String>(
+                                onSelected: (_) => _selectHot(),
+                                itemBuilder: (_) => [
+                                  PopupMenuItem<String>(
+                                    value: 'hot',
+                                    child: Row(children: [
+                                      const Text('热门推荐'),
+                                      if (_categoryId == 'hot')
+                                        const Icon(Icons.check, size: 16),
+                                    ]),
+                                  ),
+                                ],
+                                child: _capsuleChild(
+                                  '推荐',
+                                  Colors.teal,
+                                  selected: _categoryId == 'hot',
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              // 分类：三段各含详细类，单级下拉内用段名做禁用标题 + 缩进分类项，
+                              // 一次展开即可看到「言情仙侠 ▾ / 历史都市 ▾ / 武侠科幻 ▾」全貌。
+                              PopupMenuButton<String>(
+                                onSelected: (categoryId) {
+                                  final group = groups.firstWhere(
+                                    (g) => g.categories.any((c) => c.id == categoryId),
+                                    orElse: () => groups.first,
+                                  );
+                                  setState(() {
+                                    _groupId = group.id;
+                                    _categoryId = categoryId;
+                                  });
+                                  _load();
+                                },
+                                itemBuilder: (_) {
+                                  final items = <PopupMenuEntry<String>>[];
+                                  for (final g in groups) {
+                                    items.add(PopupMenuItem<String>(
+                                      enabled: false,
+                                      child: Text(
+                                        '${g.name} ▾',
+                                        style: const TextStyle(fontWeight: FontWeight.w600),
+                                      ),
+                                    ));
+                                    for (final c in g.categories) {
+                                      items.add(PopupMenuItem<String>(
+                                        value: c.id,
+                                        child: Padding(
+                                          padding: const EdgeInsets.only(left: 12),
+                                          child: Row(children: [
+                                            Text(c.name),
+                                            if (c.id == _categoryId)
+                                              const Icon(Icons.check, size: 16),
+                                          ]),
+                                        ),
+                                      ));
+                                    }
+                                  }
+                                  return items;
+                                },
+                                child: _capsuleChild(
+                                  '分类',
+                                  Colors.teal,
+                                  selected: _categoryId != 'hot',
+                                ),
+                              ),
+                            ] else ...groups.asMap().entries.expand((entry) {
                               final i = entry.key;
                               final g = entry.value;
                               final groupId = g.id;
@@ -612,6 +697,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         [
           if (album.author != null) album.author!,
           if (album.chapterCount != null) '${album.chapterCount}集',
+          // v2.5.5：悦听热度榜显示站点浏览量。
+          if (album.source == SourceRegistry.ytysxs &&
+              album.playCount != null &&
+              album.playCount! > 0)
+            '${album.playCount}次浏览',
         ].join(' · '),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,

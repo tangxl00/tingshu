@@ -35,11 +35,14 @@ class YtysxsIndexRow {
   final String title;
   final String? cover;
   final String category;
+  /// v2.5.5：站点浏览量（仅热度索引含第 5 段；随包 4 段索引为 0）。
+  final int views;
   const YtysxsIndexRow({
     required this.bookId,
     required this.title,
     this.cover,
     required this.category,
+    this.views = 0,
   });
 }
 
@@ -154,11 +157,13 @@ class YtysxsSource {
       if (parts.length < 4) continue;
       final id = int.tryParse(parts[0].trim());
       if (id == null || parts[1].isEmpty || !seen.add(id)) continue;
+      final views = parts.length >= 5 ? (int.tryParse(parts[4].trim()) ?? 0) : 0;
       rows.add(YtysxsIndexRow(
         bookId: id,
         title: parts[1],
         cover: parts[2].isEmpty ? null : parts[2],
         category: parts[3],
+        views: views,
       ));
     }
     return rows;
@@ -255,12 +260,29 @@ class YtysxsSource {
     int page = 1,
     int pageSize = 20,
   }) async {
-    final all = (await _loadIndex()).where((r) => r.category == categoryId).toList();
+    // v2.5.5：hot 伪分类 = 站点浏览量降序榜；文件已按 views 降序，直接分片。
+    final all = categoryId == 'hot'
+        ? await _loadHotIndex()
+        : (await _loadIndex()).where((r) => r.category == categoryId).toList();
     final start = (page - 1) * pageSize;
     if (start >= all.length) return (rows: <YtysxsIndexRow>[], hasMore: false);
     final rawEnd = start + pageSize;
     final end = rawEnd > all.length ? all.length : rawEnd;
     return (rows: all.sublist(start, end), hasMore: end < all.length);
+  }
+
+  /// v2.5.5：热度榜（随包 assets/ytysxs_hot_index.txt，254 本，5 段含 views）。
+  List<YtysxsIndexRow>? _hotIndex;
+  Future<List<YtysxsIndexRow>> _loadHotIndex() async {
+    final cached = _hotIndex;
+    if (cached != null) return cached;
+    try {
+      final raw = await rootBundle.loadString('assets/ytysxs_hot_index.txt');
+      _hotIndex = parseIndex(raw).where((r) => r.views > 0).toList();
+    } catch (_) {
+      _hotIndex = const <YtysxsIndexRow>[];
+    }
+    return _hotIndex!;
   }
 
   // ---- 传输：8s 超时 + 1 次重试 + gzip 解压 ----

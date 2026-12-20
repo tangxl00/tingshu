@@ -75,6 +75,7 @@ flutter:
   assets:
     - assets/logo.png
     - assets/ytysxs_index.txt
+    - assets/ytysxs_hot_index.txt
 
   # To add assets to your application, add an assets section, like this:
   # assets:

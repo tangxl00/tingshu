@@ -60,6 +60,8 @@ actor YtysxsAdapter: Sendable {
         let title: String
         let cover: String?
         let category: String
+        /// v2.5.5：站点浏览量（仅热度索引含第 5 段；随包 4 段索引为 0）。
+        let views: Int64
     }
 
     struct PlaylistRef: Codable, Sendable, Equatable {
@@ -130,10 +132,12 @@ actor YtysxsAdapter: Sendable {
                   let bid = Int64(parts[0].trimmingCharacters(in: .whitespaces)),
                   !parts[1].isEmpty, seen.insert(bid).inserted else { continue }
             let cover = parts[2].isEmpty ? nil : String(parts[2])
+            let views = parts.count >= 5 ? (Int64(parts[4].trimmingCharacters(in: .whitespaces)) ?? 0) : 0
             rows.append(IndexRow(bookId: bid,
                                  title: String(parts[1]),
                                  cover: cover,
-                                 category: String(parts[3])))
+                                 category: String(parts[3]),
+                                 views: views))
         }
         return rows
     }
@@ -197,11 +201,27 @@ actor YtysxsAdapter: Sendable {
 
     /// 发现分类：从本地索引按 category 过滤（零网络），返回书籍行。
     func categoryRows(categoryId: String, page: Int, pageSize: Int = 20) -> (rows: [IndexRow], hasMore: Bool) {
-        let all = loadIndex().filter { $0.category == categoryId }
+        // v2.5.5：hot 伪分类 = 站点浏览量降序榜；文件已按 views 降序，直接分片。
+        let all = categoryId == "hot" ? hotRows() : loadIndex().filter { $0.category == categoryId }
         let start = max(0, (page - 1) * pageSize)
         guard start < all.count else { return ([], false) }
         let end = min(start + pageSize, all.count)
         return (Array(all[start..<end]), end < all.count)
+    }
+
+    /// v2.5.5：热度榜（随包 ytysxs_hot_index.txt，254 本，5 段含 views，已降序）。
+    /// 单文件一次读 + actor 内缓存；缺失/损坏返回空，UI 如实显示空列表。
+    private var hotIndexCache: [IndexRow]?
+    private func hotRows() -> [IndexRow] {
+        if let cache = hotIndexCache { return cache }
+        guard let url = Bundle.main.url(forResource: "ytysxs_hot_index", withExtension: "txt"),
+              let raw = try? String(contentsOf: url, encoding: .utf8) else {
+            hotIndexCache = []
+            return []
+        }
+        let rows = Self.parseIndex(raw).filter { $0.views > 0 }
+        hotIndexCache = rows
+        return rows
     }
 
     // ---- 详情 ----

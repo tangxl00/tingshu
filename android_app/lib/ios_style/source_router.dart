@@ -79,6 +79,7 @@ class SourceRouter {
         albumId: r.bookId,
         title: r.title,
         coverUrl: r.cover,
+        playCount: r.views > 0 ? r.views : null,
         available: true,
         source: SourceRegistry.ytysxs,
         detailPath: '${r.bookId}',

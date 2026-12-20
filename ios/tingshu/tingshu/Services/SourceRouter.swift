@@ -286,7 +286,7 @@ actor SourceRouter {
               coverUrl: row.cover, intro: nil,
               category: row.category, categoryId: nil, type: nil, typeId: nil,
               status: nil, chapterCount: nil, updatedAt: nil,
-              playCount: nil, available: available,
+              playCount: row.views > 0 ? row.views : nil, available: available,
               source: SourceRegistry.YTYSXS, detailPath: String(row.bookId))
     }
 
