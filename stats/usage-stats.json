@@ -37,13 +37,15 @@
       "playFailures": {
         "PAID": 1
       },
-      "networkFailures": 20,
+      "networkFailures": 25,
       "networkFailureSources": {
-        "github": 20
+        "github": 23,
+        "proxy": 2
       },
       "networkFailureReasons": {
-        "timeout": 12,
-        "http_403": 8
+        "timeout": 13,
+        "http_403": 11,
+        "other": 1
       },
       "devices": [
         "97a5956bc2097aea",
@@ -61,8 +63,8 @@
     "2.5.0": 2,
     "2.5.2": 15,
     "2.5.3": 4,
-    "2.5.4": 1
+    "2.5.4": 2
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-20T03:22:34.273Z"
+  "updatedAt": "2026-12-20T06:24:37.845Z"
 }
