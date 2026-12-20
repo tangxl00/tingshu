@@ -240,8 +240,6 @@ class PlaybackManager extends ChangeNotifier {
   }) async {
     final album = _currentAlbum;
     if (album == null || _currentChapterIdx < 0) return;
-    // 优化·跨源音量均衡：按当前音源补偿系数设置音量
-    unawaited(_player.setVolume(_store.volumeFactor(album.source)));
     final chapter = _currentChapters[_currentChapterIdx];
     _isChapterLoading = true;
     _playbackError = null;

@@ -14,7 +14,6 @@ import '../services/browser.dart';
 import '../services/wuyu_gateway.dart';
 import 'cache_cleaner.dart';
 import 'disclaimer_screen.dart';
-import 'about_screen.dart';
 import 'listening_trend_screen.dart';
 import 'source_manage_screen.dart';
 import 'storage.dart';
@@ -557,16 +556,6 @@ class _MineScreenState extends State<MineScreen> {
               ),
             ),
           ),
-          // 优化·播放历史入口：最近收听
-          if (store.histories.isNotEmpty)
-            ListTile(
-              leading: const Icon(Icons.history),
-              title: const Text('最近收听', style: TextStyle(fontSize: 12)),
-              subtitle: Text(store.histories.first.albumTitle, maxLines: 1,
-                  overflow: TextOverflow.ellipsis),
-              trailing: const Icon(Icons.play_circle_outline),
-              onTap: widget.onOpenShelf,
-            ),
           const Divider(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -662,12 +651,12 @@ class _MineScreenState extends State<MineScreen> {
           ),
           if (_updatePanelOpen) _updatePanel(context),
           ListTile(
-            leading: const Icon(Icons.info_outline),
-            title: const Text('关于'),
+            leading: const Icon(Icons.gavel),
+            title: const Text('免责声明'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => const AboutScreen(),
+                builder: (_) => const DisclaimerScreen(),
               ),
             ),
           ),

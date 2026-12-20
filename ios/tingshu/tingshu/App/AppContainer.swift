@@ -16,10 +16,6 @@ final class AppContainer {
     let skipSettingsStore: SkipSettingsStore
     let sourceEnabledStore: SourceEnabledStore
     let shelfLayoutStore: ShelfLayoutStore
-    /// 优化·章节书签
-    let bookmarkStore: BookmarkStore
-    /// 优化·跨源音量均衡
-    let volumeBalanceStore: VolumeBalanceStore
 
     init() {
         let schema = Schema([
@@ -64,8 +60,6 @@ final class AppContainer {
         skipSettingsStore = SkipSettingsStore()
         sourceEnabledStore = SourceEnabledStore()
         shelfLayoutStore = ShelfLayoutStore()
-        bookmarkStore = BookmarkStore()
-        volumeBalanceStore = VolumeBalanceStore()
     }
 }
 

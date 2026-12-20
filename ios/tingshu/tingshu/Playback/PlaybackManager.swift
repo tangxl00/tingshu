@@ -471,13 +471,6 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     private var fadeTimer: Timer?
     /// v2.0.10：定时淡出——到期前 30 秒线性降音量到 0（纯函数供单测）。
     static let fadeOutSeconds: TimeInterval = 30
-    /// 优化·跨源音量均衡：从共享 UserDefaults 读取当前源补偿系数。
-    static func volumeBalanceFactor(for src: String) -> Float {
-        guard let dict = UserDefaults.standard.dictionary(forKey: VolumeBalanceStore.storageKey) as? [String: NSNumber],
-              let n = dict[src] else { return 1.0 }
-        return VolumeBalanceStore.clamp(n.floatValue)
-    }
-
     static func fadeVolume(elapsed: TimeInterval, duration: TimeInterval = fadeOutSeconds) -> Float {
         guard duration > 0 else { return 0 }
         let p = min(max(elapsed / duration, 0), 1)
@@ -1261,8 +1254,6 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
             asset.resourceLoader.setDelegate(self, queue: .global(qos: .userInitiated))
         }
         let item = AVPlayerItem(asset: asset)
-        // 优化·跨源音量均衡：起播时按当前音源补偿系数设置音量
-        player.volume = Self.volumeBalanceFactor(for: currentAlbum?.source ?? "")
         statusObserver = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             if item.status == .readyToPlay {
                 // build 36 返修（r4 · 崩溃面加固）：流式/异常资源在 readyToPlay 瞬间

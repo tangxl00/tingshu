@@ -20,10 +20,6 @@ class LocalStore extends ChangeNotifier {
   static const _kListeningDay = 'listening_day';
   /// 优化·数据卡详情：按天收听时长 JSON（yyyy-MM-dd → 毫秒）
   static const _kListeningDaily = 'listening_daily_ms';
-  /// 优化·章节书签
-  static const _kBookmarks = 'chapter_bookmarks';
-  /// 优化·跨源音量均衡
-  static const _kVolumeBalance = 'source_volume_balance';
   static const _kSearchHistory = 'search_history';
   static const _kPlaybackSpeed = 'playback_speed';
   static const _kSourcePrefix = 'source_enabled_';
@@ -336,97 +332,6 @@ class LocalStore extends ChangeNotifier {
       result.add((day: key, ms: daily[key] ?? 0));
     }
     return result;
-  }
-
-  // ---------- 章节书签 ----------
-  List<Map<String, dynamic>> get bookmarks {
-    final raw = _prefs?.getString(_kBookmarks);
-    if (raw == null || raw.isEmpty) return const [];
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is! List) return const [];
-      final list = decoded.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
-      list.sort((a, b) => (b['createdAt'] as num? ?? 0).compareTo(a['createdAt'] as num? ?? 0));
-      return list;
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  static String bookmarkKey({required String src, required int albumId, required int chapterIdx}) =>
-      '$src|$albumId|$chapterIdx';
-
-  bool isBookmarked({required String src, required int albumId, required int chapterIdx}) {
-    final key = bookmarkKey(src: src, albumId: albumId, chapterIdx: chapterIdx);
-    return bookmarks.any((b) => bookmarkKey(
-          src: b['src'] as String? ?? '',
-          albumId: (b['albumId'] as num?)?.toInt() ?? 0,
-          chapterIdx: (b['chapterIdx'] as num?)?.toInt() ?? 0,
-        ) == key);
-  }
-
-  Future<bool> toggleBookmark({required String src, required int albumId,
-      required int chapterIdx, required int positionMs, required String title}) async {
-    final prefs = _prefs;
-    if (prefs == null) return false;
-    final key = bookmarkKey(src: src, albumId: albumId, chapterIdx: chapterIdx);
-    var list = bookmarks;
-    final idx = list.indexWhere((b) => bookmarkKey(
-          src: b['src'] as String? ?? '',
-          albumId: (b['albumId'] as num?)?.toInt() ?? 0,
-          chapterIdx: (b['chapterIdx'] as num?)?.toInt() ?? 0,
-        ) == key);
-    if (idx >= 0) {
-      list.removeAt(idx);
-      await prefs.setString(_kBookmarks, jsonEncode(list));
-      notifyListeners();
-      return false;
-    }
-    list.add({
-      'src': src, 'albumId': albumId, 'chapterIdx': chapterIdx,
-      'positionMs': positionMs, 'title': title,
-      'createdAt': DateTime.now().millisecondsSinceEpoch / 1000.0,
-    });
-    await prefs.setString(_kBookmarks, jsonEncode(list));
-    notifyListeners();
-    return true;
-  }
-
-  Future<void> removeBookmark({required String src, required int albumId, required int chapterIdx}) async {
-    final prefs = _prefs;
-    if (prefs == null) return;
-    final key = bookmarkKey(src: src, albumId: albumId, chapterIdx: chapterIdx);
-    final list = bookmarks.where((b) => bookmarkKey(
-          src: b['src'] as String? ?? '',
-          albumId: (b['albumId'] as num?)?.toInt() ?? 0,
-          chapterIdx: (b['chapterIdx'] as num?)?.toInt() ?? 0,
-        ) != key).toList();
-    await prefs.setString(_kBookmarks, jsonEncode(list));
-    notifyListeners();
-  }
-
-  // ---------- 跨源音量均衡 ----------
-  double volumeFactor(String src) {
-    final raw = _prefs?.getString(_kVolumeBalance);
-    if (raw == null || raw.isEmpty) return 1.0;
-    try {
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      final v = (decoded[src] as num?)?.toDouble() ?? 1.0;
-      return v.clamp(0.5, 2.0).toDouble();
-    } catch (_) {
-      return 1.0;
-    }
-  }
-
-  Future<void> setVolumeFactor(String src, double value) async {
-    final raw = _prefs?.getString(_kVolumeBalance);
-    Map<String, dynamic> decoded = {};
-    if (raw != null && raw.isNotEmpty) {
-      try { decoded = jsonDecode(raw) as Map<String, dynamic>; } catch (_) {}
-    }
-    decoded[src] = value.clamp(0.5, 2.0);
-    await _prefs?.setString(_kVolumeBalance, jsonEncode(decoded));
-    notifyListeners();
   }
 
   double get playbackSpeed {

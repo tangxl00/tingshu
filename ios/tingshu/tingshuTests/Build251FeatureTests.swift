@@ -16,13 +16,13 @@ final class Build251FeatureTests: XCTestCase {
         XCTAssertTrue(andMine.contains("已释放"), "Android 缓存清理反馈须量化")
     }
 
-    func testRecentPlaybackEntryOnBothPlatforms() throws {
+    func testRecentPlaybackEntryRemovedOnBothPlatforms() throws {
         let ios = try Self.source("tingshu/UI/Mine/MineScreen.swift")
-        XCTAssertTrue(ios.contains("最近收听"), "iOS 我的页须有最近收听入口")
-        XCTAssertTrue(ios.contains("openRecentHistory"), "iOS 最近收听须可续播")
+        XCTAssertFalse(ios.contains("最近收听"), "iOS 我的页不得有最近收听入口")
+        XCTAssertFalse(ios.contains("openRecentHistory"), "iOS 不得保留最近收听续播方法")
 
         let and = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
-        XCTAssertTrue(and.contains("最近收听"), "Android 我的页须有最近收听入口")
+        XCTAssertFalse(and.contains("最近收听"), "Android 我的页不得有最近收听入口")
     }
 
     func testListeningTrendDetailOnBothPlatforms() throws {
@@ -56,47 +56,42 @@ final class Build251FeatureTests: XCTestCase {
         XCTAssertTrue(pubspec.contains("image_picker"), "Android 须声明 image_picker 依赖")
     }
 
-    func testDisclaimerMovedIntoAboutScreen() throws {
+    func testDisclaimerBackOnMineRootOnBothPlatforms() throws {
         let ios = try Self.source("tingshu/UI/Mine/MineScreen.swift")
-        XCTAssertTrue(ios.contains("AboutScreen"), "iOS 关于子页须存在")
-        guard let mineStart = ios.range(of: "struct MineScreen: View"),
-              let aboutStruct = ios.range(of: "struct AboutScreen: View") else {
-            return XCTFail("MineScreen/AboutScreen 缺失")
-        }
-        let mineBody = String(ios[mineStart.lowerBound..<aboutStruct.lowerBound])
-        XCTAssertFalse(mineBody.contains("NavigationLink(\"免责声明\")"), "免责声明不得留在我的页一级")
-        XCTAssertTrue(mineBody.contains("NavigationLink(\"关于\")"), "关于子页入口须存在")
+        XCTAssertTrue(ios.contains("NavigationLink(\"免责声明\")"), "iOS 免责声明须回到我的页一级")
+        XCTAssertFalse(ios.contains("AboutScreen"), "iOS 关于子页须移除")
 
         let and = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
-        XCTAssertTrue(and.contains("AboutScreen"), "Android 关于子页须存在")
+        XCTAssertTrue(and.contains("Text('免责声明')"), "Android 免责声明须回到我的页一级")
+        XCTAssertFalse(and.contains("AboutScreen"), "Android 关于子页须移除")
     }
 
-    func testVolumeBalanceOnBothPlatforms() throws {
+    func testVolumeBalanceRemovedOnBothPlatforms() throws {
         let ios = try Self.source("tingshu/Data/DataStore.swift")
-        XCTAssertTrue(ios.contains("class VolumeBalanceStore"), "iOS 须有音量均衡存储")
+        XCTAssertFalse(ios.contains("VolumeBalanceStore"), "iOS 音量均衡存储须移除")
         let iosPlayback = try Self.source("tingshu/Playback/PlaybackManager.swift")
-        XCTAssertTrue(iosPlayback.contains("volumeBalanceFactor"), "iOS 播放须应用音量补偿")
+        XCTAssertFalse(iosPlayback.contains("volumeBalanceFactor"), "iOS 播放音量补偿须移除")
         let iosSource = try Self.source("tingshu/UI/Mine/SourceManageScreen.swift")
-        XCTAssertTrue(iosSource.contains("音量均衡"), "iOS 音源管理须有音量均衡 UI")
+        XCTAssertFalse(iosSource.contains("音量均衡"), "iOS 音量均衡 UI 须移除")
 
         let and = try Self.source("../../android_app/lib/ios_style/storage.dart")
-        XCTAssertTrue(and.contains("volumeFactor"), "Android 须有音量均衡存储")
+        XCTAssertFalse(and.contains("volumeFactor"), "Android 音量均衡存储须移除")
         let andPlayback = try Self.source("../../android_app/lib/ios_style/playback_manager.dart")
-        XCTAssertTrue(andPlayback.contains("volumeFactor"), "Android 播放须应用音量补偿")
+        XCTAssertFalse(andPlayback.contains("volumeFactor"), "Android 播放音量补偿须移除")
         let andSource = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")
-        XCTAssertTrue(andSource.contains("音量均衡"), "Android 音源管理须有音量均衡 UI")
+        XCTAssertFalse(andSource.contains("音量均衡"), "Android 音量均衡 UI 须移除")
     }
 
-    func testBookmarkOnBothPlatforms() throws {
+    func testBookmarkRemovedOnBothPlatforms() throws {
         let ios = try Self.source("tingshu/Data/DataStore.swift")
-        XCTAssertTrue(ios.contains("class BookmarkStore"), "iOS 须有书签存储")
+        XCTAssertFalse(ios.contains("BookmarkStore"), "iOS 书签存储须移除")
         let iosPlayer = try Self.source("tingshu/UI/Player/PlayerScreen.swift")
-        XCTAssertTrue(iosPlayer.contains("toggleBookmark"), "iOS 播放器须有书签按钮")
+        XCTAssertFalse(iosPlayer.contains("toggleBookmark"), "iOS 播放器书签按钮须移除")
 
         let and = try Self.source("../../android_app/lib/ios_style/storage.dart")
-        XCTAssertTrue(and.contains("toggleBookmark"), "Android 须有书签存储")
+        XCTAssertFalse(and.contains("toggleBookmark"), "Android 书签存储须移除")
         let andPlayer = try Self.source("../../android_app/lib/ios_style/player_screen.dart")
-        XCTAssertTrue(andPlayer.contains("_toggleBookmark"), "Android 播放器须有书签按钮")
+        XCTAssertFalse(andPlayer.contains("_toggleBookmark"), "Android 播放器书签按钮须移除")
     }
 
     private static func source(_ rel: String) throws -> String {

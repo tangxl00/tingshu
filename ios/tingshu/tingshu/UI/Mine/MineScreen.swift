@@ -6,7 +6,6 @@ import PhotosUI
 struct MineScreen: View {
     @Environment(\.appContainer) private var container
     /// 优化·播放历史入口：最近一条收听记录
-    @Query(sort: \HistoryModel.updatedAt, order: .reverse) private var histories: [HistoryModel]
     @State private var showSourceManage = false
     @State private var checkingUpdate = false
     /// v2.0.13：检查更新发现新版本后记住目标版本，在「检查更新」行常驻「有更新」提示。
@@ -64,30 +63,6 @@ struct MineScreen: View {
                         ListeningTrendScreen()
                     } label: {
                         DataCardContent(store: container?.listeningTimeStore)
-                    }
-                    // 优化·播放历史入口：数据卡区直达最近收听
-                    if let latest = histories.first {
-                        Button {
-                            openRecentHistory(latest)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "clock.arrow.circlepath")
-                                    .foregroundStyle(Color.accentColor)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("最近收听")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                    Text(latest.albumTitle.isEmpty ? "继续播放" : latest.albumTitle)
-                                        .font(.subheadline)
-                                        .lineLimit(1)
-                                }
-                                Spacer()
-                                Image(systemName: "play.circle")
-                                    .foregroundStyle(Color.accentColor)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.pressable)
                     }
                 }
 
@@ -167,8 +142,8 @@ struct MineScreen: View {
                             .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
                             .listRowBackground(Color.clear)
                     }
-                    NavigationLink("关于") {
-                        AboutScreen()
+                    NavigationLink("免责声明") {
+                        DisclaimerScreen()
                     }
                 }
             }
@@ -494,35 +469,6 @@ struct MineScreen: View {
         return f.string(from: d)
     }
 
-    /// 优化·播放历史入口：复用书架的续播计划器，重建完整队列后定位进度。
-    @MainActor
-    private func openRecentHistory(_ h: HistoryModel) {
-        let album = h.toAlbum()
-        let planner = HistoryResumePlanner(fetchChapters: { src, albumId, detailPath in
-            guard let router = container?.sourceRouter else {
-                throw HistoryResumePlanner.FetchUnavailableError()
-            }
-            return try await router.chapters(src: src, albumId: albumId, detailPath: detailPath)
-        })
-        Task { @MainActor in
-            let outcome = await planner.plan(
-                src: h.src, albumId: h.albumId, detailPath: h.detailPath,
-                chapterIdx: h.chapterIdx, chapterTitle: h.chapterTitle
-            )
-            switch outcome {
-            case .fullQueue(let chapters, let startIdx):
-                container?.playbackManager.playQueue(
-                    album: album, chapters: chapters,
-                    startArrayPosition: startIdx, startPosMs: h.positionMs
-                )
-            case .singleChapter(let chapter):
-                container?.playbackManager.playQueue(
-                    album: album, chapters: [chapter],
-                    startArrayPosition: 0, startPosMs: h.positionMs
-                )
-            }
-        }
-    }
 
     func formatTime(_ ms: Int64) -> String {
         let sec = ms / 1000
@@ -673,21 +619,6 @@ struct FeedbackComposerView: View {
 }
 
 
-// 优化·免责声明收进关于子页
-struct AboutScreen: View {
-    var body: some View {
-        List {
-            Section {
-                NavigationLink("免责声明") { DisclaimerScreen() }
-                NavigationLink("章节书签") { BookmarkListScreen() }
-            } header: {
-                Text("关于")
-            }
-        }
-        .navigationTitle("关于")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
 
 // 优化·数据卡详情：近 7 天收听趋势
 struct ListeningTrendScreen: View {
@@ -747,45 +678,6 @@ struct ListeningTrendScreen: View {
     }
 }
 
-// 优化·章节书签列表
-struct BookmarkListScreen: View {
-    @Environment(\.appContainer) private var container
-
-    private var bookmarks: [BookmarkStore.Bookmark] {
-        container?.bookmarkStore.bookmarks() ?? []
-    }
-
-    var body: some View {
-        List {
-            if bookmarks.isEmpty {
-                ContentUnavailableView("暂无书签", systemImage: "bookmark",
-                                       description: Text("在播放器点书签按钮添加"))
-            } else {
-                ForEach(bookmarks, id: \.createdAt) { bm in
-                    HStack {
-                        Image(systemName: "bookmark.fill").foregroundStyle(Color.accentColor)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(bm.title.isEmpty ? "第 \(bm.chapterIdx + 1) 章" : bm.title)
-                                .lineLimit(1)
-                            Text("位置 \(bm.positionMs / 1000)s")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button {
-                            container?.bookmarkStore.remove(src: bm.src, albumId: bm.albumId,
-                                                            chapterIdx: bm.chapterIdx)
-                        } label: {
-                            Image(systemName: "trash").foregroundStyle(.red)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-        .navigationTitle("章节书签")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
 
 
 /// 优化·数据卡内容：拆成独立视图，降低 SwiftUI 类型检查负担。
