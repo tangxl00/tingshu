@@ -32,19 +32,19 @@
       "sourcePlays": {
         "tingyou_web": 5,
         "bili": 3,
-        "tingyou": 22
+        "tingyou": 23
       },
       "playFailures": {
         "PAID": 1
       },
-      "networkFailures": 36,
+      "networkFailures": 37,
       "networkFailureSources": {
-        "github": 34,
+        "github": 35,
         "proxy": 2
       },
       "networkFailureReasons": {
         "timeout": 13,
-        "http_403": 22,
+        "http_403": 23,
         "other": 1
       },
       "devices": [
@@ -66,8 +66,8 @@
     "2.5.4": 2,
     "2.5.5": 2,
     "2.5.6": 3,
-    "2.5.7": 1
+    "2.5.7": 2
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-20T11:49:28.086Z"
+  "updatedAt": "2026-12-20T11:58:30.565Z"
 }
