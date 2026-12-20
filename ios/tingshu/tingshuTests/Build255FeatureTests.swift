@@ -59,7 +59,8 @@ final class Build255FeatureTests: XCTestCase {
         XCTAssertTrue(iosAdapter.contains("categoryId == \"hot\""), "iOS 须有 hot 伪分类分支")
         XCTAssertTrue(iosAdapter.contains("ytysxs_hot_index"), "iOS 须读热度索引")
         XCTAssertTrue(iosAdapter.contains("let views: Int64"), "iOS IndexRow 须含 views")
-        XCTAssertTrue(iosAdapter.contains("if src == SourceRegistry.YTYSXS {\n                return .category(src: src.id, categoryId: \"hot\")"),
+        let iosScreen = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
+        XCTAssertTrue(iosScreen.contains("if src.id == SourceRegistry.YTYSXS {\n                return .category(src: src.id, categoryId: \"hot\")"),
                       "iOS 预热须含悦听推荐榜")
 
         let andAdapter = try Self.source("../../android_app/lib/ios_style/ytysxs_source.dart")
