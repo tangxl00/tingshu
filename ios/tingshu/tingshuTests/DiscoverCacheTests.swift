@@ -234,6 +234,42 @@ final class DiscoverCacheTests: XCTestCase {
         try? fm.removeItem(at: dir)
     }
 
+    /// v2.5.4：切换目标时立即显示目标缓存，不等网络返回、不残留旧源列表。
+    func testSwitchTargetAppliesFreshCacheBeforeNetwork() async {
+        let cached = makeAlbum(id: 10, title: "B站缓存")
+        let source = FakeDiscoverSource()
+        source.delayNanos = 120_000_000
+        source.result = PagedResult(items: [makeAlbum(id: 11, title: "B站网络")], hasMore: false)
+        let cache = FakeCache()
+        cache.storage["bilibili|cat"] = [cached]
+        let vm = DiscoverViewModel()
+        vm.attach(loader: source, cache: cache)
+        await vm.load(target: .category(src: "tingyou", categoryId: "recommend"))
+
+        let task = Task { await vm.load(target: .category(src: "bilibili", categoryId: "cat")) }
+        let rendered = expectation(description: "切源立即显示目标缓存")
+        let observer = Task {
+            while vm.albums.first?.title != "B站缓存" { await Task.yield() }
+            rendered.fulfill()
+        }
+        await fulfillment(of: [rendered], timeout: 5)
+        observer.cancel()
+        _ = await task.value
+        XCTAssertEqual(vm.albums.map(\.title), ["B站网络"])
+    }
+
+    /// v2.5.4：预热写入缓存，后续切源可直接命中。
+    func testPrewarmFillsCache() async {
+        let album = makeAlbum(id: 12, title: "预热书")
+        let source = FakeDiscoverSource()
+        source.result = PagedResult(items: [album], hasMore: false)
+        let cache = FakeCache()
+        let vm = DiscoverViewModel()
+        vm.attach(loader: source, cache: cache)
+        await vm.prewarm(targets: [.category(src: "qtfm", categoryId: "hot")])
+        XCTAssertEqual(cache.storage["qtfm|hot"]?.map(\.title), ["预热书"])
+    }
+
     // MARK: - 辅助
 
     private func makeAlbum(id: Int64, title: String) -> Album {

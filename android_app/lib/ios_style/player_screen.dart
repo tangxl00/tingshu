@@ -102,12 +102,24 @@ class PlayerScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
+              // 播放器控制行 5 键：上/下章两端，15 秒后退/前进置于中间。
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
                   IconButton(
+                    key: const ValueKey('player_previous_chapter'),
+                    tooltip: '上一章',
                     onPressed: pm.previousChapter,
                     icon: const Icon(Icons.skip_previous, size: 30),
+                  ),
+                  IconButton(
+                    key: const ValueKey('player_seek_back_15'),
+                    tooltip: '后退15秒',
+                    onPressed: () => pm.seekRelative(-15000),
+                    icon: const Stack(alignment: Alignment.center, children: [
+                      Icon(Icons.replay, size: 30),
+                      Text('15', style: TextStyle(fontSize: 9, height: 1.1)),
+                    ]),
                   ),
                   IconButton(
                     key: const ValueKey('player_play_pause'),
@@ -119,12 +131,23 @@ class PlayerScreen extends StatelessWidget {
                     ),
                   ),
                   IconButton(
+                    key: const ValueKey('player_seek_forward_15'),
+                    tooltip: '前进15秒',
+                    onPressed: () => pm.seekRelative(15000),
+                    icon: const Stack(alignment: Alignment.center, children: [
+                      Icon(Icons.forward, size: 30),
+                      Text('15', style: TextStyle(fontSize: 9, height: 1.1)),
+                    ]),
+                  ),
+                  IconButton(
+                    key: const ValueKey('player_next_chapter'),
+                    tooltip: '下一章',
                     onPressed: pm.nextChapter,
                     icon: const Icon(Icons.skip_next, size: 30),
                   ),
                 ],
               ),
-              // 播放器页面调整：删除 ±15 秒跳转与独立倍速行，功能统一收到底部一行。
+              // 播放器页面调整：倍速入口统一收到底部一行。
               const SizedBox(height: 12),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,

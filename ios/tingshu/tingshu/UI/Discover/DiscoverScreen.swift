@@ -308,6 +308,18 @@ struct DiscoverScreen: View {
         Task { await loadCurrent() }
     }
 
+    /// v2.5.4：首屏加载完成后预热其余已启用音源的首个分类首页，
+    /// 用户切换音源时命中内存缓存，避免「点一下转半天」。
+    private func prewarmBrowseSources() async {
+        let targets = browseSources.compactMap { src -> DiscoverViewModel.LoadTarget? in
+            guard src.id != browseSource,
+                  let cat = DiscoverCatalog.categories(for: src.id).first else { return nil }
+            return .category(src: src.id, categoryId: cat.id)
+        }
+        guard !targets.isEmpty else { return }
+        await viewModel.prewarm(targets: targets)
+    }
+
     @ViewBuilder
     private var searchResultsContent: some View {
         if isSearching && searchResults.isEmpty {
@@ -505,8 +517,11 @@ struct DiscoverScreen: View {
             // 视图重渲染/切 Tab 时会取消其结构化 Task，连带 URLSession 请求抛
             // URLError.cancelled(-999)，UI 显示「加载失败：cancelled」须手动重试。
             // 非结构化 Task 不继承父取消，配合 ViewModel 的 cancelled 重试兜底。
-            if viewModel.albums.isEmpty || viewModel.loadError != nil {
-                Task { await loadCurrent() }
+            Task {
+                if viewModel.albums.isEmpty || viewModel.loadError != nil {
+                    await loadCurrent()
+                }
+                await prewarmBrowseSources()
             }
         }
     }

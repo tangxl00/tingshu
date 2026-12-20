@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/app_meta.dart';
+import '../services/apk_installer.dart';
 import '../services/app_update.dart';
 import '../services/auto_update_checker.dart';
 import '../services/feedback_service.dart';
@@ -49,6 +50,8 @@ class _MineScreenState extends State<MineScreen> {
   String _updateMessage = '';
   /// 当前选中的下载镜像索引。
   int _mirrorIndex = 0;
+  /// v2.5.4：应用内下载安装中（显示进度并禁用按钮）。
+  bool _installing = false;
   /// 下载安装中（显示进度）。
   /// v2.4.2：「暂不更新」仅当次启动有效——实例字段，重新进入 App 后失效。
   String _dismissedVersion = '';
@@ -181,15 +184,50 @@ class _MineScreenState extends State<MineScreen> {
     });
   }
 
-  /// v2.4.7：主按钮直接跳浏览器打开当前选中镜像的 APK 直链。
-  /// 镜像切换仍生效（首选镜像在前、原直链兜底）；复制下载链接保留作兜底。
+  /// v2.5.4：主按钮恢复应用内下载 + 拉起系统安装器（安卓先做，iOS 仍跳浏览器）。
+  /// 复用 v2.2.1 落地的 tingyou/apk_installer Channel；镜像切换仍生效。
+  /// 下载/安装失败回退浏览器直链，再失败回退分享直链。
   Future<void> _downloadAndInstall(UpdateResult info) async {
     final candidates = info.apkCandidates;
     if (candidates.isEmpty) return;
     final idx = _mirrorIndex.clamp(0, candidates.length - 1).toInt();
     final url = candidates[idx];
-    final ok = await Browser.open(url);
-    if (!ok) await Share.share(url);
+
+    // 非 Android（或 Channel 不可用）回退浏览器直链。
+    if (!ApkInstaller.isSupported) {
+      final ok = await Browser.open(url);
+      if (!ok) await Share.share(url);
+      return;
+    }
+
+    // Android 8+ 未知来源权限：未授权先引导设置页，用户返回后需再次点击。
+    if (!await ApkInstaller.canInstallUnknownApps()) {
+      await ApkInstaller.openInstallSettings();
+      if (mounted) _toast(context, '请先允许「安装未知应用」，再点立即更新');
+      return;
+    }
+
+    if (_installing) return;
+    setState(() => _installing = true);
+    try {
+      final dl = await ApkInstaller.download(url: url);
+      final res = await ApkInstaller.install(dl.path);
+      if (res.needPermission) {
+        if (mounted) _toast(context, '授权「安装未知应用」后，再点立即更新');
+        return;
+      }
+      if (res.installed) {
+        if (mounted) _toast(context, '已拉起安装，请确认完成更新');
+        return;
+      }
+      throw Exception(res.message ?? 'install failed');
+    } catch (e) {
+      // 下载/安装失败：回退浏览器直链，再失败回退分享。
+      final ok = await Browser.open(url);
+      if (!ok) await Share.share(url);
+    } finally {
+      if (mounted) setState(() => _installing = false);
+    }
   }
 
   /// v2.2.1：GitHub 备用直链（读书：中转不可用时用户主动选择）。
@@ -304,9 +342,13 @@ class _MineScreenState extends State<MineScreen> {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: () => _downloadAndInstall(info),
-                icon: const Icon(Icons.open_in_browser_rounded),
-                label: Text('立即更新 · ${info.latestVersion ?? ''}'),
+                onPressed: _installing ? null : () => _downloadAndInstall(info),
+                icon: Icon(_installing
+                    ? Icons.downloading
+                    : Icons.system_update_rounded),
+                label: Text(_installing
+                    ? '正在下载安装…'
+                    : '立即更新 · ${info.latestVersion ?? ''}'),
               ),
             ),
             const SizedBox(height: 6),

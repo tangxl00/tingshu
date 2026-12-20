@@ -1,8 +1,8 @@
 import XCTest
 @testable import tingshu
 
-/// v2.4.7：「立即更新」主按钮改为跳浏览器直接下载（双端）。
-/// 保留镜像切换与复制下载链接兜底；App 内下载/原生安装代码保留供存量但主按钮不再调用。
+/// v2.5.4：Android「立即更新」主按钮恢复应用内下载安装；iOS 仍跳浏览器。
+/// 保留镜像切换与复制下载链接兜底；失败回退浏览器直链。
 final class Build247FeatureTests: XCTestCase {
     private static func source(_ rel: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath)
@@ -32,14 +32,15 @@ final class Build247FeatureTests: XCTestCase {
 
     // MARK: - 2. Android 主按钮跳浏览器
 
-    func testAndroidMainButtonOpensBrowser() throws {
+    func testAndroidMainButtonInstallsInApp() throws {
         let mine = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
-        XCTAssertTrue(mine.contains("Browser.open(url)"), "主按钮须跳浏览器")
+        XCTAssertTrue(mine.contains("ApkInstaller.download("), "主按钮须应用内下载")
+        XCTAssertTrue(mine.contains("ApkInstaller.install("), "主按钮须拉起系统安装器")
+        XCTAssertTrue(mine.contains("ApkInstaller.canInstallUnknownApps()"), "须检查未知来源权限")
+        XCTAssertTrue(mine.contains("ApkInstaller.openInstallSettings()"), "须引导未知来源授权")
+        XCTAssertTrue(mine.contains("_installing"), "须有安装中态")
         XCTAssertTrue(mine.contains("_mirrorIndex.clamp"), "须按选中镜像取直链")
-        XCTAssertTrue(mine.contains("if (!ok) await Share.share(url)"), "失败回退分享直链")
-        XCTAssertFalse(mine.contains("ApkInstaller.download("), "不再原生下载")
-        XCTAssertFalse(mine.contains("ApkInstaller.install("), "不再原生安装")
-        XCTAssertFalse(mine.contains("_installing"), "不再有安装中态")
+        XCTAssertTrue(mine.contains("Browser.open(url)"), "失败须回退浏览器直链")
         XCTAssertTrue(mine.contains("Share.share(candidates[idx])"), "保留复制直链兜底")
         // Channel 代码保留供存量
         XCTAssertTrue(try Self.source("../../android_app/android/app/src/main/kotlin/dev/pages/tingyou/MainActivity.kt")
@@ -52,22 +53,22 @@ final class Build247FeatureTests: XCTestCase {
         let ios = try Self.source("tingshu/UI/Mine/MineScreen.swift")
         XCTAssertFalse(ios.contains("v2.4.7 起"), "更新提示不得含过时版本号")
         let and = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
-        XCTAssertTrue(and.contains("Icons.open_in_browser_rounded"), "Android 主按钮图标须体现浏览器")
+        XCTAssertTrue(and.contains("Icons.system_update_rounded"), "Android 主按钮图标须体现安装")
     }
 
     // MARK: - 4. 版本号
 
     func testVersionLanding247() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.5.3"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 122"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.5.4"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 123"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.5.3</string>"))
-        XCTAssertTrue(plist.contains("<string>122</string>"))
+        XCTAssertTrue(plist.contains("<string>2.5.4</string>"))
+        XCTAssertTrue(plist.contains("<string>123</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.5.3+71"))
+        XCTAssertTrue(pubspec.contains("version: 2.5.4+72"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.5.3'"))
+        XCTAssertTrue(meta.contains("version = '2.5.4'"))
     }
 
     // MARK: - 5. 发现页三段式（所有音源）

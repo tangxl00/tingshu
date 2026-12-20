@@ -1030,6 +1030,9 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         cmdCenter.pauseCommand.addTarget { [weak self] _ in
             self?.pause(); return .success
         }
+        // 锁屏/耳机/车机 5 键显式启用：上一章 / 下一章 + 15 秒跳转。
+        cmdCenter.previousTrackCommand.isEnabled = true
+        cmdCenter.nextTrackCommand.isEnabled = true
         cmdCenter.nextTrackCommand.addTarget { [weak self] _ in
             self?.nextChapter(); return .success
         }
@@ -1043,11 +1046,13 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
             return .success
         }
         // 优化·后台播放增强：锁屏/车机 15 秒跳转命令
+        cmdCenter.skipForwardCommand.isEnabled = true
         cmdCenter.skipForwardCommand.preferredIntervals = [NSNumber(value: 15)]
         cmdCenter.skipForwardCommand.addTarget { [weak self] _ in
             self?.seek(to: (self?.currentPositionMs ?? 0) + 15_000)
             return .success
         }
+        cmdCenter.skipBackwardCommand.isEnabled = true
         cmdCenter.skipBackwardCommand.preferredIntervals = [NSNumber(value: 15)]
         cmdCenter.skipBackwardCommand.addTarget { [weak self] _ in
             self?.seek(to: max(0, (self?.currentPositionMs ?? 0) - 15_000))

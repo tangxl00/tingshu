@@ -82,7 +82,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     _focus.addListener(() {
       if (mounted) setState(() {});
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _load();
+      _prewarmSources();
+    });
   }
 
   @override
@@ -128,7 +131,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (_loading) return;
     if (refresh) {
       // v2.4.2：仅 24h 内新鲜缓存做「打开秒显」，过期留给失败兜底。
-      final fresh = await DiscoverCache.instance.loadFresh(_cacheKey);
+      // v2.5.4：内存命中同步返回，避免切源时等磁盘读取。
+      final fresh = DiscoverCache.instance.peekFresh(_cacheKey) ??
+          await DiscoverCache.instance.loadFresh(_cacheKey);
       if (!mounted) return;
       setState(() {
         _loading = true;
@@ -197,16 +202,45 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   void _switchSource(String source) {
     if (source == _source) return;
     final groups = DiscoverCatalog.groups(source);
+    final firstGroup = groups.isEmpty ? null : groups.first;
+    final firstCat = firstGroup == null || firstGroup.categories.isEmpty
+        ? null
+        : firstGroup.categories.first;
+    final newCategoryId = firstCat?.id ?? '';
+    final cached = DiscoverCache.instance.peekFresh('$source|$newCategoryId');
     setState(() {
       _source = source;
-      _groupId = groups.isEmpty ? '' : groups.first.id;
-      _categoryId = groups.isEmpty
-          ? ''
-          : groups.first.categories.first.id;
+      _groupId = firstGroup?.id ?? '';
+      _categoryId = newCategoryId;
       _searchMode = false;
       _results = [];
+      // v2.5.4：先显示目标音源缓存，不留旧源内容；随后后台静默刷新。
+      _albums = cached ?? const [];
+      _currentPage = 1;
+      _hasMore = false;
+      _error = null;
     });
     _load();
+  }
+
+  /// v2.5.4：首屏加载后预热其余启用音源首分类首页，切源时内存命中秒显。
+  Future<void> _prewarmSources() async {
+    final sources = _browseSources.where((s) => s != _source).toList();
+    if (sources.isEmpty) return;
+    final router = context.read<SourceRouter>();
+    for (final src in sources) {
+      if (!mounted) return;
+      final groups = DiscoverCatalog.groups(src);
+      final group = groups.isEmpty ? null : groups.first;
+      final cat = group == null || group.categories.isEmpty
+          ? null
+          : group.categories.first;
+      if (cat == null) continue;
+      await DiscoverCache.instance.prewarm('$src|${cat.id}', () async {
+        final page = await router.discoverCategory(src, cat.id, page: 1);
+        return page.items;
+      });
+    }
   }
 
   /// v2.4.7 · 切换一级分段：切到该段首项并重载；与 iOS 切段行为一致。

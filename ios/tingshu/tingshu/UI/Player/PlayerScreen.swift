@@ -86,10 +86,18 @@ struct PlayerScreen: View {
                     }
                     .padding(.horizontal)
 
-                    HStack(spacing: 52) {
+                    // 播放器控制行 5 键：上/下章分列两端，15 秒后退/前进置于中间。
+                    HStack(spacing: 20) {
                         Button { pm?.previousChapter() } label: {
                             Image(systemName: "backward.end.fill").font(.title)
                         }
+                        .accessibilityLabel("上一章")
+                        .accessibilityIdentifier("player_previous_chapter")
+                        Button { pm?.seekRelative(-15_000) } label: {
+                            Image(systemName: "gobackward.15").font(.system(size: 30))
+                        }
+                        .accessibilityLabel("后退15秒")
+                        .accessibilityIdentifier("player_seek_back_15")
                         Button { pm?.togglePlayPause() } label: {
                             Image(systemName: (pm?.isPlaying ?? false) ? "pause.circle.fill" : "play.circle.fill")
                                 .font(.system(size: 76))
@@ -100,13 +108,20 @@ struct PlayerScreen: View {
                         // + 稳定 identifier。
                         .accessibilityLabel((pm?.isPlaying ?? false) ? "暂停" : "播放")
                         .accessibilityIdentifier("player_play_pause")
+                        Button { pm?.seekRelative(15_000) } label: {
+                            Image(systemName: "goforward.15").font(.system(size: 30))
+                        }
+                        .accessibilityLabel("前进15秒")
+                        .accessibilityIdentifier("player_seek_forward_15")
                         Button { pm?.nextChapter() } label: {
                             Image(systemName: "forward.end.fill").font(.title)
                         }
+                        .accessibilityLabel("下一章")
+                        .accessibilityIdentifier("player_next_chapter")
                     }
                     .foregroundStyle(.primary)
 
-                    // 播放器页面调整：删除 ±15 秒跳转与独立倍速行，功能统一收到底部一行。
+                    // 播放器页面调整：倍速入口统一收到底部一行。
                     HStack(spacing: 32) {
                         Button { activeSheet = .chapters } label: {
                             VStack(spacing: 2) {

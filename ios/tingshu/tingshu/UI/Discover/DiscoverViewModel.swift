@@ -47,6 +47,13 @@ final class DiscoverViewModel {
     /// 当前加载结束后补跑最后一次目标——消除「打开后空白、再点一次才有数据」。
     private var pendingTarget: LoadTarget?
 
+    /// v2.5.4：音源切换预加载——内存缓存按「音源|分类」保存第 1 页，
+    /// 切源时同步命中，避免等待磁盘读取或网络返回；TTL 与磁盘缓存对齐 24h。
+    private var memoryCache: [String: [Album]] = [:]
+    private var memorySavedAt: [String: Date] = [:]
+    private var prewarmingKeys: Set<String> = []
+    private let memoryTTL: TimeInterval = 24 * 60 * 60
+
     /// 加载目标（build 21）：tingyou 榜单 section 或某源某分类。
     enum LoadTarget: Equatable {
         case tingyouRank(section: String)
@@ -96,6 +103,14 @@ final class DiscoverViewModel {
         // 已有加载在跑（切分类 / onAppear 与 .task 重入）：暂存最新目标，
         // 待当前结束后补跑，避免用户操作被静默吞掉。
         if isLoading {
+            // v2.5.4：切源时即使上一请求仍在跑，也先同步显示目标缓存，
+            // 再排队等当前请求结束后补跑，避免等待期间停留在旧源列表。
+            if target != currentTarget {
+                let key = Self.cacheKey(for: target)
+                albums = freshMemory(key)
+                    ?? cache?.loadSectionFresh(key, ttlSeconds: DiskDiscoverCache.defaultTTLSeconds)
+                    ?? []
+            }
             pendingTarget = target
             return
         }
@@ -113,6 +128,7 @@ final class DiscoverViewModel {
     /// v2.1.2：听友FM 冷启动偶发 TLS 握手/连接抖动，APIClient 已有传输层重试，
     /// 这里补一次应用层重试覆盖「首次请求恰在重试预算耗尽窗口」的场景。
     private func performLoad(target: LoadTarget, repo: any DiscoverDataLoading) async {
+        let targetChanged = target != currentTarget
         isLoading = true
         currentTarget = target
         currentCacheKey = Self.cacheKey(for: target)
@@ -120,22 +136,27 @@ final class DiscoverViewModel {
         loadError = nil
         loadMoreFailed = false
 
-        // v2.4.2：仅用 24h 内的新鲜缓存做「打开秒显」；过期缓存留给失败兜底路径。
-        if albums.isEmpty,
-           let cached = cache?.loadSectionFresh(currentCacheKey, ttlSeconds: DiskDiscoverCache.defaultTTLSeconds),
-           !cached.isEmpty {
+        // v2.5.4：切源 / 切分类时目标变化，立即用该目标缓存替换旧源列表；
+        // v2.4.2 原有「仅当前列表为空才读缓存」会在切源时把旧源内容留到网络返回。
+        if targetChanged {
+            albums = freshMemory(currentCacheKey)
+                ?? cache?.loadSectionFresh(currentCacheKey, ttlSeconds: DiskDiscoverCache.defaultTTLSeconds)
+                ?? []
+        } else if albums.isEmpty,
+                  let cached = cache?.loadSectionFresh(currentCacheKey, ttlSeconds: DiskDiscoverCache.defaultTTLSeconds),
+                  !cached.isEmpty {
             albums = cached
         }
 
         do {
             let result: PagedResult<Album>
             do {
-                result = try await fetch(page: 1)
+                result = try await fetch(target: target, page: 1)
             } catch {
                 // 仅对连接级瞬时故障重试一次；业务错误（不支持的源/解析失败）直达 UI。
                 guard Self.isTransientLoadFailure(error) else { throw error }
                 try? await Task.sleep(nanoseconds: 600_000_000)
-                result = try await fetch(page: 1)
+                result = try await fetch(target: target, page: 1)
             }
             // 等待期间目标若已变化则丢弃过期结果（防御性保护）
             guard currentTarget == target else {
@@ -145,6 +166,7 @@ final class DiscoverViewModel {
             albums = result.items
             hasMore = result.hasMore
             if !result.items.isEmpty {
+                remember(currentCacheKey, albums: result.items)
                 try? cache?.saveSection(currentCacheKey, albums: result.items)
             }
         } catch {
@@ -188,7 +210,7 @@ final class DiscoverViewModel {
         isLoading = true
         currentPage += 1
         do {
-            let result = try await fetch(page: currentPage)
+            let result = try await fetch(target: currentTarget, page: currentPage)
             // 发现页增强：翻页追加前按 albumId 去重，避免接口偶发重复条目
             // 在列表里出现两次（首屏 load 不在此路径，无需处理）。
             let seen = Set(albums.map(\.albumId))
@@ -210,14 +232,52 @@ final class DiscoverViewModel {
         isLoading = false
     }
 
-    private func fetch(page: Int) async throws -> PagedResult<Album> {
-        switch currentTarget {
+    private func fetch(target: LoadTarget, page: Int) async throws -> PagedResult<Album> {
+        switch target {
         case .tingyouRank(let section):
             return try await repo!.loadRank(section: section, page: page)
         case .category(let src, let categoryId):
             let r = try await repo!.discoverCategory(src: src, categoryId: categoryId, page: page)
             return PagedResult(items: r.albums, hasMore: r.hasMore)
         }
+    }
+
+    /// v2.5.4：后台预热指定目标第 1 页到内存缓存。不触碰 albums / currentTarget，
+    /// 避免与用户正在浏览的音源互相干扰；失败静默，切到该源仍走正常错误提示。
+    func prewarm(targets: [LoadTarget]) async {
+        guard let repo else { return }
+        for target in targets {
+            let key = Self.cacheKey(for: target)
+            if freshMemory(key) != nil { continue }
+            if let cached = cache?.loadSectionFresh(key, ttlSeconds: memoryTTL), !cached.isEmpty {
+                remember(key, albums: cached)
+                continue
+            }
+            guard prewarmingKeys.insert(key).inserted else { continue }
+            do {
+                let paged = try await fetch(target: target, page: 1)
+                if !paged.items.isEmpty {
+                    remember(key, albums: paged.items)
+                    try? cache?.saveSection(key, albums: paged.items)
+                }
+            } catch {
+                // 预热失败不影响前台浏览。
+            }
+            prewarmingKeys.remove(key)
+        }
+    }
+
+    private func remember(_ key: String, albums: [Album]) {
+        memoryCache[key] = albums
+        memorySavedAt[key] = Date()
+    }
+
+    private func freshMemory(_ key: String) -> [Album]? {
+        guard let savedAt = memorySavedAt[key],
+              let albums = memoryCache[key],
+              !albums.isEmpty,
+              Date().timeIntervalSince(savedAt) <= memoryTTL else { return nil }
+        return albums
     }
 
     private static func describe(_ error: Error) -> String {

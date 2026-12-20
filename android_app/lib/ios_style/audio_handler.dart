@@ -48,6 +48,8 @@ class IosAudioHandler extends BaseAudioHandler {
         MediaAction.play,
         MediaAction.pause,
         MediaAction.stop,
+        MediaAction.skipToPrevious,
+        MediaAction.skipToNext,
       },
       androidCompactActionIndices: const [0, 2, 4],
       processingState: _manager.isChapterLoading
