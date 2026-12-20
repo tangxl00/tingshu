@@ -21,10 +21,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focus = FocusNode();
 
-  String _source = SourceRegistry.tingyou;
-  String _categoryId = 'recommend';
+  /// v2.5.6：默认音源改 B站，分类落其「热门推荐」（hot）。
+  String _source = SourceRegistry.bili;
+  String _categoryId = 'hot';
   /// v2.4.7 · 三段式：一级分段 id（榜单/评书/小说…）。
-  String _groupId = 'rank';
+  String _groupId = 'recommend';
+  /// v2.5.6 · 胶囊文案跟随所选二级分类：key = 段 id（悦听分类用 'ytysxs-category'），
+  /// value = 用户手动选中的二级分类名。未选中显示段名，选中后显示分类名；切源清空。
+  final Map<String, String> _manualLabels = <String, String>{};
   /// v2.5.0 · 四色胶囊：音源蓝，分段依次青/紫/橙（超出循环）。
   static const List<Color> _capsuleColors = <Color>[
     Colors.teal,
@@ -213,6 +217,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     final cached = DiscoverCache.instance.peekFresh('$source|$selectedCategoryId');
     setState(() {
       _source = source;
+      // v2.5.6：切源清空手动选中的分类文案，胶囊回到段名默认态
+      _manualLabels.clear();
       _groupId = isYtysxs ? 'hot' : (firstGroup?.id ?? '');
       _categoryId = selectedCategoryId;
       _searchMode = false;
@@ -256,6 +262,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     setState(() {
       _groupId = 'hot';
       _categoryId = 'hot';
+      // v2.5.6：回推荐时清空分类胶囊文案，使其回到「分类」默认态
+      _manualLabels.remove('ytysxs-category');
     });
     _load();
   }
@@ -456,9 +464,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                     (g) => g.categories.any((c) => c.id == categoryId),
                                     orElse: () => groups.first,
                                   );
+                                  // v2.5.6：记录所选分类名，分类胶囊文案随之显示
+                                  final selectedName = group.categories
+                                      .firstWhere((c) => c.id == categoryId).name;
                                   setState(() {
                                     _groupId = group.id;
                                     _categoryId = categoryId;
+                                    _manualLabels['ytysxs-category'] = selectedName;
                                   });
                                   _load();
                                 },
@@ -489,7 +501,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                   return items;
                                 },
                                 child: _capsuleChild(
-                                  '分类',
+                                  _manualLabels['ytysxs-category'] ?? '分类',
                                   Colors.teal,
                                   selected: _categoryId != 'hot',
                                 ),
@@ -504,9 +516,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                 const SizedBox(width: 10),
                                 PopupMenuButton<String>(
                                   onSelected: (categoryId) {
+                                    // v2.5.6：记录该段所选分类名，胶囊文案随之显示
+                                    final selectedName = groupCategories
+                                        .firstWhere((c) => c.id == categoryId).name;
                                     setState(() {
                                       _groupId = groupId;
                                       _categoryId = categoryId;
+                                      _manualLabels[groupId] = selectedName;
                                     });
                                     _load();
                                   },
@@ -521,7 +537,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                     );
                                   }).toList(),
                                   child: _capsuleChild(
-                                    g.name,
+                                    _manualLabels[groupId] ?? g.name,
                                     color,
                                     selected: g.id == _groupId,
                                   ),

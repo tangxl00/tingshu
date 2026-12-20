@@ -86,7 +86,10 @@ actor BiliSearchApi {
 
     // MARK: - 搜索
 
-    func searchAudiobooks(keyword: String, page: Int) async throws -> SearchPage {
+    /// v2.5.6：新增 order 参数——发现页分类传 pubdate（站点最新发布），
+    /// 搜索页等既有调用不传，保持默认 totalrank 不变。
+    func searchAudiobooks(keyword: String, page: Int,
+                          order: String = BiliCategories.ORDER_TOTALRANK) async throws -> SearchPage {
         let kw = keyword.trimmingCharacters(in: .whitespaces)
         guard !kw.isEmpty else {
             throw URLError(.badURL, userInfo: [NSLocalizedDescriptionKey: "搜索关键词不能为空"])
@@ -100,7 +103,7 @@ actor BiliSearchApi {
         let wbi = try await wbiKey()
         let wts = UInt64(Date().timeIntervalSince1970)
         let url = Self.buildSearchUrl(apiBase: apiBase, keyword: kw, page: page,
-                                       order: BiliCategories.ORDER_TOTALRANK, wbiKey: wbi, wtsSeconds: wts)
+                                       order: order, wbiKey: wbi, wtsSeconds: wts)
         let json = try await adapter.getJson(url: url)
         let code = json["code"] as? Int ?? -1
         if code != 0 {
@@ -238,13 +241,15 @@ enum BiliCategories {
     static let ORDER_CLICK = "click"
     static let ORDER_PUBDATE = "pubdate"
 
+    /// v2.5.6 · B站分类 order 全改 pubdate（站点最新发布）——书单随站点新书
+    /// 变化，不再长期固定同一批；与 Android source_registry 对齐。
     static let ALL: [BiliCategory] = [
-        BiliCategory(key: "hot", name: "热门推荐", keywords: ["有声小说"], order: ORDER_CLICK),
-        BiliCategory(key: "radio", name: "广播剧", keywords: ["广播剧"], order: ORDER_TOTALRANK),
-        BiliCategory(key: "pingshu", name: "评书相声", keywords: ["评书", "相声"], order: ORDER_TOTALRANK),
-        BiliCategory(key: "mystery", name: "悬疑推理", keywords: ["悬疑推理有声小说"], order: ORDER_TOTALRANK),
-        BiliCategory(key: "xuanhuan", name: "玄幻仙侠", keywords: ["玄幻仙侠有声小说"], order: ORDER_TOTALRANK),
-        BiliCategory(key: "classic", name: "名著悦读", keywords: ["名著有声书"], order: ORDER_TOTALRANK),
+        BiliCategory(key: "hot", name: "热门推荐", keywords: ["有声小说"], order: ORDER_PUBDATE),
+        BiliCategory(key: "radio", name: "广播剧", keywords: ["广播剧"], order: ORDER_PUBDATE),
+        BiliCategory(key: "pingshu", name: "评书相声", keywords: ["评书", "相声"], order: ORDER_PUBDATE),
+        BiliCategory(key: "mystery", name: "悬疑推理", keywords: ["悬疑推理有声小说"], order: ORDER_PUBDATE),
+        BiliCategory(key: "xuanhuan", name: "玄幻仙侠", keywords: ["玄幻仙侠有声小说"], order: ORDER_PUBDATE),
+        BiliCategory(key: "classic", name: "名著悦读", keywords: ["名著有声书"], order: ORDER_PUBDATE),
     ]
 
     static func of(_ key: String) -> BiliCategory? {

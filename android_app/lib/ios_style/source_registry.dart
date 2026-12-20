@@ -134,13 +134,15 @@ class DiscoverCatalog {
       DiscoverCategory('c2t51', '科幻'),
       DiscoverCategory('c2t36', '广播剧'),
     ],
+    // v2.5.6 · B站分类 order 全改 pubdate（按站点最新发布）——书单随站点新书
+    // 变化，不再长期固定同一批；Router 已把 cat.order 透传给 BiliApi.search。
     SourceRegistry.bili: [
-      DiscoverCategory('hot', '热门推荐', keyword: '有声小说', order: 'click'),
-      DiscoverCategory('radio', '广播剧', keyword: '广播剧', order: 'totalrank'),
-      DiscoverCategory('pingshu', '评书相声', keyword: '评书', order: 'totalrank'),
-      DiscoverCategory('mystery', '悬疑推理', keyword: '悬疑推理有声小说', order: 'totalrank'),
-      DiscoverCategory('xuanhuan', '玄幻仙侠', keyword: '玄幻仙侠有声小说', order: 'totalrank'),
-      DiscoverCategory('classic', '名著悦读', keyword: '名著有声书', order: 'totalrank'),
+      DiscoverCategory('hot', '热门推荐', keyword: '有声小说', order: 'pubdate'),
+      DiscoverCategory('radio', '广播剧', keyword: '广播剧', order: 'pubdate'),
+      DiscoverCategory('pingshu', '评书相声', keyword: '评书', order: 'pubdate'),
+      DiscoverCategory('mystery', '悬疑推理', keyword: '悬疑推理有声小说', order: 'pubdate'),
+      DiscoverCategory('xuanhuan', '玄幻仙侠', keyword: '玄幻仙侠有声小说', order: 'pubdate'),
+      DiscoverCategory('classic', '名著悦读', keyword: '名著有声书', order: 'pubdate'),
     ],
     // v2.0.2 · 悦听站点原始分类（数据走本地索引，零网络）
     SourceRegistry.ytysxs: [

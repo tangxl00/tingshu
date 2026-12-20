@@ -16,8 +16,10 @@ final class Build255FeatureTests: XCTestCase {
         let ios = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
         XCTAssertTrue(ios.contains("browseSource == SourceRegistry.YTYSXS"),
                       "iOS 须有悦听专属胶囊分支")
-        XCTAssertTrue(ios.contains("Text(\"推荐\")"), "iOS 须有推荐胶囊")
-        XCTAssertTrue(ios.contains("Text(\"分类\")"), "iOS 须有分类胶囊")
+        XCTAssertTrue(ios.contains("Text(\"推荐\")"), "iOS 须有推荐胶囊（固定文案）")
+        // v2.5.6：分类胶囊文案跟随所选二级分类（默认「分类」）
+        XCTAssertTrue(ios.contains("Text(manualLabels[\"ytysxs-category\"] ?? \"分类\")"),
+                      "iOS 分类胶囊须显示所选分类名")
         XCTAssertTrue(ios.contains(".frame(maxWidth: .infinity, alignment: .center)"),
                       "胶囊行须保持居中，不改成横向滚动")
         XCTAssertFalse(ios.contains("ScrollView(.horizontal)"),
@@ -28,8 +30,10 @@ final class Build255FeatureTests: XCTestCase {
         let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
         XCTAssertTrue(and.contains("_source == SourceRegistry.ytysxs"),
                       "Android 须有悦听专属胶囊分支")
-        XCTAssertTrue(and.contains("_capsuleChild(\n                                  '推荐',"), "Android 须有推荐胶囊")
-        XCTAssertTrue(and.contains("_capsuleChild(\n                                  '分类',"), "Android 须有分类胶囊")
+        XCTAssertTrue(and.contains("_capsuleChild(\n                                  '推荐',"), "Android 须有推荐胶囊（固定文案）")
+        // v2.5.6：分类胶囊文案跟随所选二级分类（默认「分类」）
+        XCTAssertTrue(and.contains("_manualLabels['ytysxs-category'] ?? '分类'"),
+                      "Android 分类胶囊须显示所选分类名")
         XCTAssertTrue(and.contains("mainAxisAlignment: MainAxisAlignment.center"),
                       "Android 胶囊行须居中")
         XCTAssertTrue(and.contains("final isYtysxs = source == SourceRegistry.ytysxs;"),
@@ -38,10 +42,11 @@ final class Build255FeatureTests: XCTestCase {
 
     func testYtysxsCategoryGroupsInsideOneMenuOnBothPlatforms() throws {
         let ios = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
-        XCTAssertTrue(ios.contains("ForEach(groups) { group in"),
-                      "iOS 分类胶囊须遍历三段")
-        XCTAssertTrue(ios.contains("Menu {\n                                ForEach(group.categories)"),
-                      "iOS 段内须嵌套详细类菜单")
+        // v2.5.6：iOS 分类胶囊改单级扁平 10 详细类（去掉原嵌套 Menu 的三级结构）
+        XCTAssertTrue(ios.contains("ForEach(groups.flatMap { $0.categories }) { cat in"),
+                      "iOS 分类胶囊须单级扁平遍历全部详细类")
+        XCTAssertFalse(ios.contains("ForEach(groups) { group in"),
+                       "iOS 不得再保留嵌套段 Menu")
         let catalog = try Self.source("tingshu/Services/DiscoverCatalog.swift")
         XCTAssertEqual(DiscoverCatalog.groups(for: SourceRegistry.YTYSXS).count, 3,
                        "悦听仍为三段（言情仙侠 / 历史都市 / 武侠科幻）")

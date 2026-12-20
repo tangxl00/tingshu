@@ -13,9 +13,14 @@ import UIKit
 struct DiscoverScreen: View {
     @Environment(\.appContainer) private var appContainer
     @State private var viewModel = DiscoverViewModel()
-    @State private var selectedCategoryId = "recommend"
+    /// v2.5.6：默认音源改 B站，分类落其「热门推荐」（hot）。
+    @State private var selectedCategoryId = "hot"
     /// v2.4.7 · 三段式：一级分段 id（榜单/评书/小说…），切换时二级 chip 与列表同步刷新。
-    @State private var selectedGroupId = "rank"
+    @State private var selectedGroupId = "recommend"
+    /// v2.5.6 · 胶囊文案跟随所选二级分类：key = 段 id（悦听分类段用 group.id），
+    /// value = 用户手动选中的二级分类名。未选中时胶囊显示段名，选中后显示分类名；
+    /// 切源时整体清空。悦听「推荐」胶囊固定文案，不写此字典。
+    @State private var manualLabels: [String: String] = [:]
     /// build 48 · 需求 1：搜索框聚焦态——历史搜索区「点击才显示」的显隐开关
     ///（聚焦 && 未输入 → 显示；失焦 / 输入中 / 搜索结果态 → 隐藏不占位）。
     /// build 41 教训评估：当时删 @FocusState 的根因是「聚焦翻转触发全 body
@@ -53,8 +58,8 @@ struct DiscoverScreen: View {
     /// build 41 · 反馈 ①：删除 FocusState——收焦统一走 UIKit resignFirstResponder
     ///（零重渲染，不打断进行中的 NavigationLink 行激活）。历史区块显隐改由
     /// keyword 驱动（见 history 声明处注释）。
-    /// 浏览区当前音源（听友FM / B站 / 悦听），默认主源
-    @State private var browseSource = SourceRegistry.TINGYOU
+    /// 浏览区当前音源（听友FM / B站 / 悦听），v2.5.6 默认 B站（站点数据实时变化）
+    @State private var browseSource = SourceRegistry.BILI
 
     let onOpenAlbum: (Int64) -> Void
     let onOpenPlayer: () -> Void
@@ -181,6 +186,7 @@ struct DiscoverScreen: View {
                 if browseSource != SourceRegistry.TINGYOU,
                    !browseSources.contains(where: { $0.id == browseSource }) {
                     browseSource = SourceRegistry.TINGYOU
+                    manualLabels = [:]
                     selectedCategoryId = DiscoverCatalog.categories(for: SourceRegistry.TINGYOU).first?.id ?? "recommend"
                     selectedGroupId = DiscoverCatalog.groups(for: SourceRegistry.TINGYOU).first?.id ?? "rank"
                     Task { await loadCurrent() }
@@ -308,6 +314,8 @@ struct DiscoverScreen: View {
     private func switchBrowseSource(_ src: String) {
         guard src != browseSource else { return }
         browseSource = src
+        // v2.5.6：切源清空手动选中的分类文案，胶囊回到段名默认态
+        manualLabels = [:]
         selectedCategoryId = DiscoverCatalog.categories(for: src).first?.id ?? ""
         // v2.4.7：切源重置到第一段的第一项（categories 展平首项即第一段首项）。
         selectedGroupId = DiscoverCatalog.groups(for: src).first?.id ?? ""
@@ -441,6 +449,8 @@ struct DiscoverScreen: View {
                         Button {
                             selectedGroupId = "hot"
                             selectedCategoryId = "hot"
+                            // v2.5.6：回推荐时清空分类胶囊文案，使其回到「分类」默认态
+                            manualLabels["ytysxs-category"] = nil
                             Task { await loadCurrent() }
                         } label: {
                             Label("热门推荐", systemImage: selectedCategoryId == "hot" ? "checkmark" : "flame")
@@ -464,31 +474,26 @@ struct DiscoverScreen: View {
                         .foregroundStyle(Color.teal)
                     }
                     .fixedSize()
-                    // 分类：三段（言情仙侠 / 历史都市 / 武侠科幻）各含详细类，
-                    // 用嵌套 Menu 保持「段 ▾ → 详细类」两级结构。
+                    // v2.5.6：分类胶囊单级扁平 10 个详细类（去掉原嵌套 Menu 的三级结构），
+                    // 选中后胶囊文案跟随所选分类名（默认「分类」）。
                     Menu {
-                        ForEach(groups) { group in
-                            Menu {
-                                ForEach(group.categories) { cat in
-                                    Button {
-                                        selectedGroupId = group.id
-                                        selectedCategoryId = cat.id
-                                        Task { await loadCurrent() }
-                                    } label: {
-                                        if selectedGroupId == group.id && selectedCategoryId == cat.id {
-                                            Label(cat.name, systemImage: "checkmark")
-                                        } else {
-                                            Text(cat.name)
-                                        }
-                                    }
-                                }
+                        ForEach(groups.flatMap { $0.categories }) { cat in
+                            Button {
+                                selectedGroupId = groups.first(where: { $0.categories.contains(cat) })?.id ?? ""
+                                selectedCategoryId = cat.id
+                                manualLabels["ytysxs-category"] = cat.name
+                                Task { await loadCurrent() }
                             } label: {
-                                Text(group.name)
+                                if selectedCategoryId == cat.id {
+                                    Label(cat.name, systemImage: "checkmark")
+                                } else {
+                                    Text(cat.name)
+                                }
                             }
                         }
                     } label: {
                         HStack(spacing: 6) {
-                            Text("分类")
+                            Text(manualLabels["ytysxs-category"] ?? "分类")
                                 .font(.body)
                                 .fontWeight(selectedCategoryId != "hot" ? .semibold : .regular)
                             Image(systemName: "chevron.down")
@@ -513,6 +518,8 @@ struct DiscoverScreen: View {
                                 Button {
                                     selectedGroupId = group.id
                                     selectedCategoryId = cat.id
+                                    // v2.5.6：记录该段所选分类名，胶囊文案随之显示
+                                    manualLabels[group.id] = cat.name
                                     Task { await loadCurrent() }
                                 } label: {
                                     if selectedGroupId == group.id && selectedCategoryId == cat.id {
@@ -524,7 +531,8 @@ struct DiscoverScreen: View {
                             }
                         } label: {
                             HStack(spacing: 6) {
-                                Text(group.name)
+                                // v2.5.6：默认显示段名，手动选过二级分类后显示该分类名
+                                Text(manualLabels[group.id] ?? group.name)
                                     .font(.body)
                                     .fontWeight(selectedGroupId == group.id ? .semibold : .regular)
                                 Image(systemName: "chevron.down")
