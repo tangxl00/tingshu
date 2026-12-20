@@ -46,7 +46,9 @@ final class Build242FeatureTests: XCTestCase {
         XCTAssertTrue(andCache.contains("static const Duration ttl = Duration(hours: 24)"))
         XCTAssertTrue(andCache.contains("Future<List<AppAlbum>> loadFresh"))
         let andScreen = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
-        XCTAssertTrue(andScreen.contains("DiscoverCache.instance.loadFresh(_cacheKey)"))
+        // v2.5.7：切源竞态修复把缓存键在请求发起时捕获为局部 cacheKey，避免旧请求写错源。
+        XCTAssertTrue(andScreen.contains("DiscoverCache.instance.loadFresh(cacheKey)"))
+        XCTAssertTrue(andScreen.contains("final cacheKey = _cacheKey"))
         XCTAssertTrue(andScreen.contains("RefreshIndicator("))
     }
 
