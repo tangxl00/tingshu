@@ -84,11 +84,13 @@ final class Build256FeatureTests: XCTestCase {
         XCTAssertTrue(bili.contains("order: order, wbiKey: wbi, wtsSeconds: wts"),
                       "iOS B站搜索须把 order 传入 URL")
         XCTAssertTrue(bili.contains("keywords: [\"有声小说\"], order: ORDER_PUBDATE"),
-                      "iOS B站发现页分类须用 pubdate 最新发布")
+                      "iOS B站分类配置表须保留 pubdate 基线（hot 在 router 层由 v2.5.7 大IP池覆盖）")
 
         let router = try Self.source("tingshu/Services/SourceRouter.swift")
-        XCTAssertTrue(router.contains("order: cat?.order ?? BiliCategories.ORDER_TOTALRANK"),
-                      "iOS 发现页分类须透传该分类 order")
+        XCTAssertTrue(router.contains("let order = isHot ? BiliCategories.ORDER_CLICK"),
+                      "iOS 发现页 hot 须走大IP播放量排序")
+        XCTAssertTrue(router.contains("(cat?.order ?? BiliCategories.ORDER_TOTALRANK)"),
+                      "iOS 其余分类须透传该分类 order")
 
         let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
         XCTAssertTrue(and.contains("String _source = SourceRegistry.bili;"),
@@ -98,8 +100,8 @@ final class Build256FeatureTests: XCTestCase {
 
         let reg = try Self.source("../../android_app/lib/ios_style/source_registry.dart")
         XCTAssertTrue(reg.contains("DiscoverCategory('hot', '热门推荐', keyword: '有声小说', order: 'pubdate')"),
-                      "Android B站分类须用 pubdate 最新发布")
-        XCTAssertFalse(reg.contains("order: 'click'"), "Android B站不得再按点击排序")
+                      "Android B站分类配置表须保留 pubdate 基线（hot 在 router 层由 v2.5.7 大IP池覆盖）")
+        XCTAssertFalse(reg.contains("order: 'click'"), "Android 分类配置表不得写 click（hot 在 router 特判）")
         XCTAssertFalse(reg.contains("order: 'totalrank'"), "Android B站不得再按综合排序")
     }
 

@@ -131,14 +131,22 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   String get _cacheKey => '$_source|$_categoryId';
 
+  /// v2.5.7：切源竞态令牌。每次加载递增；旧请求返回时令牌已变则丢弃结果，
+  /// 避免 A 源响应覆盖 B 源页面。
+  int _loadGeneration = 0;
+
   Future<void> _load({bool refresh = true, bool autoRetry = false}) async {
-    if (_loading) return;
+    final gen = ++_loadGeneration;
+    final cacheKey = _cacheKey;
+    // v2.5.7：不再用 _loading 吞掉切源触发的刷新——首屏可并发，靠 gen 丢弃旧结果。
+    // 翻页仍禁止与首屏并发（被吞掉可再次上滑，不影响正确性）。
+    if (!refresh && _loading) return;
     if (refresh) {
       // v2.4.2：仅 24h 内新鲜缓存做「打开秒显」，过期留给失败兜底。
       // v2.5.4：内存命中同步返回，避免切源时等磁盘读取。
-      final fresh = DiscoverCache.instance.peekFresh(_cacheKey) ??
-          await DiscoverCache.instance.loadFresh(_cacheKey);
-      if (!mounted) return;
+      final fresh = DiscoverCache.instance.peekFresh(cacheKey) ??
+          await DiscoverCache.instance.loadFresh(cacheKey);
+      if (!mounted || gen != _loadGeneration) return;
       setState(() {
         _loading = true;
         _error = null;
@@ -156,7 +164,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         _categoryId,
         page: page,
       );
-      if (!mounted) return;
+      // v2.5.7：旧请求返回时令牌已变（用户已切源）——整段丢弃，
+      // 不写 albums、不落缓存、不清 loading，由新请求接管。
+      if (!mounted || gen != _loadGeneration) return;
       setState(() {
         if (refresh) {
           _albums = result.items;
@@ -176,21 +186,21 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       // v2.4.2：首屏/翻页结果落盘（前 3 页），离线可秒显与翻页。
       // setState 回调是同步的，await 必须放在回调外。
       if (page <= DiscoverCache.maxPages && _albums.isNotEmpty) {
-        await DiscoverCache.instance.save(_cacheKey, _albums);
+        await DiscoverCache.instance.save(cacheKey, _albums);
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || gen != _loadGeneration) return;
       // 首屏加载且未重试过、且是连接级故障：自动重发一次（对齐 iOS 应用层重试）。
       if (refresh && !_autoRetried && !autoRetry && _retryable(e)) {
         _autoRetried = true;
         await Future<void>.delayed(const Duration(milliseconds: 600));
-        if (!mounted) return;
+        if (!mounted || gen != _loadGeneration) return;
         await _load(autoRetry: true);
         return;
       }
       // v2.4.2：失败时用过期缓存兜底（比空白页好），仍显示错误。
-      final stale = await DiscoverCache.instance.load(_cacheKey);
-      if (!mounted) return;
+      final stale = await DiscoverCache.instance.load(cacheKey);
+      if (!mounted || gen != _loadGeneration) return;
       setState(() {
         // v2.1.10：bad URL 英文原文映射成中文，避免用户看到「bad URL」束手无策。
         final text = '$e'.toLowerCase();
@@ -470,6 +480,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                   setState(() {
                                     _groupId = group.id;
                                     _categoryId = categoryId;
+                                    // v2.5.7：互斥——只保留当前选中标签，其他胶囊恢复默认
+                                    _manualLabels.clear();
                                     _manualLabels['ytysxs-category'] = selectedName;
                                   });
                                   _load();
@@ -522,6 +534,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                     setState(() {
                                       _groupId = groupId;
                                       _categoryId = categoryId;
+                                      // v2.5.7：互斥——只保留当前选中标签，其他胶囊恢复默认段名
+                                      _manualLabels.clear();
                                       _manualLabels[groupId] = selectedName;
                                     });
                                     _load();

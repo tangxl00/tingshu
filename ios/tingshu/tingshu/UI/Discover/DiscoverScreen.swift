@@ -481,6 +481,8 @@ struct DiscoverScreen: View {
                             Button {
                                 selectedGroupId = groups.first(where: { $0.categories.contains(cat) })?.id ?? ""
                                 selectedCategoryId = cat.id
+                                // v2.5.7：互斥——悦听分类同样只保留当前选中标签
+                                manualLabels = [:]
                                 manualLabels["ytysxs-category"] = cat.name
                                 Task { await loadCurrent() }
                             } label: {
@@ -518,6 +520,9 @@ struct DiscoverScreen: View {
                                 Button {
                                     selectedGroupId = group.id
                                     selectedCategoryId = cat.id
+                                    // v2.5.7：互斥——选本胶囊二级项时清空其余胶囊标签，
+                                    // 其他一级分类恢复默认段名（音源胶囊固定，切源仍全清）。
+                                    manualLabels = [:]
                                     // v2.5.6：记录该段所选分类名，胶囊文案随之显示
                                     manualLabels[group.id] = cat.name
                                     Task { await loadCurrent() }

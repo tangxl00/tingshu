@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -17,6 +18,38 @@ import 'tingyou_web_api.dart';
 import 'children_api.dart';
 import 'tingyou_teller_api.dart';
 import 'ytysxs_source.dart';
+
+/// v2.5.7 · B站「热门推荐」大IP轮换池，与 iOS BiliHotIPs 同构。
+/// 每次进入/下拉刷新随机取一个 IP（排除上次）；2 分钟内复用，避免翻页串书单。
+class BiliHotIps {
+  static const List<String> keywords = <String>[
+    '盗墓笔记 有声小说',
+    '凡人修仙传 有声小说',
+    '斗破苍穹 有声小说',
+    '斗罗大陆 有声小说',
+    '鬼吹灯 有声小说',
+    '遮天 有声小说',
+    '完美世界 有声小说',
+    '庆余年 有声小说',
+  ];
+
+  static int _lastIndex = -1;
+  static DateTime? _selectedAt;
+
+  static String nextKeyword() {
+    final now = DateTime.now();
+    if (_lastIndex >= 0 &&
+        _selectedAt != null &&
+        now.difference(_selectedAt!).inSeconds < 120) {
+      return keywords[_lastIndex];
+    }
+    var idx = Random().nextInt(keywords.length);
+    if (idx == _lastIndex) idx = (idx + 1) % keywords.length;
+    _lastIndex = idx;
+    _selectedAt = now;
+    return keywords[idx];
+  }
+}
 
 class AggregateOutcome {
   final List<AppAlbum> albums;
@@ -328,11 +361,14 @@ class SourceRouter {
         return _tingyou.rank(section: categoryId, page: page);
       case SourceRegistry.bili:
         final cat = DiscoverCatalog.find(source, categoryId);
-        final keyword = cat?.keyword ?? categoryId;
+        // v2.5.7 · 热门推荐走大IP轮换池（播放量排序取热门版本），
+        // 其余分类沿用 v2.5.6 的 pubdate 最新发布排序。
+        final isHot = categoryId == 'hot';
+        final keyword = isHot ? BiliHotIps.nextKeyword() : (cat?.keyword ?? categoryId);
         final books = await _bili.search(
           keyword,
           page: page,
-          order: cat?.order ?? 'totalrank',
+          order: isHot ? 'click' : (cat?.order ?? 'totalrank'),
         );
         return (
           items: books.map(_albumFromBili).toList(),

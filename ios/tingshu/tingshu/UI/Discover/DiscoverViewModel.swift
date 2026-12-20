@@ -158,8 +158,11 @@ final class DiscoverViewModel {
                 try? await Task.sleep(nanoseconds: 600_000_000)
                 result = try await fetch(target: target, page: 1)
             }
-            // 等待期间目标若已变化则丢弃过期结果（防御性保护）
-            guard currentTarget == target else {
+            // v2.5.7：等待期间目标若已变化、或已有排队的新目标，则丢弃过期结果。
+            // 旧实现只比 currentTarget，而切源时新目标仅进 pendingTarget 排队，
+            // 旧请求完成仍会把 A 源列表写进 albums，闪现后才补跑 B 源。
+            guard currentTarget == target,
+                  pendingTarget == nil || pendingTarget == target else {
                 isLoading = false
                 return
             }
@@ -170,6 +173,12 @@ final class DiscoverViewModel {
                 try? cache?.saveSection(currentCacheKey, albums: result.items)
             }
         } catch {
+            // v2.5.7：目标已切换（含排队新目标）时，不把旧源的错误/旧缓存写进当前页面。
+            guard currentTarget == target,
+                  pendingTarget == nil || pendingTarget == target else {
+                isLoading = false
+                return
+            }
             // v2.4.2：网络失败时用过期缓存兜底（比空白页好），仍如实显示错误。
             if albums.isEmpty, let stale = cache?.loadSection(currentCacheKey), !stale.isEmpty {
                 albums = stale
@@ -207,10 +216,18 @@ final class DiscoverViewModel {
 
     func loadMore() async {
         guard let repo = repo, !isLoading, hasMore, loadError == nil else { return }
+        // v2.5.7：捕获本次翻页的目标与页码；切源后旧页结果不得追加到新源列表。
+        let target = currentTarget
+        let page = currentPage + 1
         isLoading = true
-        currentPage += 1
+        currentPage = page
         do {
-            let result = try await fetch(target: currentTarget, page: currentPage)
+            let result = try await fetch(target: target, page: page)
+            guard currentTarget == target,
+                  pendingTarget == nil || pendingTarget == target else {
+                isLoading = false
+                return
+            }
             // 发现页增强：翻页追加前按 albumId 去重，避免接口偶发重复条目
             // 在列表里出现两次（首屏 load 不在此路径，无需处理）。
             let seen = Set(albums.map(\.albumId))

@@ -257,6 +257,40 @@ enum BiliCategories {
     }
 }
 
+/// v2.5.7：B站「热门推荐」大IP轮换池。
+/// 每次进入/下拉刷新随机取一个 IP（排除上次），书单由大IP主导；
+/// 2 分钟内复用同一 IP，避免翻页或连续刷新时串成不同 IP 的书单。
+enum BiliHotIPs {
+    static let keywords: [String] = [
+        "盗墓笔记 有声小说",
+        "凡人修仙传 有声小说",
+        "斗破苍穹 有声小说",
+        "斗罗大陆 有声小说",
+        "鬼吹灯 有声小说",
+        "遮天 有声小说",
+        "完美世界 有声小说",
+        "庆余年 有声小说",
+    ]
+
+    private static let lock = NSLock()
+    private static var lastIndex = -1
+    private static var selectedAt = Date.distantPast
+
+    static func nextKeyword() -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        let now = Date()
+        if lastIndex >= 0, now.timeIntervalSince(selectedAt) < 120 {
+            return keywords[lastIndex]
+        }
+        var idx = Int.random(in: 0..<keywords.count)
+        if idx == lastIndex { idx = (idx + 1) % keywords.count }
+        lastIndex = idx
+        selectedAt = now
+        return keywords[idx]
+    }
+}
+
 struct BiliOrderOption: Sendable { let code: String; let label: String }
 
 enum BiliOrders {

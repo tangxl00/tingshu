@@ -215,11 +215,15 @@ actor SourceRouter {
         case SourceRegistry.BILI:
             // v1.4.1 · B站「分类」实为该分类关键词的搜索（沿用原 BiliHomeScreen 的口径：
             // 取 BiliCategories.ALL 对应分类的首个关键词调 searchAudiobooks）
-            // v2.5.6：发现页分类传该分类的 order（pubdate 最新发布），书单随站点新书变化。
+            // v2.5.7：热门推荐改大IP轮换池（盗墓笔记/凡人修仙传等），按播放量取该IP热门版本；
+            // 其余分类沿用 v2.5.6 的 pubdate 最新发布排序。
             let cat = BiliCategories.of(categoryId)
-            let keyword = cat?.keywords.first ?? categoryId
+            let isHot = categoryId == "hot"
+            let keyword = isHot ? BiliHotIPs.nextKeyword() : (cat?.keywords.first ?? categoryId)
+            let order = isHot ? BiliCategories.ORDER_CLICK
+                              : (cat?.order ?? BiliCategories.ORDER_TOTALRANK)
             let result = try await biliSearchApi.searchAudiobooks(
-                keyword: keyword, page: page, order: cat?.order ?? BiliCategories.ORDER_TOTALRANK)
+                keyword: keyword, page: page, order: order)
             return (result.items.map { Self.albumFromBili($0) }, result.hasMore)
         case SourceRegistry.YTYSXS:
             // v2.0.2：本地索引按分类过滤（零网络，封面随索引携带）
