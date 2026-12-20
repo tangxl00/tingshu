@@ -56,12 +56,12 @@
     "2026-12-21": {
       "sourcePlays": {},
       "playFailures": {},
-      "networkFailures": 3,
+      "networkFailures": 4,
       "networkFailureSources": {
-        "github": 3
+        "github": 4
       },
       "networkFailureReasons": {
-        "http_403": 3
+        "http_403": 4
       },
       "devices": [
         "285379677f34fd8b"
@@ -80,8 +80,8 @@
     "2.5.4": 2,
     "2.5.5": 2,
     "2.5.6": 3,
-    "2.5.7": 3
+    "2.5.7": 4
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-20T23:47:06.512Z"
+  "updatedAt": "2026-12-20T23:47:24.047Z"
 }
