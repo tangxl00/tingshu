@@ -243,8 +243,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         }
       }
       if (catId == null) continue;
-      await DiscoverCache.instance.prewarm('$src|$catId', () async {
-        final page = await router.discoverCategory(src, catId, page: 1);
+      final fixedCatId = catId;
+      await DiscoverCache.instance.prewarm('$src|$fixedCatId', () async {
+        final page = await router.discoverCategory(src, fixedCatId, page: 1);
         return page.items;
       });
     }
