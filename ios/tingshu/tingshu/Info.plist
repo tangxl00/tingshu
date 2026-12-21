@@ -12,62 +12,14 @@
     <string>com.tingyou.app.ios</string>
     <key>CFBundleIconName</key>
     <string>AppIcon</string>
-    <!-- v2.5.9：可切换 App 图标（经典 + 9 款备选） -->
-    <!-- CFBundleAlternateIcons 必须嵌在 CFBundleIcons 内，否则系统读不到备选图标 -->
+    <!-- v2.6.1：备选图标由构建设置 ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES 生成（asset 名 key） -->
+    <!-- 不要在 plist 手工声明备选图标 key，双套 key 会导致切换状态不同步 -->
     <key>CFBundleIcons</key>
     <dict>
         <key>CFBundlePrimaryIcon</key>
         <dict>
             <key>CFBundleIconName</key>
             <string>AppIcon</string>
-        </dict>
-        <key>CFBundleAlternateIcons</key>
-        <dict>
-            <key>Modern</key>
-            <dict>
-                <key>CFBundleIconName</key>
-                <string>AlternateModern</string>
-            </dict>
-            <key>OrangeDark</key>
-            <dict>
-                <key>CFBundleIconName</key>
-                <string>AlternateOrangeDark</string>
-            </dict>
-            <key>Pink</key>
-            <dict>
-                <key>CFBundleIconName</key>
-                <string>AlternatePink</string>
-            </dict>
-            <key>Cyan</key>
-            <dict>
-                <key>CFBundleIconName</key>
-                <string>AlternateCyan</string>
-            </dict>
-            <key>PurpleDark</key>
-            <dict>
-                <key>CFBundleIconName</key>
-                <string>AlternatePurpleDark</string>
-            </dict>
-            <key>CyanDark</key>
-            <dict>
-                <key>CFBundleIconName</key>
-                <string>AlternateCyanDark</string>
-            </dict>
-            <key>Colorful</key>
-            <dict>
-                <key>CFBundleIconName</key>
-                <string>AlternateColorful</string>
-            </dict>
-            <key>ColorfulDark</key>
-            <dict>
-                <key>CFBundleIconName</key>
-                <string>AlternateColorfulDark</string>
-            </dict>
-            <key>Modern2</key>
-            <dict>
-                <key>CFBundleIconName</key>
-                <string>AlternateModern2</string>
-            </dict>
         </dict>
     </dict>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -77,9 +29,9 @@
     <key>CFBundlePackageType</key>
     <string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.6.0</string>
+    <string>2.6.1</string>
     <key>CFBundleVersion</key>
-	<string>129</string>
+	<string>130</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>CFBundleURLTypes</key>

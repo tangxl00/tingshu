@@ -15,15 +15,15 @@ struct AppIconOption: Identifiable, Equatable {
 final class AppIconStore {
     static let options: [AppIconOption] = [
         AppIconOption(id: 0, title: "经典", alternateKey: nil, thumbName: "IconThumbClassic"),
-        AppIconOption(id: 1, title: "现代", alternateKey: "Modern", thumbName: "IconThumbModern"),
-        AppIconOption(id: 2, title: "橘色 黑", alternateKey: "OrangeDark", thumbName: "IconThumbOrangeDark"),
-        AppIconOption(id: 3, title: "粉色", alternateKey: "Pink", thumbName: "IconThumbPink"),
-        AppIconOption(id: 4, title: "青色", alternateKey: "Cyan", thumbName: "IconThumbCyan"),
-        AppIconOption(id: 5, title: "紫色 黑", alternateKey: "PurpleDark", thumbName: "IconThumbPurpleDark"),
-        AppIconOption(id: 6, title: "青色 黑", alternateKey: "CyanDark", thumbName: "IconThumbCyanDark"),
-        AppIconOption(id: 7, title: "多彩", alternateKey: "Colorful", thumbName: "IconThumbColorful"),
-        AppIconOption(id: 8, title: "多彩 黑", alternateKey: "ColorfulDark", thumbName: "IconThumbColorfulDark"),
-        AppIconOption(id: 9, title: "现代 2", alternateKey: "Modern2", thumbName: "IconThumbModern2"),
+        AppIconOption(id: 1, title: "现代", alternateKey: "AlternateModern", thumbName: "IconThumbModern"),
+        AppIconOption(id: 2, title: "橘色 黑", alternateKey: "AlternateOrangeDark", thumbName: "IconThumbOrangeDark"),
+        AppIconOption(id: 3, title: "粉色", alternateKey: "AlternatePink", thumbName: "IconThumbPink"),
+        AppIconOption(id: 4, title: "青色", alternateKey: "AlternateCyan", thumbName: "IconThumbCyan"),
+        AppIconOption(id: 5, title: "紫色 黑", alternateKey: "AlternatePurpleDark", thumbName: "IconThumbPurpleDark"),
+        AppIconOption(id: 6, title: "青色 黑", alternateKey: "AlternateCyanDark", thumbName: "IconThumbCyanDark"),
+        AppIconOption(id: 7, title: "多彩", alternateKey: "AlternateColorful", thumbName: "IconThumbColorful"),
+        AppIconOption(id: 8, title: "多彩 黑", alternateKey: "AlternateColorfulDark", thumbName: "IconThumbColorfulDark"),
+        AppIconOption(id: 9, title: "现代 2", alternateKey: "AlternateModern2", thumbName: "IconThumbModern2"),
     ]
 
     static let storageKey = "app_icon_mode"
@@ -58,10 +58,8 @@ final class AppIconStore {
     func select(_ mode: Int, onFailure: ((Error) -> Void)? = nil) {
         let clamped = Self.clamp(mode)
         let target = Self.alternateName(for: clamped)
-        if UIApplication.shared.alternateIconName == target {
-            iconMode = clamped
-            return
-        }
+        // v2.6.1：不做 early return。系统 alternateIconName 可能返回 asset 名
+        // 且状态与桌面图标不同步；每次点击都强制调用系统 API 触发图标刷新。
         UIApplication.shared.setAlternateIconName(target) { error in
             Task { @MainActor in
                 if let error {
@@ -74,9 +72,15 @@ final class AppIconStore {
     }
 
     /// 启动后按系统实际图标校正内存态（系统已持久化，无需重设图标）
+    /// v2.6.1：兼容 v2.5.9/v2.6.0 存量的短名图标（如 Colorful），
+    /// 新版本用 asset 名（AlternateColorful），两种都识别。
     func restore() {
         let name = UIApplication.shared.alternateIconName
-        let systemMode = Self.options.firstIndex { $0.alternateKey == name } ?? 0
+        let systemMode = Self.options.firstIndex { option in
+            guard let key = option.alternateKey else { return name == nil }
+            let legacy = String(key.dropFirst("Alternate".count))
+            return key == name || legacy == name
+        } ?? 0
         if systemMode != iconMode {
             iconMode = systemMode
         }

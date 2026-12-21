@@ -1,14 +1,10 @@
 import XCTest
 @testable import tingshu
 
-/// v2.5.9：应用图标 10 款（经典 + 9 备选）双端守卫
-/// 不锁版本号、不锁 README。
+/// v2.6.1：应用图标 10 款（经典 + 9 备选）双端守卫
+/// v2.6.1 修复：备选图标只用 asset 名 key（构建设置生成），删除手工短名 key；
+/// 不做 early return；restore 兼容存量短名。不锁版本号、不锁 README。
 final class Build259FeatureTests: XCTestCase {
-
-    private static let alternateKeys = [
-        "Modern", "OrangeDark", "Pink", "Cyan", "PurpleDark",
-        "CyanDark", "Colorful", "ColorfulDark", "Modern2",
-    ]
 
     private static let alternateAssets = [
         "AlternateModern", "AlternateOrangeDark", "AlternatePink", "AlternateCyan",
@@ -36,28 +32,20 @@ final class Build259FeatureTests: XCTestCase {
             .deletingLastPathComponent()
     }
 
-    func testIOSAlternateIconsNestedInCFBundleIcons() throws {
+    func testIOSAlternateIconsUseAssetNameKeysOnly() throws {
         let plist = try Self.source("tingshu/Info.plist")
         XCTAssertTrue(plist.contains("<key>CFBundleIcons</key>"),
-                      "备选图标必须嵌在 CFBundleIcons 内，否则系统读不到")
+                      "备选图标必须嵌在 CFBundleIcons 内")
         XCTAssertTrue(plist.contains("<key>CFBundlePrimaryIcon</key>"), "主图标声明")
-        XCTAssertTrue(plist.contains("<key>CFBundleAlternateIcons</key>"), "Info.plist 备选图标")
-        for key in Self.alternateKeys {
-            XCTAssertTrue(plist.contains("<key>\(key)</key>"), "plist 缺少 \(key)")
-        }
-        for asset in Self.alternateAssets {
-            XCTAssertTrue(plist.contains(asset), "plist 缺少 \(asset)")
-        }
+        // v2.6.1：plist 不得手工写 CFBundleAlternateIcons（双套 key 会导致状态不同步）
+        XCTAssertFalse(plist.contains("<key>CFBundleAlternateIcons</key>"),
+                       "plist 不得手工声明备选图标 key——由构建设置自动生成 asset 名 key")
 
-        // xcodegen 会用 project.yml 的 info.properties 覆盖 Info.plist；必须同样嵌套。
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("CFBundleIcons:"),
-                      "project.yml 必须声明 CFBundleIcons（xcodegen 会覆盖 plist）")
+        XCTAssertTrue(yml.contains("CFBundleIcons:"), "yml 必须声明 CFBundleIcons")
         XCTAssertTrue(yml.contains("CFBundlePrimaryIcon:"), "yml 主图标声明")
-        XCTAssertTrue(yml.contains("CFBundleAlternateIcons:"), "yml 备选图标")
-        for asset in Self.alternateAssets {
-            XCTAssertTrue(yml.contains("CFBundleIconName: \(asset)"), "yml 缺少 \(asset)")
-        }
+        XCTAssertFalse(yml.contains("CFBundleAlternateIcons:"),
+                       "yml 不得手工声明备选图标 key——构建设置已生成 asset 名 key")
 
         // 关键：必须在 build settings 声明备选图标集，actool 才会把 appiconset
         // 编译进 bundle。只写 plist 声明而缺此项，切换会"成功"但显示灰白网格占位图。
@@ -89,16 +77,22 @@ final class Build259FeatureTests: XCTestCase {
         }
     }
 
-    func testIOSStoreAndUIPresent() throws {
+    func testIOSStoreUsesAssetNamesAndNoEarlyReturn() throws {
         let store = try Self.source("tingshu/Data/AppIconStore.swift")
         XCTAssertTrue(store.contains("setAlternateIconName"), "必须调用系统切换 API")
         XCTAssertTrue(store.contains("static let options"), "10 款清单（静态数组）")
         XCTAssertFalse(store.contains("ICON_CURRENT"), "旧三态枚举必须移除")
         XCTAssertFalse(store.contains("ICON_DARK"))
         XCTAssertFalse(store.contains("ICON_LIGHT"))
-        for key in Self.alternateKeys {
-            XCTAssertTrue(store.contains("alternateKey: \"\(key)\""), "store 缺少 \(key)")
+        for asset in Self.alternateAssets {
+            XCTAssertTrue(store.contains("alternateKey: \"\(asset)\""), "store 必须用 asset 名 \(asset)")
         }
+        // v2.6.1：不做 early return，避免系统状态不同步时点击不刷新
+        XCTAssertFalse(store.contains("alternateIconName == target"),
+                       "不得因系统报告同名而 early return，必须每次强制刷新")
+        // restore 兼容存量短名
+        XCTAssertTrue(store.contains("dropFirst(\"Alternate\".count)"),
+                      "restore 必须兼容 v2.5.9/v2.6.0 存量短名图标")
         let mine = try Self.source("tingshu/UI/Mine/MineScreen.swift")
         XCTAssertTrue(mine.contains("ForEach(AppIconStore.options)"), "选择页必须用 10 款清单")
         XCTAssertTrue(mine.contains("NavigationLink(\"应用图标\")"), "入口文案")

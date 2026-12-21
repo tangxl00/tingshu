@@ -11,8 +11,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tingyou.app.ios
-        MARKETING_VERSION: 2.6.0
-        CURRENT_PROJECT_VERSION: 129
+        MARKETING_VERSION: 2.6.1
+        CURRENT_PROJECT_VERSION: 130
         INFOPLIST_FILE: tingshu/Info.plist
         SWIFT_VERSION: "5.0"
         SWIFT_STRICT_CONCURRENCY: minimal
@@ -32,34 +32,16 @@ targets:
       path: tingshu/Info.plist
       properties:
         CFBundleDisplayName: 听书
-        CFBundleShortVersionString: "2.6.0"
-        CFBundleVersion: "129"
+        CFBundleShortVersionString: "2.6.1"
+        CFBundleVersion: "130"
         CFBundleIconName: AppIcon
-        # v2.5.9：可切换 App 图标（经典 + 9 款备选）
-        # xcodegen 会用此 properties 覆盖 Info.plist，必须嵌套在 CFBundleIcons 内，
-        # 否则系统读不到 CFBundleAlternateIcons、setAlternateIconName 会失败。
+        # v2.6.1：备选图标只由 build settings 的
+        # ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES 生成（key = asset 名）。
+        # 不要再手工写 CFBundleAlternateIcons 短名 key——双套 key 会导致
+        # 系统 alternateIconName 与 App 状态不一致（切换无效 / 重启回退经典）。
         CFBundleIcons:
           CFBundlePrimaryIcon:
             CFBundleIconName: AppIcon
-          CFBundleAlternateIcons:
-            Modern:
-              CFBundleIconName: AlternateModern
-            OrangeDark:
-              CFBundleIconName: AlternateOrangeDark
-            Pink:
-              CFBundleIconName: AlternatePink
-            Cyan:
-              CFBundleIconName: AlternateCyan
-            PurpleDark:
-              CFBundleIconName: AlternatePurpleDark
-            CyanDark:
-              CFBundleIconName: AlternateCyanDark
-            Colorful:
-              CFBundleIconName: AlternateColorful
-            ColorfulDark:
-              CFBundleIconName: AlternateColorfulDark
-            Modern2:
-              CFBundleIconName: AlternateModern2
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
