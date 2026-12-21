@@ -35,7 +35,7 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
-            <!-- v2.5.8：LAUNCHER 移到 3 个 activity-alias（切换图标）；VIEW 深链保留在本 Activity。 -->
+            <!-- v2.5.9：LAUNCHER 移到 10 个 activity-alias（切换图标）；VIEW 深链保留在本 Activity。 -->
             <!-- v2.2.6：网关 token 深链 tingshu://settoken?jwt=... -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
@@ -44,7 +44,7 @@
                 <data android:scheme="tingshu" android:host="settoken"/>
             </intent-filter>
         </activity>
-        <!-- v2.5.8：可切换 App 图标——默认现有；深底/浅底为备选 -->
+        <!-- v2.5.9：可切换 App 图标——经典 + 9 款备选 -->
         <activity-alias
             android:name=".MainActivityCurrent"
             android:targetActivity=".MainActivity"
@@ -59,11 +59,11 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".MainActivityDark"
+            android:name=".MainActivityModern"
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="false"
-            android:icon="@mipmap/ic_launcher_dark"
+            android:icon="@mipmap/ic_launcher_modern"
             android:label="听书">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -72,11 +72,102 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".MainActivityLight"
+            android:name=".MainActivityOrangeDark"
             android:targetActivity=".MainActivity"
             android:exported="true"
             android:enabled="false"
-            android:icon="@mipmap/ic_launcher_light"
+            android:icon="@mipmap/ic_launcher_orange_dark"
+            android:label="听书">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityPink"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_pink"
+            android:label="听书">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityCyan"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_cyan"
+            android:label="听书">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityPurpleDark"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_purple_dark"
+            android:label="听书">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityCyanDark"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_cyan_dark"
+            android:label="听书">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityColorful"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_colorful"
+            android:label="听书">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityColorfulDark"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_colorful_dark"
+            android:label="听书">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MainActivityModern2"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:icon="@mipmap/ic_launcher_modern2"
             android:label="听书">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

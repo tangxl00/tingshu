@@ -34,24 +34,22 @@ class IosAudioHandler extends BaseAudioHandler {
     ));
 
     playbackState.add(PlaybackState(
+      // v2.5.9：锁屏/通知栏 3 键——上一章 / 播放暂停 / 下一章。
+      // 15 秒跳转按钮已移除；系统进度条拖动（MediaAction.seek）保留。
       controls: const [
         MediaControl.skipToPrevious,
-        MediaControl.rewind,
         MediaControl.play,
-        MediaControl.fastForward,
         MediaControl.skipToNext,
       ],
       systemActions: const {
         MediaAction.seek,
-        MediaAction.seekForward,
-        MediaAction.seekBackward,
         MediaAction.play,
         MediaAction.pause,
         MediaAction.stop,
         MediaAction.skipToPrevious,
         MediaAction.skipToNext,
       },
-      androidCompactActionIndices: const [0, 2, 4],
+      androidCompactActionIndices: const [0, 1, 2],
       processingState: _manager.isChapterLoading
           ? AudioProcessingState.loading
           : (_manager.hasMedia
@@ -86,12 +84,6 @@ class IosAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> skipToPrevious() => _manager.previousChapter();
-
-  @override
-  Future<void> fastForward() => _manager.seekRelative(15000);
-
-  @override
-  Future<void> rewind() => _manager.seekRelative(-15000);
 
   @override
   Future<void> stop() => _manager.pause();

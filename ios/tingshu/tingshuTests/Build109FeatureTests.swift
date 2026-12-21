@@ -1,7 +1,7 @@
 import XCTest
 @testable import tingshu
 
-/// 播放器控制行 5 键 + 锁屏上下章：双端对称落点守卫。
+/// 播放器控制行 5 键 + 锁屏 3 键（上章/播放/下章）：双端对称落点守卫。
 /// 只校验结构，不锁版本号、不锁 README。
 final class Build109FeatureTests: XCTestCase {
 
@@ -33,20 +33,28 @@ final class Build109FeatureTests: XCTestCase {
         let pm = try Self.source("tingshu/Playback/PlaybackManager.swift")
         XCTAssertTrue(pm.contains("previousTrackCommand.isEnabled = true"), "iOS 锁屏上一章命令须显式启用")
         XCTAssertTrue(pm.contains("nextTrackCommand.isEnabled = true"), "iOS 锁屏下一章命令须显式启用")
-        XCTAssertTrue(pm.contains("skipForwardCommand.isEnabled = true"), "iOS 锁屏前进 15 秒命令须显式启用")
-        XCTAssertTrue(pm.contains("skipBackwardCommand.isEnabled = true"), "iOS 锁屏后退 15 秒命令须显式启用")
+        XCTAssertTrue(pm.contains("skipForwardCommand.isEnabled = false"), "iOS 锁屏不得暴露前进 15 秒按钮")
+        XCTAssertTrue(pm.contains("skipBackwardCommand.isEnabled = false"), "iOS 锁屏不得暴露后退 15 秒按钮")
+        XCTAssertFalse(pm.contains("skipForwardCommand.isEnabled = true"), "旧 15 秒按钮开关必须移除")
+        XCTAssertFalse(pm.contains("skipBackwardCommand.isEnabled = true"), "旧 15 秒按钮开关必须移除")
+        XCTAssertFalse(pm.contains("skipForwardCommand.preferredIntervals"), "15 秒间隔声明必须移除")
+        XCTAssertFalse(pm.contains("skipBackwardCommand.preferredIntervals"), "15 秒间隔声明必须移除")
     }
 
     func testLockScreenControlsOnAndroid() throws {
         let h = try Self.source("../../android_app/lib/ios_style/audio_handler.dart")
         XCTAssertTrue(h.contains("MediaControl.skipToPrevious"), "Android 锁屏须有上一章")
+        XCTAssertTrue(h.contains("MediaControl.play"), "Android 锁屏须有播放暂停")
         XCTAssertTrue(h.contains("MediaControl.skipToNext"), "Android 锁屏须有下一章")
-        XCTAssertTrue(h.contains("MediaControl.rewind"), "Android 锁屏须有后退")
-        XCTAssertTrue(h.contains("MediaControl.fastForward"), "Android 锁屏须有前进")
+        XCTAssertFalse(h.contains("MediaControl.rewind"), "Android 锁屏不得暴露后退 15 秒")
+        XCTAssertFalse(h.contains("MediaControl.fastForward"), "Android 锁屏不得暴露前进 15 秒")
         XCTAssertTrue(h.contains("MediaAction.skipToPrevious"), "Android 系统控件须声明上一章")
         XCTAssertTrue(h.contains("MediaAction.skipToNext"), "Android 系统控件须声明下一章")
-        XCTAssertTrue(h.contains("seekRelative(15000)"), "Android 锁屏前进须 15 秒")
-        XCTAssertTrue(h.contains("seekRelative(-15000)"), "Android 锁屏后退须 15 秒")
+        XCTAssertFalse(h.contains("MediaAction.seekForward"), "Android 系统控件不得声明前进 15 秒")
+        XCTAssertFalse(h.contains("MediaAction.seekBackward"), "Android 系统控件不得声明后退 15 秒")
+        XCTAssertFalse(h.contains("seekRelative(15000)"), "Android 锁屏不得保留 15 秒前进实现")
+        XCTAssertFalse(h.contains("seekRelative(-15000)"), "Android 锁屏不得保留 15 秒后退实现")
+        XCTAssertTrue(h.contains("androidCompactActionIndices: const [0, 1, 2]"), "紧凑控件须为 3 键")
     }
 
     private static func source(_ rel: String) throws -> String {

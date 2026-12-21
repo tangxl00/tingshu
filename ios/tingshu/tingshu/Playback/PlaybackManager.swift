@@ -1030,7 +1030,8 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         cmdCenter.pauseCommand.addTarget { [weak self] _ in
             self?.pause(); return .success
         }
-        // 锁屏/耳机/车机 5 键显式启用：上一章 / 下一章 + 15 秒跳转。
+        // 锁屏/耳机/车机 3 键显式启用：上一章 / 播放暂停 / 下一章。
+        // v2.5.9：移除 15 秒跳转按钮；系统进度条拖动（changePlaybackPosition）保留。
         cmdCenter.previousTrackCommand.isEnabled = true
         cmdCenter.nextTrackCommand.isEnabled = true
         cmdCenter.nextTrackCommand.addTarget { [weak self] _ in
@@ -1045,19 +1046,9 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
             }
             return .success
         }
-        // 优化·后台播放增强：锁屏/车机 15 秒跳转命令
-        cmdCenter.skipForwardCommand.isEnabled = true
-        cmdCenter.skipForwardCommand.preferredIntervals = [NSNumber(value: 15)]
-        cmdCenter.skipForwardCommand.addTarget { [weak self] _ in
-            self?.seek(to: (self?.currentPositionMs ?? 0) + 15_000)
-            return .success
-        }
-        cmdCenter.skipBackwardCommand.isEnabled = true
-        cmdCenter.skipBackwardCommand.preferredIntervals = [NSNumber(value: 15)]
-        cmdCenter.skipBackwardCommand.addTarget { [weak self] _ in
-            self?.seek(to: max(0, (self?.currentPositionMs ?? 0) - 15_000))
-            return .success
-        }
+        // v2.5.9：15 秒跳转按钮不再暴露在锁屏/车机，App 内按钮不受影响。
+        cmdCenter.skipForwardCommand.isEnabled = false
+        cmdCenter.skipBackwardCommand.isEnabled = false
     }
 
     private func addPeriodicTimeObserver() {

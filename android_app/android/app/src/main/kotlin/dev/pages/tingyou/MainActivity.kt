@@ -29,11 +29,20 @@ class MainActivity : AudioServiceActivity() {
     companion object {
         private const val CACHE_CHANNEL_ID = "dev.pages.tingyou.channel.cache"
         private const val CACHE_NOTIFY_ID = 4201
-        // v2.5.8：App 图标切换（0 现有 / 1 深底 / 2 浅底）
-        private const val ICON_MODE_CURRENT = 0
-        private const val ICON_MODE_DARK = 1
-        private const val ICON_MODE_LIGHT = 2
+        // v2.5.9：App 图标切换（0 经典 / 1-9 备选）
         private const val ICON_PREFS = "app_icon_prefs"
+        private val ICON_ALIASES = arrayOf(
+            ".MainActivityCurrent",
+            ".MainActivityModern",
+            ".MainActivityOrangeDark",
+            ".MainActivityPink",
+            ".MainActivityCyan",
+            ".MainActivityPurpleDark",
+            ".MainActivityCyanDark",
+            ".MainActivityColorful",
+            ".MainActivityColorfulDark",
+            ".MainActivityModern2",
+        )
         // v2.2.6：深链带来的网关 token（Activity 重建/Dart 未就绪时缓存）
         private var pendingGatewayToken: String? = null
     }
@@ -68,17 +77,13 @@ class MainActivity : AudioServiceActivity() {
         disableSystemFocusHighlight(window.decorView)
     }
 
-    // v2.5.8：切 App 图标（activity-alias）。切完 launcher 可能短暂消失，属系统行为。
+    // v2.5.9：切 App 图标（activity-alias）。切完 launcher 可能短暂消失，属系统行为。
     private fun setAppIcon(mode: Int): Boolean {
-        val target = when (mode) {
-            ICON_MODE_DARK -> ".MainActivityDark"
-            ICON_MODE_LIGHT -> ".MainActivityLight"
-            else -> ".MainActivityCurrent"
-        }
-        val aliases = listOf(".MainActivityCurrent", ".MainActivityDark", ".MainActivityLight")
+        val safeMode = if (mode < 0 || mode >= ICON_ALIASES.size) 0 else mode
+        val target = ICON_ALIASES[safeMode]
         return try {
             val pm = packageManager
-            for (alias in aliases) {
+            for (alias in ICON_ALIASES) {
                 val state = if (alias == target) {
                     PackageManager.COMPONENT_ENABLED_STATE_ENABLED
                 } else {
@@ -91,7 +96,7 @@ class MainActivity : AudioServiceActivity() {
                 )
             }
             getSharedPreferences(ICON_PREFS, Context.MODE_PRIVATE)
-                .edit().putInt("mode", mode).apply()
+                .edit().putInt("mode", safeMode).apply()
             true
         } catch (_: Exception) {
             false
@@ -160,7 +165,7 @@ class MainActivity : AudioServiceActivity() {
             // 个别 ROM 限制隐式广播时忽略，不影响播放
         }
 
-        // v2.5.8：App 图标切换
+        // v2.5.9：App 图标切换
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "tingyou/app_icon",
@@ -168,11 +173,11 @@ class MainActivity : AudioServiceActivity() {
             when (call.method) {
                 "getMode" -> {
                     val mode = getSharedPreferences(ICON_PREFS, Context.MODE_PRIVATE)
-                        .getInt("mode", ICON_MODE_CURRENT)
+                        .getInt("mode", 0)
                     result.success(mode)
                 }
                 "setMode" -> {
-                    val mode = call.argument<Int>("mode") ?: ICON_MODE_CURRENT
+                    val mode = call.argument<Int>("mode") ?: 0
                     result.success(setAppIcon(mode))
                 }
                 else -> result.notImplemented()

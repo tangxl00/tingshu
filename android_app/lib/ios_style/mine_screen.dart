@@ -719,7 +719,7 @@ class _MineScreenState extends State<MineScreen> {
   }
 }
 
-/// v2.5.8：应用图标选择（现有 / M 深底 / M 浅底）
+/// v2.5.9：应用图标选择（经典 + 9 款备选，截图式缩略图列表）
 class AppIconPickerScreen extends StatefulWidget {
   const AppIconPickerScreen({super.key});
 
@@ -728,7 +728,7 @@ class AppIconPickerScreen extends StatefulWidget {
 }
 
 class _AppIconPickerScreenState extends State<AppIconPickerScreen> {
-  int _mode = AppIconService.modeCurrent;
+  int _mode = 0;
   bool _loading = true;
 
   @override
@@ -754,27 +754,38 @@ class _AppIconPickerScreenState extends State<AppIconPickerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final modes = [
-      (AppIconService.modeCurrent, '现有图标'),
-      (AppIconService.modeDark, '深底浅字'),
-      (AppIconService.modeLight, '浅底深字'),
-    ];
+    final primary = Theme.of(context).colorScheme.primary;
     return Scaffold(
       appBar: AppBar(title: const Text('应用图标')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              children: [
-                for (final entry in modes)
-                  ListTile(
-                    title: Text(entry.$2),
-                    trailing: _mode == entry.$1
-                        ? const Icon(Icons.check)
-                        : null,
-                    selected: _mode == entry.$1,
-                    onTap: () => _select(entry.$1),
+          : ListView.separated(
+              itemCount: AppIconService.options.length,
+              separatorBuilder: (_, __) => const Divider(height: 1, indent: 106),
+              itemBuilder: (context, index) {
+                final entry = AppIconService.options[index];
+                final selected = _mode == entry.mode;
+                return ListTile(
+                  leading: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.asset(
+                      entry.asset,
+                      width: 44,
+                      height: 44,
+                      fit: BoxFit.cover,
+                    ),
                   ),
-              ],
+                  title: Text(
+                    entry.title,
+                    style: TextStyle(color: selected ? primary : null),
+                  ),
+                  trailing: selected
+                      ? Icon(Icons.check, color: primary)
+                      : null,
+                  selected: selected,
+                  onTap: () => _select(entry.mode),
+                );
+              },
             ),
     );
   }
