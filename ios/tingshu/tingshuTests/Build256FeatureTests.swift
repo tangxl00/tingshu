@@ -87,9 +87,10 @@ final class Build256FeatureTests: XCTestCase {
                       "iOS B站分类配置表须保留 pubdate 基线（hot 在 router 层由 v2.5.7 大IP池覆盖）")
 
         let router = try Self.source("tingshu/Services/SourceRouter.swift")
-        XCTAssertTrue(router.contains("let order = isHot ? BiliCategories.ORDER_CLICK"),
+        // v2.5.8：hot 由单关键词改为多IP混排，排序改在 hotSearchResults 调用处断言。
+        XCTAssertTrue(router.contains("order: BiliCategories.ORDER_CLICK"),
                       "iOS 发现页 hot 须走大IP播放量排序")
-        XCTAssertTrue(router.contains("(cat?.order ?? BiliCategories.ORDER_TOTALRANK)"),
+        XCTAssertTrue(router.contains("let order = cat?.order ?? BiliCategories.ORDER_TOTALRANK"),
                       "iOS 其余分类须透传该分类 order")
 
         let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")

@@ -31,6 +31,14 @@ targets:
         CFBundleShortVersionString: "2.5.8"
         CFBundleVersion: "127"
         CFBundleIconName: AppIcon
+        # v2.5.8：可切换 App 图标（现有 / M 深底 / M 浅底）
+        # xcodegen 会用此 properties 覆盖 Info.plist，必须在此显式声明，
+        # 否则 CFBundleAlternateIcons 丢失、备选图标在真机失效。
+        CFBundleAlternateIcons:
+          Dark:
+            CFBundleIconName: AlternateDark
+          Light:
+            CFBundleIconName: AlternateLight
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

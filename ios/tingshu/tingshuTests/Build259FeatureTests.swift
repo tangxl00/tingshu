@@ -25,6 +25,14 @@ final class Build259FeatureTests: XCTestCase {
         XCTAssertTrue(plist.contains("<key>Light</key>"), "M 浅底备选")
         XCTAssertTrue(plist.contains("AlternateDark"), "深底 asset catalog 名")
         XCTAssertTrue(plist.contains("AlternateLight"), "浅底 asset catalog 名")
+
+        // xcodegen 会用 project.yml 的 info.properties 覆盖 Info.plist；
+        // 必须在此也声明，否则 CI 生成工程后 CFBundleAlternateIcons 丢失、真机切换失效。
+        let yml = try Self.source("project.yml")
+        XCTAssertTrue(yml.contains("CFBundleAlternateIcons:"),
+                      "project.yml info.properties 必须声明备选图标（xcodegen 会覆盖 plist）")
+        XCTAssertTrue(yml.contains("CFBundleIconName: AlternateDark"), "yml 深底 asset catalog 名")
+        XCTAssertTrue(yml.contains("CFBundleIconName: AlternateLight"), "yml 浅底 asset catalog 名")
     }
 
     func testIOSIconAssetCatalogsExist() {
