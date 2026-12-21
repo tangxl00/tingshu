@@ -277,6 +277,7 @@ jobs:
           set -o pipefail
           attempt=1
           max=3
+          LAST_ATTEMPT=0
           SIM_UDID=""
           # v2.4.7：仅 UI 测试自身变化才全量，其余（含 UI 实现/资源）只跑单测。
           BASE_SCOPE_ARGS=""
@@ -318,6 +319,7 @@ jobs:
               $ONLY_ARGS \
               test 2>&1 | tee "test-attempt-${attempt}.log"
             rc=${PIPESTATUS[0]}
+            LAST_ATTEMPT=$attempt
             set -e
             if [ "$rc" -eq 0 ]; then
               echo "===== test passed on attempt $attempt ====="
@@ -329,6 +331,7 @@ jobs:
             if [ "$attempt" -le "$max" ]; then
               LOG="test-attempt-$((attempt - 1)).log"
               # 先解析失败用例；解析为空则停，不再整轮 ×3 重跑。
+              PARSE_RC=0
               FAILED_CASES=$(python3 ../../tools/ci_failed_tests.py "$LOG" --strict) || PARSE_RC=$?
               if [ "${PARSE_RC:-0}" -eq 2 ]; then
                 echo "::error::no Test Case parsed (compile failure / crash / timeout): $LOG"
@@ -350,8 +353,8 @@ jobs:
               ONLY_ARGS=$(echo "$FAILED_CASES" | tr '\n' ' ')
             fi
           done
-          echo "::warning::All $max simulator test attempts failed (flaky); job is non-blocking."
-          cp "test-attempt-${max}.log" test.log
+          echo "::warning::Simulator tests stopped after attempt $LAST_ATTEMPT (flaky); job is non-blocking."
+          cp "test-attempt-${LAST_ATTEMPT}.log" test.log
           exit 1
 
       - name: Flaky dashboard (local logs)
