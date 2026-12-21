@@ -267,7 +267,7 @@ jobs:
       # - 逻辑失败（断言红）：同 simulator 直接重跑失败用例（-only-test），不再无谓重置。
       # 失败用例从 xcodebuild 日志提取（tools/ci_failed_tests.py），避免 xcresulttool 版本差异。
       # 该 job 为 continue-on-error，即使 3 次全败也不阻断 release（release 仅 needs build）。
-      # v2.4.4：纯逻辑/版本/文档改动跳过 6 个 XCUITest（单条 16-49s），只跑 641 个单测。
+      # v2.4.4：纯逻辑/版本/文档改动跳过 6 个 XCUITest（单条 16-49s），只跑 tingshuTests 单测。
       # v2.4.7：仅当 diff 触及 UI 测试自身时才全量；UI 实现/资源改动不再强制全量。
       # 理由：XCUITest 非门禁，UI 行为由 Build247 等源码级守卫覆盖；解析失败仍回退全量。
       - name: Test (ad-hoc signed simulator, up to 3 attempts)
@@ -309,7 +309,9 @@ jobs:
               -scheme "$SCHEME" \
               -configuration Debug \
               -destination "$DEST" \
+              -destination-timeout 120 \
               -derivedDataPath "$DERIVED_DATA" \
+              -resultBundlePath "$RUNNER_TEMP/TestUnit-attempt-${attempt}.xcresult" \
               CODE_SIGN_IDENTITY="-" \
               CODE_SIGNING_REQUIRED=NO \
               CODE_SIGNING_ALLOWED=YES \
@@ -326,35 +328,49 @@ jobs:
             attempt=$((attempt + 1))
             if [ "$attempt" -le "$max" ]; then
               LOG="test-attempt-$((attempt - 1)).log"
-              # infra 特征：模拟器服务抖动，换 UDID + 重置 + 全量重跑；
-              # 其余视为逻辑失败：保持 UDID，只重跑失败用例（解析不到则回退全量）。
+              # 先解析失败用例；解析为空则停，不再整轮 ×3 重跑。
+              FAILED_CASES=$(python3 ../../tools/ci_failed_tests.py "$LOG" --strict) || PARSE_RC=$?
+              if [ "${PARSE_RC:-0}" -eq 2 ]; then
+                echo "::error::no Test Case parsed (compile failure / crash / timeout): $LOG"
+              fi
+              if [ -z "$FAILED_CASES" ]; then
+                echo "===== no failed case parsed from $LOG: stop here, do not rerun the whole suite ====="
+                break
+              fi
+              # infra 特征：模拟器服务抖动，换 UDID + 重置，但仍只跑失败用例；
+              # 其余视为逻辑失败：保持 UDID，只跑失败用例。
               if grep -qE "background assertion|connection to simulator|simulator .* is not available|Failed to get .* simulator" "$LOG"; then
-                echo "===== infra flaky detected: reset simulator, full rerun ====="
+                echo "===== infra flaky detected: reset simulator, rerun failed cases only ====="
                 xcrun simctl shutdown all 2>/dev/null || true
                 SIM_UDID=""
-                ONLY_ARGS="$BASE_SCOPE_ARGS"
                 sleep 5
               else
                 echo "===== logic failure detected: rerun failed cases only ====="
-                FAILED_CASES=$(python3 ../../tools/ci_failed_tests.py "$LOG" || true)
-                if [ -n "$FAILED_CASES" ]; then
-                  ONLY_ARGS=$(echo "$FAILED_CASES" | tr '\n' ' ')
-                fi
               fi
+              ONLY_ARGS=$(echo "$FAILED_CASES" | tr '\n' ' ')
             fi
           done
           echo "::warning::All $max simulator test attempts failed (flaky); job is non-blocking."
           cp "test-attempt-${max}.log" test.log
           exit 1
 
+      - name: Flaky dashboard (local logs)
+        if: always()
+        working-directory: ios/tingshu
+        run: |
+          python3 ../../tools/ci_flaky_dashboard.py --logs-dir . --out flaky.md || true
+          test -f flaky.md && head -40 flaky.md || true
+
       - name: Upload test logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ios-test-logs-${{ github.sha }}
+          name: ios-test-logs-${{ github.sha }}-${{ github.run_attempt }}
           path: |
             ios/tingshu/test.log
             ios/tingshu/test-attempt-*.log
+            ios/tingshu/flaky.md
+            ${{ runner.temp }}/TestUnit-attempt-*.xcresult
           if-no-files-found: warn
           retention-days: 7
 

@@ -6,7 +6,7 @@
 
 输出（stdout）：
   - 成功解析到失败用例：每行 ``-only-testing:<target>/<class>/<method>``。
-  - 无失败用例 / 解析失败：不输出任何行，调用方应回退到全量重跑。
+  - 无失败用例 / 解析失败：不输出任何行，调用方应直接停止重试（--strict 下解析失败退出码 2）。
 
 设计要点：
   - 失败行格式：``Test Case '-[tingshuUITests.BiliPlaybackUITests testG_xxx]' failed (84.038 seconds).``
@@ -75,15 +75,22 @@ def extract(log_text: str) -> list[str]:
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
-        print(__doc__, file=sys.stderr)
-        return 2
-    path = Path(sys.argv[1])
+    import argparse
+    ap = argparse.ArgumentParser(description="从 xcodebuild 日志提取失败用例")
+    ap.add_argument("log", help="test-attempt-N.log 路径")
+    ap.add_argument("--strict", action="store_true",
+                    help="解析不到任何 Test Case 行时退出码 2（区分编译失败/进程崩溃与用例全过）")
+    args = ap.parse_args()
+    path = Path(args.log)
     if not path.is_file():
         print(f"missing log: {path}", file=sys.stderr)
         return 1
     # xcodebuild 日志偶有非 UTF-8 字节，用 errors=replace 容错。
     text = path.read_text(encoding="utf-8", errors="replace")
+    if args.strict and not CASE_LINE.search(text):
+        print("error: no Test Case line parsed (compile failure / process crash / timeout)",
+              file=sys.stderr)
+        return 2
     for line in extract(text):
         print(line)
     return 0
