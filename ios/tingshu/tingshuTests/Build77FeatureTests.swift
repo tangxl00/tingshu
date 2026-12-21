@@ -12,8 +12,8 @@ import XCTest
 final class Build77FeatureTests: XCTestCase {
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>126</string>"), "Info.plist CFBundleVersion 必须为 120")
-        XCTAssertTrue(plist.contains("<string>2.5.7</string>"), "CFBundleShortVersionString 维持 2.5.7")
+        XCTAssertTrue(plist.contains("<string>127</string>"), "Info.plist CFBundleVersion 必须为 120")
+        XCTAssertTrue(plist.contains("<string>2.5.8</string>"), "CFBundleShortVersionString 维持 2.5.8")
     }
 
     func testQingtingSourceRegistered() {
@@ -33,8 +33,8 @@ final class Build77FeatureTests: XCTestCase {
         XCTAssertFalse(DiscoverCatalog.sourceOptions.map(\.id).contains("wuyu_qingting"))
         XCTAssertFalse(DiscoverCatalog.sourceOptions.map(\.id).contains("tingyou_web"),
                        "听友FM网站已从发现页下拉移除")
-        XCTAssertTrue(SourceEnabledStore.searchSources.contains("tingyou_web"),
-                      "听友FM网站仍参与搜索聚合")
+        XCTAssertFalse(SourceEnabledStore.searchSources.contains("tingyou_web"),
+                       "听友FM网站已从搜索聚合移除；常量/适配器/路由保留供儿童源与存量书架")
     }
 
     func testQingtingDiscoverCategories() {

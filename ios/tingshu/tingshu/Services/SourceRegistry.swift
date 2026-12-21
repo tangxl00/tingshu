@@ -33,7 +33,7 @@ enum SourceRegistry {
     /// v2.2.4：旧 QINGTING 仅做存量兼容；面向用户的新音源为 XIMALAYA 与 WUYU_QINGTING。
     /// v2.3.9：唔语解析源 XIMALAYA / WUYU_QINGTING 已从清单移除（云手机搁置），
     /// 适配器 / 路由 / 播放 / 常量与白名单代码全部保留，日后恢复只需把两常量加回本清单。
-    static let discoverSources: [String] = [TINGYOU, BILI, YTYSXS, CHILDREN, QINGTING]
+    static let discoverSources: [String] = [BILI, TINGYOU, YTYSXS, CHILDREN, QINGTING]
 
     /// v2.2.6：需授权码才显示的音源（喜马拉雅 / 蜻蜓FM）。
     static let gatedSources: Set<String> = [XIMALAYA, WUYU_QINGTING]

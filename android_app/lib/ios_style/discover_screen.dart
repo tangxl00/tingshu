@@ -129,7 +129,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         text.contains('badurl');
   }
 
-  String get _cacheKey => '$_source|$_categoryId';
+  String get _cacheKey => _source == SourceRegistry.bili && _categoryId == 'hot'
+      ? '$_source|$_categoryId|${BiliHotIps.cacheToken}'
+      : '$_source|$_categoryId';
 
   /// v2.5.7：切源竞态令牌。每次加载递增；旧请求返回时令牌已变则丢弃结果，
   /// 避免 A 源响应覆盖 B 源页面。
@@ -215,6 +217,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   void _switchSource(String source) {
     if (source == _source) return;
+    // v2.5.8：每次切到 B站音源换一组热门大IP混排
+    if (source == SourceRegistry.bili) BiliHotIps.rotate();
     final groups = DiscoverCatalog.groups(source);
     final firstGroup = groups.isEmpty ? null : groups.first;
     final firstCat = firstGroup == null || firstGroup.categories.isEmpty

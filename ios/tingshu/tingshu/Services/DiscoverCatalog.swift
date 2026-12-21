@@ -21,8 +21,8 @@ struct DiscoverGroup: Sendable, Identifiable, Equatable {
 enum DiscoverCatalog {
     /// 发现页可选音源（含不支持源——UI 如实标注，不硬造数据）
     static let sourceOptions: [(id: String, name: String)] = [
-        (SourceRegistry.TINGYOU, "听友FM"),
         (SourceRegistry.BILI, "B站"),
+        (SourceRegistry.TINGYOU, "听友FM"),
         (SourceRegistry.YTYSXS, "悦听"),
         // v2.3.9：唔语解析源已从清单移除（代码保留）；听友FM 分离的喜马/蜻蜓接替其位置。
         (SourceRegistry.CHILDREN, "儿童"),

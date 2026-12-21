@@ -23,8 +23,8 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
   bool _rejected = false;
 
   static const _rows = <({String id, String name, String? note})>[
-    (id: SourceRegistry.tingyou, name: '听友FM', note: null),
     (id: SourceRegistry.bili, name: 'B站', note: null),
+    (id: SourceRegistry.tingyou, name: '听友FM', note: null),
     (id: SourceRegistry.ytysxs, name: '悦听', note: null),
     // v2.3.9：唔语解析源已移除（路由/适配器保留供存量书架与日后恢复）；
     // 听友FM teller 分离源接替喜马拉雅 / 蜻蜓FM 位置。

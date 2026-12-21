@@ -61,15 +61,15 @@ final class Build105FeatureTests: XCTestCase {
 
     func testVersionLanding() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.5.7"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 126"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.5.8"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 127"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.5.7</string>"))
-        XCTAssertTrue(plist.contains("<string>126</string>"))
+        XCTAssertTrue(plist.contains("<string>2.5.8</string>"))
+        XCTAssertTrue(plist.contains("<string>127</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.5.7+75"))
+        XCTAssertTrue(pubspec.contains("version: 2.5.8+76"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.5.7'"))
+        XCTAssertTrue(meta.contains("version = '2.5.8'"))
     }
 
     // MARK: - 工具

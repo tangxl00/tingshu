@@ -198,11 +198,11 @@ final class SourceEnabledStore {
     /// v2.0.2 · 悦听（ytysxs）重新接入，2 → 3 源（本地索引搜索，参与聚合）。
     /// v2.2.4 · 喜马拉雅 + 唔语蜻蜓接入，旧 QINGTING 仅保留存量书架兼容，
     /// 不进入搜索/发现/音源管理可选清单。
+    /// 听友FM网站（tingyou_web）已从搜索聚合移除；常量/适配器/路由保留供儿童源与存量书架。
     static let searchSources: [String] = [
         SourceRegistry.TINGYOU,
         SourceRegistry.BILI,
         SourceRegistry.YTYSXS,
-        SourceRegistry.TINGYOU_WEB,
         SourceRegistry.CHILDREN,
         SourceRegistry.QINGTING,
     ]

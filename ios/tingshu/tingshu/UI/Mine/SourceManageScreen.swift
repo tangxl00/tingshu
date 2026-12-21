@@ -117,8 +117,8 @@ final class SourceManageModel {
 
     let store = SourceEnabledStore()
     let rows: [Row] = [
-        Row(id: SourceRegistry.TINGYOU, name: "听友FM", note: nil),
         Row(id: SourceRegistry.BILI, name: "B站", note: nil),
+        Row(id: SourceRegistry.TINGYOU, name: "听友FM", note: nil),
         Row(id: SourceRegistry.YTYSXS, name: "悦听", note: nil),
         // v2.3.9：唔语解析源 XIMALAYA / WUYU_QINGTING 已从清单移除（路由/适配器保留供存量书架与日后恢复）。
         // 听友FM teller 分离源接替喜马拉雅 / 蜻蜓FM 位置。

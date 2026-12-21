@@ -71,6 +71,9 @@ struct MineScreen: View {
                     NavigationLink("外观模式") {
                         ThemePickerScreen()
                     }
+                    NavigationLink("应用图标") {
+                        AppIconPickerScreen()
+                    }
                     NavigationLink("音源管理") {
                         SourceManageScreen()
                     }
@@ -476,6 +479,54 @@ struct MineScreen: View {
         let m = (sec % 3600) / 60
         if h > 0 { return "\(h)小时\(m)分" }
         return "\(m)分钟"
+    }
+}
+
+/// v2.5.8：应用图标选择（现有 / M 深底 / M 浅底）
+struct AppIconPickerScreen: View {
+    @Environment(\.appContainer) private var container
+    @State private var showError = false
+
+    private var iconMode: Int {
+        container?.appIconStore.iconMode ?? AppIconStore.ICON_CURRENT
+    }
+
+    var body: some View {
+        List {
+            iconRow("现有图标", mode: AppIconStore.ICON_CURRENT)
+            iconRow("深底浅字", mode: AppIconStore.ICON_DARK)
+            iconRow("浅底深字", mode: AppIconStore.ICON_LIGHT)
+        }
+        .navigationTitle("应用图标")
+        .alert("切换失败", isPresented: $showError) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text("系统未能更换图标，请稍后重试。")
+        }
+    }
+
+    private func iconRow(_ title: String, mode: Int) -> some View {
+        let selected = iconMode == mode
+        return Button {
+            container?.appIconStore.select(mode) { _ in
+                showError = true
+            }
+        } label: {
+            HStack {
+                Text(title)
+                    .foregroundStyle(selected ? Color.accentColor : Color.primary)
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(Color.accentColor)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressable)
+        .listRowBackground(
+            Group { if selected { Color.accentColor.opacity(0.12) } }
+        )
     }
 }
 

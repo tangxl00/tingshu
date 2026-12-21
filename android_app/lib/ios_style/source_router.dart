@@ -19,8 +19,9 @@ import 'children_api.dart';
 import 'tingyou_teller_api.dart';
 import 'ytysxs_source.dart';
 
-/// v2.5.7 · B站「热门推荐」大IP轮换池，与 iOS BiliHotIPs 同构。
-/// 每次进入/下拉刷新随机取一个 IP（排除上次）；2 分钟内复用，避免翻页串书单。
+/// v2.5.8 · B站「热门推荐」改为 3 个大IP混排，与 iOS BiliHotIPs 同构。
+/// 冷启动 / 每次切到 B站音源调用 rotate() 换一组；同组翻页稳定，避免串书单。
+/// 缓存键带 cacheToken，新旧会话不复用。
 class BiliHotIps {
   static const List<String> keywords = <String>[
     '盗墓笔记 有声小说',
@@ -33,21 +34,50 @@ class BiliHotIps {
     '庆余年 有声小说',
   ];
 
-  static int _lastIndex = -1;
-  static DateTime? _selectedAt;
+  static const int mixSize = 3;
 
-  static String nextKeyword() {
-    final now = DateTime.now();
-    if (_lastIndex >= 0 &&
-        _selectedAt != null &&
-        now.difference(_selectedAt!).inSeconds < 120) {
-      return keywords[_lastIndex];
+  static final Random _random = Random();
+  static List<int> _currentIndices = <int>[];
+  static String _lastSignature = '';
+
+  static void rotate() {
+    final next = _makeMix(excluding: _lastSignature);
+    _currentIndices = next;
+    _lastSignature = signatureOf(next);
+  }
+
+  static List<String> currentMix() {
+    if (_currentIndices.isEmpty) {
+      _currentIndices = _makeMix(excluding: _lastSignature);
+      _lastSignature = signatureOf(_currentIndices);
     }
-    var idx = Random().nextInt(keywords.length);
-    if (idx == _lastIndex) idx = (idx + 1) % keywords.length;
-    _lastIndex = idx;
-    _selectedAt = now;
-    return keywords[idx];
+    return _currentIndices.map((i) => keywords[i]).toList();
+  }
+
+  static String get cacheToken {
+    if (_currentIndices.isEmpty) {
+      _currentIndices = _makeMix(excluding: _lastSignature);
+      _lastSignature = signatureOf(_currentIndices);
+    }
+    return _currentIndices.join('-');
+  }
+
+  static String signatureOf(List<int> indices) => indices.join('-');
+
+  static List<int> _makeMix({required String excluding}) {
+    final indices = List<int>.generate(keywords.length, (i) => i)
+      ..shuffle(_random);
+    var candidate = indices.take(mixSize).toList();
+    var tries = 0;
+    while (signatureOf(candidate) == excluding && tries < 8) {
+      indices.shuffle(_random);
+      candidate = indices.take(mixSize).toList();
+      tries++;
+    }
+    if (signatureOf(candidate) == excluding) {
+      candidate = indices.skip(mixSize).take(mixSize).toList();
+    }
+    return candidate..sort();
   }
 }
 
@@ -361,14 +391,39 @@ class SourceRouter {
         return _tingyou.rank(section: categoryId, page: page);
       case SourceRegistry.bili:
         final cat = DiscoverCatalog.find(source, categoryId);
-        // v2.5.7 · 热门推荐走大IP轮换池（播放量排序取热门版本），
-        // 其余分类沿用 v2.5.6 的 pubdate 最新发布排序。
+        // v2.5.8 · 热门推荐改 3 个大IP混排；冷启动/切到 B站音源换一组，
+        // 同组翻页稳定；其余分类沿用 v2.5.6 的 pubdate 最新发布排序。
         final isHot = categoryId == 'hot';
-        final keyword = isHot ? BiliHotIps.nextKeyword() : (cat?.keyword ?? categoryId);
+        if (isHot) {
+          final mix = BiliHotIps.currentMix();
+          Object? firstError;
+          final pages = await Future.wait<List<Book>>(
+            mix.asMap().entries.map((entry) async {
+              try {
+                return await _bili.search(
+                  entry.value,
+                  page: page,
+                  order: 'click',
+                );
+              } catch (e) {
+                firstError ??= e;
+                return <Book>[];
+              }
+            }),
+          );
+          if (pages.every((p) => p.isEmpty) && firstError != null) {
+            throw firstError!;
+          }
+          final books = _interleaveBili(pages);
+          return (
+            items: books.map(_albumFromBili).toList(),
+            hasMore: pages.any((p) => p.length >= 20),
+          );
+        }
         final books = await _bili.search(
-          keyword,
+          cat?.keyword ?? categoryId,
           page: page,
-          order: isHot ? 'click' : (cat?.order ?? 'totalrank'),
+          order: cat?.order ?? 'totalrank',
         );
         return (
           items: books.map(_albumFromBili).toList(),
@@ -521,6 +576,22 @@ class SourceRouter {
       debugPrint('[SourceRouter] gateway resolve failed: $e');
       return null;
     }
+  }
+
+  /// 按 IP 轮转交错，保证首屏同时出现多个 IP；同一 bvid 只保留一次。
+  List<Book> _interleaveBili(List<List<Book>> lists) {
+    final seen = <String>{};
+    final merged = <Book>[];
+    var max = 0;
+    for (final list in lists) {
+      if (list.length > max) max = list.length;
+    }
+    for (var i = 0; i < max; i++) {
+      for (final list in lists) {
+        if (i < list.length && seen.add(list[i].bvid)) merged.add(list[i]);
+      }
+    }
+    return merged;
   }
 
   Future<void> warmupBili() async {

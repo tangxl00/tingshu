@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.content.ComponentName
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -28,6 +29,11 @@ class MainActivity : AudioServiceActivity() {
     companion object {
         private const val CACHE_CHANNEL_ID = "dev.pages.tingyou.channel.cache"
         private const val CACHE_NOTIFY_ID = 4201
+        // v2.5.8：App 图标切换（0 现有 / 1 深底 / 2 浅底）
+        private const val ICON_MODE_CURRENT = 0
+        private const val ICON_MODE_DARK = 1
+        private const val ICON_MODE_LIGHT = 2
+        private const val ICON_PREFS = "app_icon_prefs"
         // v2.2.6：深链带来的网关 token（Activity 重建/Dart 未就绪时缓存）
         private var pendingGatewayToken: String? = null
     }
@@ -60,6 +66,36 @@ class MainActivity : AudioServiceActivity() {
         super.onPostResume()
         // FlutterView 在 onCreate 后挂载，这里再扫一遍，确保系统焦点框被关掉
         disableSystemFocusHighlight(window.decorView)
+    }
+
+    // v2.5.8：切 App 图标（activity-alias）。切完 launcher 可能短暂消失，属系统行为。
+    private fun setAppIcon(mode: Int): Boolean {
+        val target = when (mode) {
+            ICON_MODE_DARK -> ".MainActivityDark"
+            ICON_MODE_LIGHT -> ".MainActivityLight"
+            else -> ".MainActivityCurrent"
+        }
+        val aliases = listOf(".MainActivityCurrent", ".MainActivityDark", ".MainActivityLight")
+        return try {
+            val pm = packageManager
+            for (alias in aliases) {
+                val state = if (alias == target) {
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                } else {
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                }
+                pm.setComponentEnabledSetting(
+                    ComponentName(packageName, packageName + alias),
+                    state,
+                    PackageManager.DONT_KILL_APP,
+                )
+            }
+            getSharedPreferences(ICON_PREFS, Context.MODE_PRIVATE)
+                .edit().putInt("mode", mode).apply()
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     /// Flutter 自己绘制焦点态；关掉 Android 给 FlutterView 套的默认焦点框，
@@ -122,6 +158,25 @@ class MainActivity : AudioServiceActivity() {
             }
         } catch (e: Exception) {
             // 个别 ROM 限制隐式广播时忽略，不影响播放
+        }
+
+        // v2.5.8：App 图标切换
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "tingyou/app_icon",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getMode" -> {
+                    val mode = getSharedPreferences(ICON_PREFS, Context.MODE_PRIVATE)
+                        .getInt("mode", ICON_MODE_CURRENT)
+                    result.success(mode)
+                }
+                "setMode" -> {
+                    val mode = call.argument<Int>("mode") ?: ICON_MODE_CURRENT
+                    result.success(setAppIcon(mode))
+                }
+                else -> result.notImplemented()
+            }
         }
 
         // v2.2.6：网关 token 深链消费（Dart 冷启动主动拉取一次）

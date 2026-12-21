@@ -260,6 +260,9 @@ enum BiliCategories {
 /// v2.5.7：B站「热门推荐」大IP轮换池。
 /// 每次进入/下拉刷新随机取一个 IP（排除上次），书单由大IP主导；
 /// 2 分钟内复用同一 IP，避免翻页或连续刷新时串成不同 IP 的书单。
+/// v2.5.8：B站「热门推荐」改为多 IP 混排。
+/// 每次冷启动、每次切到 B站音源调用 `rotate()` 换一组；组内 3 个 IP 固定，
+/// 同一会话翻页沿用该组，避免翻页串书单。缓存键带 `cacheToken`，新旧会话不复用。
 enum BiliHotIPs {
     static let keywords: [String] = [
         "盗墓笔记 有声小说",
@@ -272,22 +275,61 @@ enum BiliHotIPs {
         "庆余年 有声小说",
     ]
 
-    private static let lock = NSLock()
-    private static var lastIndex = -1
-    private static var selectedAt = Date.distantPast
+    static let mixSize = 3
 
-    static func nextKeyword() -> String {
+    private static let lock = NSLock()
+    private static var currentIndices: [Int] = []
+    private static var lastSignature = ""
+
+    /// 换一组新混排；与上一组签名不同。
+    static func rotate() {
         lock.lock()
         defer { lock.unlock() }
-        let now = Date()
-        if lastIndex >= 0, now.timeIntervalSince(selectedAt) < 120 {
-            return keywords[lastIndex]
+        let next = makeMix(excluding: lastSignature)
+        currentIndices = next
+        lastSignature = signature(of: next)
+    }
+
+    /// 当前会话的关键词组（未初始化时惰性生成）。
+    static func currentMix() -> [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        if currentIndices.isEmpty {
+            currentIndices = makeMix(excluding: lastSignature)
+            lastSignature = signature(of: currentIndices)
         }
-        var idx = Int.random(in: 0..<keywords.count)
-        if idx == lastIndex { idx = (idx + 1) % keywords.count }
-        lastIndex = idx
-        selectedAt = now
-        return keywords[idx]
+        return currentIndices.map { keywords[$0] }
+    }
+
+    /// 发现页缓存键后缀；同一会话稳定，换组后自动失效。
+    static var cacheToken: String {
+        lock.lock()
+        defer { lock.unlock() }
+        if currentIndices.isEmpty {
+            currentIndices = makeMix(excluding: lastSignature)
+            lastSignature = signature(of: currentIndices)
+        }
+        return currentIndices.map(String.init).joined(separator: "-")
+    }
+
+    static func signature(of indices: [Int]) -> String {
+        indices.map(String.init).joined(separator: "-")
+    }
+
+    private static func makeMix(excluding old: String) -> [Int] {
+        var indices = Array(keywords.indices).shuffled()
+        var candidate = Array(indices.prefix(mixSize))
+        var tries = 0
+        while signature(of: candidate) == old && tries < 8 {
+            indices.shuffle()
+            candidate = Array(indices.prefix(mixSize))
+            tries += 1
+        }
+        if signature(of: candidate) == old {
+            // 极小概率随机撞车：确定性取下一组，保证一定不同
+            candidate = Array(indices.dropFirst(mixSize).prefix(mixSize))
+        }
+        return candidate.sorted()
     }
 }
 

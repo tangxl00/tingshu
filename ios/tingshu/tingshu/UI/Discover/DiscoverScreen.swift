@@ -313,6 +313,8 @@ struct DiscoverScreen: View {
     /// 属性随 browseSource 变化自动刷新标签栏。
     private func switchBrowseSource(_ src: String) {
         guard src != browseSource else { return }
+        // v2.5.8：每次切到 B站音源换一组热门大IP混排
+        if src == SourceRegistry.BILI { BiliHotIPs.rotate() }
         browseSource = src
         // v2.5.6：切源清空手动选中的分类文案，胶囊回到段名默认态
         manualLabels = [:]

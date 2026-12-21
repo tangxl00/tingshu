@@ -12,6 +12,20 @@
     <string>com.tingyou.app.ios</string>
     <key>CFBundleIconName</key>
     <string>AppIcon</string>
+    <!-- v2.5.8：可切换 App 图标（现有 / M 深底 / M 浅底） -->
+    <key>CFBundleAlternateIcons</key>
+    <dict>
+        <key>Dark</key>
+        <dict>
+            <key>CFBundleIconName</key>
+            <string>AlternateDark</string>
+        </dict>
+        <key>Light</key>
+        <dict>
+            <key>CFBundleIconName</key>
+            <string>AlternateLight</string>
+        </dict>
+    </dict>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
@@ -19,9 +33,9 @@
     <key>CFBundlePackageType</key>
     <string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.5.7</string>
+    <string>2.5.8</string>
     <key>CFBundleVersion</key>
-	<string>126</string>
+	<string>127</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>CFBundleURLTypes</key>

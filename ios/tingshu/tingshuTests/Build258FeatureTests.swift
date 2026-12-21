@@ -62,40 +62,61 @@ final class Build258FeatureTests: XCTestCase {
                       "Android 缓存键须在请求发起时捕获，切源后不得写错源")
     }
 
-    func testBiliHotRecommendationUsesBigIpRotation() throws {
+    func testBiliHotRecommendationUsesBigIpMix() throws {
         let bili = try Self.source("tingshu/Services/BiliSearchApi.swift")
-        XCTAssertTrue(bili.contains("enum BiliHotIPs"), "iOS 须有大IP轮换池")
+        XCTAssertTrue(bili.contains("enum BiliHotIPs"), "iOS 须有大IP混排池")
         XCTAssertTrue(bili.contains("static let keywords: [String] = ["),
                       "iOS 大IP池须为静态清单")
         for ip in Self.hotIPs {
             XCTAssertTrue(bili.contains("\"\(ip)\""), "iOS 大IP池须含 \(ip)")
         }
-        XCTAssertTrue(bili.contains("now.timeIntervalSince(selectedAt) < 120"),
-                      "iOS 2 分钟内须复用同一 IP，防止翻页串书单")
-        XCTAssertTrue(bili.contains("if idx == lastIndex { idx = (idx + 1) % keywords.count }"),
-                      "iOS 轮换时须排除上次 IP")
+        XCTAssertTrue(bili.contains("static let mixSize = 3"), "iOS 首屏须混排 3 个 IP")
+        XCTAssertTrue(bili.contains("static func rotate()"), "iOS 须支持冷启动/切源换组")
+        XCTAssertTrue(bili.contains("static func currentMix()"), "iOS 须有会话内稳定混排")
+        XCTAssertTrue(bili.contains("static var cacheToken"), "iOS 缓存键须带混排签名")
 
         let router = try Self.source("tingshu/Services/SourceRouter.swift")
-        XCTAssertTrue(router.contains("isHot ? BiliHotIPs.nextKeyword()"),
-                      "iOS 热门推荐须走大IP轮换词")
-        XCTAssertTrue(router.contains("isHot ? BiliCategories.ORDER_CLICK"),
-                      "iOS 热门推荐须按播放量取该IP热门版本")
-        XCTAssertTrue(router.contains("(cat?.order ?? BiliCategories.ORDER_TOTALRANK)"),
-                      "iOS 其余分类仍沿用各自排序")
+        XCTAssertTrue(router.contains("let mix = BiliHotIPs.currentMix()"),
+                      "iOS 热门推荐须走多IP混排")
+        XCTAssertTrue(router.contains("hotSearchResults("), "iOS 须并发搜多个 IP")
+        XCTAssertTrue(router.contains("Self.interleaveBili("), "iOS 须按 IP 交错合并")
+        XCTAssertTrue(router.contains("BiliCategories.ORDER_CLICK"),
+                      "iOS 热门推荐须按播放量取热门版本")
+        XCTAssertTrue(router.contains("pages.contains { $0.hasMore }"),
+                      "iOS 任一 IP 有更多则允许翻页")
+
+        let vm = try Self.source("tingshu/UI/Discover/DiscoverViewModel.swift")
+        XCTAssertTrue(vm.contains("BiliHotIPs.cacheToken"),
+                      "iOS 热门缓存键须带混排签名，避免旧会话内容闪现")
+        let app = try Self.source("tingshu/App/TingYouApp.swift")
+        XCTAssertTrue(app.contains("BiliHotIPs.rotate()"), "iOS 冷启动须换组")
+        let discover = try Self.source("tingshu/UI/Discover/DiscoverScreen.swift")
+        XCTAssertTrue(discover.contains("if src == SourceRegistry.BILI { BiliHotIPs.rotate() }"),
+                      "iOS 切到 B站音源须换组")
 
         let andRouter = try Self.source("../../android_app/lib/ios_style/source_router.dart")
         XCTAssertTrue(andRouter.contains("import 'dart:math';"), "Android 须引入随机数")
-        XCTAssertTrue(andRouter.contains("class BiliHotIps"), "Android 须有大IP轮换池")
+        XCTAssertTrue(andRouter.contains("class BiliHotIps"), "Android 须有大IP混排池")
         for ip in Self.hotIPs {
             XCTAssertTrue(andRouter.contains("'\(ip)'"), "Android 大IP池须含 \(ip)")
         }
-        XCTAssertTrue(andRouter.contains("now.difference(_selectedAt!).inSeconds < 120"),
-                      "Android 2 分钟内须复用同一 IP")
-        XCTAssertTrue(andRouter.contains("if (idx == _lastIndex) idx = (idx + 1) % keywords.length;"),
-                      "Android 轮换时须排除上次 IP")
-        XCTAssertTrue(andRouter.contains("isHot ? BiliHotIps.nextKeyword()"),
-                      "Android 热门推荐须走大IP轮换词")
-        XCTAssertTrue(andRouter.contains("isHot ? 'click'"),
-                      "Android 热门推荐须按播放量取该IP热门版本")
+        XCTAssertTrue(andRouter.contains("static const int mixSize = 3"), "Android 首屏须混排 3 个 IP")
+        XCTAssertTrue(andRouter.contains("static void rotate()"), "Android 须支持冷启动/切源换组")
+        XCTAssertTrue(andRouter.contains("static List<String> currentMix()"), "Android 须有会话内稳定混排")
+        XCTAssertTrue(andRouter.contains("static String get cacheToken"), "Android 缓存键须带混排签名")
+        XCTAssertTrue(andRouter.contains("final mix = BiliHotIps.currentMix();"),
+                      "Android 热门推荐须走多IP混排")
+        XCTAssertTrue(andRouter.contains("Future.wait<List<Book>>"), "Android 须并发搜多个 IP")
+        XCTAssertTrue(andRouter.contains("_interleaveBili(pages)"), "Android 须按 IP 交错合并")
+        XCTAssertTrue(andRouter.contains("order: 'click'"),
+                      "Android 热门推荐须按播放量取热门版本")
+
+        let andVM = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
+        XCTAssertTrue(andVM.contains("BiliHotIps.cacheToken"),
+                      "Android 热门缓存键须带混排签名")
+        XCTAssertTrue(andVM.contains("if (source == SourceRegistry.bili) BiliHotIps.rotate();"),
+                      "Android 切到 B站音源须换组")
+        let andApp = try Self.source("../../android_app/lib/ios_style/app.dart")
+        XCTAssertTrue(andApp.contains("BiliHotIps.rotate();"), "Android 冷启动须换组")
     }
 }

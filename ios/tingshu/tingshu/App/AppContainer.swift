@@ -12,6 +12,7 @@ final class AppContainer {
     let sourceRouter: SourceRouter
     let importService: ImportService
     let themeStore: ThemeStore
+    let appIconStore: AppIconStore
     let listeningTimeStore: ListeningTimeStore
     let skipSettingsStore: SkipSettingsStore
     let sourceEnabledStore: SourceEnabledStore
@@ -56,6 +57,8 @@ final class AppContainer {
         importService = ImportService(modelContext: ctx)
 
         themeStore = ThemeStore()
+        appIconStore = AppIconStore()
+        appIconStore.restore()
         listeningTimeStore = ListeningTimeStore()
         skipSettingsStore = SkipSettingsStore()
         sourceEnabledStore = SourceEnabledStore()

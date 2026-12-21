@@ -21,7 +21,7 @@ final class Build93FeatureTests: XCTestCase {
 
         let search = SourceEnabledStore.searchSources
         XCTAssertEqual(search, [SourceRegistry.TINGYOU, SourceRegistry.BILI,
-                                SourceRegistry.YTYSXS, SourceRegistry.TINGYOU_WEB,
+                                SourceRegistry.YTYSXS,
                                 SourceRegistry.CHILDREN,
                                 SourceRegistry.QINGTING])
         XCTAssertFalse(search.contains(SourceRegistry.XIMALAYA))
@@ -29,11 +29,11 @@ final class Build93FeatureTests: XCTestCase {
         XCTAssertTrue(search.contains(SourceRegistry.QINGTING),
                       "v2.4.1 旧蜻蜓音源恢复，参与搜索聚合")
         XCTAssertEqual(SourceRegistry.discoverSources,
-                       [SourceRegistry.TINGYOU, SourceRegistry.BILI, SourceRegistry.YTYSXS,
+                       [SourceRegistry.BILI, SourceRegistry.TINGYOU, SourceRegistry.YTYSXS,
                         SourceRegistry.CHILDREN, SourceRegistry.QINGTING],
                        "发现页下拉不含听友FM网站与唔语解析源；两清单故意不同")
-        XCTAssertTrue(search.contains(SourceRegistry.TINGYOU_WEB),
-                      "听友FM网站仍参与搜索聚合")
+        XCTAssertFalse(search.contains(SourceRegistry.TINGYOU_WEB),
+                       "听友FM网站已从搜索聚合移除；常量/适配器/路由保留供儿童源与存量书架")
         let visibleOptions = DiscoverCatalog.sourceOptions.map(\.id)
         XCTAssertTrue(visibleOptions.contains(SourceRegistry.QINGTING))
         XCTAssertFalse(visibleOptions.contains(SourceRegistry.XIMALAYA))
@@ -74,8 +74,9 @@ final class Build93FeatureTests: XCTestCase {
         let androidReg = try Self.source("../../android_app/lib/ios_style/source_registry.dart")
         XCTAssertTrue(androidReg.contains("static const String tingyouXimalaya = 'tingyou_ximalaya'"))
         XCTAssertTrue(androidReg.contains("static const String tingyouQingting = 'tingyou_qingting'"))
-        XCTAssertTrue(androidReg.contains(
-            "tingyou, bili, ytysxs, tingyouWeb, children, qingting"))
+        XCTAssertFalse(androidReg.contains(
+            "tingyou, bili, ytysxs, tingyouWeb, children, qingting"),
+            "听友FM网站已从 Android 搜索聚合移除")
         XCTAssertTrue(androidReg.contains(
             "tingyou, bili, ytysxs, children, qingting"))
         let androidAdapter = try Self.source("../../android_app/lib/ios_style/tingyou_teller_api.dart")
@@ -181,10 +182,10 @@ final class Build93FeatureTests: XCTestCase {
 
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>126</string>"),
+        XCTAssertTrue(plist.contains("<string>127</string>"),
                       "Info.plist CFBundleVersion 必须为 120")
-        XCTAssertTrue(plist.contains("<string>2.5.7</string>"),
-                      "CFBundleShortVersionString 必须为 2.5.7")
+        XCTAssertTrue(plist.contains("<string>2.5.8</string>"),
+                      "CFBundleShortVersionString 必须为 2.5.8")
     }
 
     // MARK: - 工具

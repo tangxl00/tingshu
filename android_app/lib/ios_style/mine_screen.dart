@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/app_meta.dart';
 import '../services/apk_installer.dart';
+import '../services/app_icon_service.dart';
 import '../services/app_update.dart';
 import '../services/auto_update_checker.dart';
 import '../services/feedback_service.dart';
@@ -615,6 +616,16 @@ class _MineScreenState extends State<MineScreen> {
             ),
           ),
           ListTile(
+            leading: const Icon(Icons.apps),
+            title: const Text('应用图标'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const AppIconPickerScreen(),
+              ),
+            ),
+          ),
+          ListTile(
             leading: const Icon(Icons.source),
             title: const Text('音源管理'),
             trailing: const Icon(Icons.chevron_right),
@@ -704,6 +715,67 @@ class _MineScreenState extends State<MineScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// v2.5.8：应用图标选择（现有 / M 深底 / M 浅底）
+class AppIconPickerScreen extends StatefulWidget {
+  const AppIconPickerScreen({super.key});
+
+  @override
+  State<AppIconPickerScreen> createState() => _AppIconPickerScreenState();
+}
+
+class _AppIconPickerScreenState extends State<AppIconPickerScreen> {
+  int _mode = AppIconService.modeCurrent;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    AppIconService.instance.getMode().then((v) {
+      if (mounted) setState(() { _mode = v; _loading = false; });
+    });
+  }
+
+  Future<void> _select(int mode) async {
+    if (mode == _mode) return;
+    final ok = await AppIconService.instance.setMode(mode);
+    if (!mounted) return;
+    if (ok) {
+      setState(() => _mode = mode);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('切换失败，请稍后重试')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final modes = [
+      (AppIconService.modeCurrent, '现有图标'),
+      (AppIconService.modeDark, '深底浅字'),
+      (AppIconService.modeLight, '浅底深字'),
+    ];
+    return Scaffold(
+      appBar: AppBar(title: const Text('应用图标')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              children: [
+                for (final entry in modes)
+                  ListTile(
+                    title: Text(entry.$2),
+                    trailing: _mode == entry.$1
+                        ? const Icon(Icons.check)
+                        : null,
+                    selected: _mode == entry.$1,
+                    onTap: () => _select(entry.$1),
+                  ),
+              ],
+            ),
     );
   }
 }

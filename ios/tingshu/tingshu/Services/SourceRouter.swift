@@ -215,13 +215,33 @@ actor SourceRouter {
         case SourceRegistry.BILI:
             // v1.4.1 · B站「分类」实为该分类关键词的搜索（沿用原 BiliHomeScreen 的口径：
             // 取 BiliCategories.ALL 对应分类的首个关键词调 searchAudiobooks）
-            // v2.5.7：热门推荐改大IP轮换池（盗墓笔记/凡人修仙传等），按播放量取该IP热门版本；
+            // v2.5.8：热门推荐改为 3 个大IP混排（盗墓笔记/凡人修仙传等），
+            // 冷启动与每次切到 B站音源换一组；同组翻页稳定，避免串书单。
             // 其余分类沿用 v2.5.6 的 pubdate 最新发布排序。
             let cat = BiliCategories.of(categoryId)
             let isHot = categoryId == "hot"
-            let keyword = isHot ? BiliHotIPs.nextKeyword() : (cat?.keywords.first ?? categoryId)
-            let order = isHot ? BiliCategories.ORDER_CLICK
-                              : (cat?.order ?? BiliCategories.ORDER_TOTALRANK)
+            if isHot {
+                let mix = BiliHotIPs.currentMix()
+                let results = await hotSearchResults(
+                    keywords: mix, page: page, order: BiliCategories.ORDER_CLICK)
+                var pages: [BiliSearchApi.SearchPage] = []
+                var firstError: Error?
+                for (_, result) in results {
+                    switch result {
+                    case .success(let page): pages.append(page)
+                    case .failure(let error): if firstError == nil { firstError = error }
+                    }
+                }
+                if pages.isEmpty {
+                    throw firstError ?? URLError(.badServerResponse,
+                        userInfo: [NSLocalizedDescriptionKey: "B站热门推荐全部 IP 搜索失败"])
+                }
+                let merged = Self.interleaveBili(pages.map(\.items))
+                return (merged.map { Self.albumFromBili($0) },
+                        pages.contains { $0.hasMore })
+            }
+            let keyword = cat?.keywords.first ?? categoryId
+            let order = cat?.order ?? BiliCategories.ORDER_TOTALRANK
             let result = try await biliSearchApi.searchAudiobooks(
                 keyword: keyword, page: page, order: order)
             return (result.items.map { Self.albumFromBili($0) }, result.hasMore)
@@ -274,6 +294,44 @@ actor SourceRouter {
             hash = hash &* 0x0000_0100_0000_01b3 // FNV-1a prime
         }
         return Int64(bitPattern: hash)
+    }
+
+    /// 热门混排：并发搜多个 IP，单个失败不影响其余；保持 keywords 顺序。
+    private func hotSearchResults(
+        keywords: [String], page: Int, order: String
+    ) async -> [(Int, Result<BiliSearchApi.SearchPage, Error>)] {
+        await withTaskGroup(of: (Int, Result<BiliSearchApi.SearchPage, Error>).self) { group in
+            for (idx, keyword) in keywords.enumerated() {
+                group.addTask {
+                    do {
+                        let result = try await self.biliSearchApi.searchAudiobooks(
+                            keyword: keyword, page: page, order: order)
+                        return (idx, .success(result))
+                    } catch {
+                        return (idx, .failure(error))
+                    }
+                }
+            }
+            var out: [(Int, Result<BiliSearchApi.SearchPage, Error>)] = []
+            for await item in group { out.append(item) }
+            return out.sorted { $0.0 < $1.0 }
+        }
+    }
+
+    /// 按 IP 轮转交错，保证首屏同时出现多个 IP；同一 bvid 只保留一次。
+    private static func interleaveBili(
+        _ lists: [[BiliSearchApi.SearchResult]]
+    ) -> [BiliSearchApi.SearchResult] {
+        var seen = Set<String>()
+        var merged: [BiliSearchApi.SearchResult] = []
+        let maxCount = lists.map(\.count).max() ?? 0
+        for i in 0..<maxCount {
+            for list in lists where i < list.count {
+                let item = list[i]
+                if seen.insert(item.bvid).inserted { merged.append(item) }
+            }
+        }
+        return merged
     }
 
     private static func albumFromBili(_ item: BiliSearchApi.SearchResult) -> Album {

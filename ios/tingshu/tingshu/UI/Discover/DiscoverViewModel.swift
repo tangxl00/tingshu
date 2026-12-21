@@ -86,6 +86,9 @@ final class DiscoverViewModel {
     private static func cacheKey(for target: LoadTarget) -> String {
         switch target {
         case .tingyouRank(let section): return "tingyou|\(section)"
+        case .category(let src, let cat) where src == SourceRegistry.BILI && cat == "hot":
+            // v2.5.8：B站热门每次换混排，缓存键带组签名，避免旧会话内容闪现。
+            return "\(src)|\(cat)|\(BiliHotIPs.cacheToken)"
         case .category(let src, let cat): return "\(src)|\(cat)"
         }
     }

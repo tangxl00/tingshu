@@ -99,7 +99,6 @@ final class AggregateSearchTests: XCTestCase {
             SourceRegistry.TINGYOU: [album(1, "听友书", src: SourceRegistry.TINGYOU)],
             SourceRegistry.BILI: [album(2, "B站书", src: SourceRegistry.BILI)],
             SourceRegistry.YTYSXS: [album(3, "悦听书", src: SourceRegistry.YTYSXS)],
-            SourceRegistry.TINGYOU_WEB: [album(6, "听友网站书", src: SourceRegistry.TINGYOU_WEB)],
             SourceRegistry.CHILDREN: [album(7, "儿童书", src: SourceRegistry.CHILDREN)],
             SourceRegistry.QINGTING: [album(9, "蜻蜓书", src: SourceRegistry.QINGTING)],
         ]
@@ -108,15 +107,14 @@ final class AggregateSearchTests: XCTestCase {
             .search(keyword: "书")
 
         let expected: [String] = [SourceRegistry.TINGYOU, SourceRegistry.YTYSXS,
-                                  SourceRegistry.TINGYOU_WEB,
                                   SourceRegistry.CHILDREN,
                                   SourceRegistry.QINGTING]
         XCTAssertEqual(Set(searcher.searchedSources), Set(expected),
-                       "v2.4.2 六源（teller 喜马移除 + 旧蜻蜓恢复）；关闭的源不参与搜索，参与集合仍 = 启用集")
-        XCTAssertEqual(searcher.searchedSources.count, 5, "每个启用源恰好搜索一次")
+                       "听友FM网站已从搜索聚合移除；关闭的源不参与搜索，参与集合仍 = 启用集")
+        XCTAssertEqual(searcher.searchedSources.count, 4, "每个启用源恰好搜索一次")
         XCTAssertEqual(outcome.searchedSources, expected,
                        "outcome.searchedSources 仍为固定序（结果组装以固定序进行）")
-        XCTAssertEqual(outcome.albums.map(\.title), ["听友书", "悦听书", "听友网站书", "儿童书", "蜻蜓书"],
+        XCTAssertEqual(outcome.albums.map(\.title), ["听友书", "悦听书", "儿童书", "蜻蜓书"],
                        "关闭源的结果不出现")
         XCTAssertTrue(outcome.failedSourceNames.isEmpty)
         XCTAssertFalse(outcome.allFailed)
@@ -192,14 +190,13 @@ final class AggregateSearchTests: XCTestCase {
     /// 字段同轮摘除）。
     ///
     /// 全部参与源失败才 allFailed（对齐安卓 anySuccess 语义）。
-    /// v2.3.9：七源——关 B站后剩听友 + 悦听 + 听友FM网站 + 儿童 + 喜马拉雅 + 蜻蜓，六者都失败才 allFailed。
+    /// 听友FM网站已从搜索聚合移除——关 B站后剩听友 + 悦听 + 儿童 + 蜻蜓，四者都失败才 allFailed。
     func testAllFailedOnlyWhenEverySourceFailed() async {
         let store = makeStore()
         store.setEnabled(SourceRegistry.BILI, false)   // 关 B站
         let searcher = FakeSearcher()
         searcher.failures[SourceRegistry.TINGYOU] = URLError(.timedOut)
         searcher.failures[SourceRegistry.YTYSXS] = URLError(.timedOut)
-        searcher.failures[SourceRegistry.TINGYOU_WEB] = URLError(.timedOut)
         searcher.failures[SourceRegistry.CHILDREN] = URLError(.timedOut)
         searcher.failures[SourceRegistry.QINGTING] = URLError(.timedOut)
 
@@ -207,18 +204,17 @@ final class AggregateSearchTests: XCTestCase {
             .search(keyword: "k")
         XCTAssertTrue(outcome.allFailed, "全部参与的源失败 → allFailed")
         XCTAssertEqual(Set(outcome.failedSourceNames),
-                       Set(["听友FM", "悦听", "蜻蜓FM", "听友FM网站", "儿童"]))
+                       Set(["听友FM", "悦听", "蜻蜓FM", "儿童"]))
     }
 
-    /// searchSources 固定清单：v2.4.2 六源（听友FM / B站 / 悦听 / 听友网站 / 儿童 /
-    /// 旧蜻蜓FM）；teller 喜马与唔语解析源仅存量书架兼容，导入不参与；
-    /// 易听书及其它已下架源不得回归。
+    /// searchSources 固定清单：五源（听友FM / B站 / 悦听 / 儿童 / 旧蜻蜓FM）；
+    /// 听友FM网站已从搜索聚合移除（常量/适配器/路由保留供儿童源与存量书架）；
+    /// teller 喜马与唔语解析源仅存量书架兼容，导入不参与。
     func testSearchSourcesFixedOrderExcludesImport() {
         XCTAssertEqual(SourceEnabledStore.searchSources, [
             SourceRegistry.TINGYOU,
             SourceRegistry.BILI,
             SourceRegistry.YTYSXS,
-            SourceRegistry.TINGYOU_WEB,
             SourceRegistry.CHILDREN,
             SourceRegistry.QINGTING,
         ])
@@ -261,9 +257,9 @@ final class SourceEnabledStoreGuardTests: XCTestCase {
     }
 
     /// 关到只剩一个搜索源后，关闭最后一个被拒绝（状态不变）。
-    /// v2.2.5：五源；须关掉 B站、悦听、喜马拉雅与唔语蜻蜓才到「最后一个」边界。
+    /// 须关掉 B站、悦听、儿童与蜻蜓才到「最后一个」边界（听友FM网站已移出清单）。
     func testLastEnabledSourceCannotBeDisabled() {
-        // 全新 suite：默认全开（v2.3.8 后 7 源）
+        // 全新 suite：搜索清单默认全开（5 源）
         XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.BILI, false))
         XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.YTYSXS, false))
         XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.TINGYOU_XIMALAYA, false))
@@ -301,7 +297,7 @@ final class SourceEnabledStoreGuardTests: XCTestCase {
         store.setEnabledGuarded(SourceRegistry.QINGTING, false)
         store.setEnabledGuarded(SourceRegistry.TINGYOU_WEB, false)
         store.setEnabledGuarded(SourceRegistry.CHILDREN, false)
-        // 新增儿童源后共 7 源；关掉其余 6 个搜索源后只剩 tingyou，导入仍可自由关闭
+        // 搜索清单 5 源；关掉其余 4 个搜索源后只剩 tingyou，导入仍可自由关闭
         XCTAssertTrue(store.setEnabledGuarded(SourceRegistry.IMPORT, false),
                      "导入不受最后源保护")
         XCTAssertFalse(store.isEnabled(SourceRegistry.IMPORT))

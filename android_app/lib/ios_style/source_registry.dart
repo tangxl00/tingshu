@@ -23,8 +23,9 @@ class SourceRegistry {
 
   /// v2.3.9：唔语解析源 ximalaya / wuyuQingting 已从清单移除（云手机搁置），
   /// 适配器 / 路由 / 播放 / 常量全部保留，日后恢复只需把两常量加回本清单。
+  /// 听友FM网站（tingyouWeb）已从搜索聚合移除；常量/适配器/路由保留供儿童源与存量书架。
   static const List<String> searchSources = [
-    tingyou, bili, ytysxs, tingyouWeb, children, qingting
+    tingyou, bili, ytysxs, children, qingting
   ];
 
   /// v2.1.3：发现页可选音源唯一真源（用户要求「加入音源后，要在发现页可以
@@ -33,7 +34,7 @@ class SourceRegistry {
   /// _browseSources 里逐源手写 if（蜻蜓FM v2.0.13 接入时漏掉下拉项的教训）。
   /// 与 iOS SourceRegistry.discoverSources 必须逐项一致（守卫测试校验）。
   static const List<String> discoverSources = [
-    tingyou, bili, ytysxs, children, qingting
+    bili, tingyou, ytysxs, children, qingting
   ];
 
   /// v2.2.6：需授权码才显示的音源（喜马拉雅 / 蜻蜓FM）。
