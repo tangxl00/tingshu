@@ -82,7 +82,7 @@ final class Build259FeatureTests: XCTestCase {
     func testIOSStoreAndUIPresent() throws {
         let store = try Self.source("tingshu/Data/AppIconStore.swift")
         XCTAssertTrue(store.contains("setAlternateIconName"), "必须调用系统切换 API")
-        XCTAssertTrue(store.contains("AppIconStore.options"), "10 款清单")
+        XCTAssertTrue(store.contains("static let options"), "10 款清单（静态数组）")
         XCTAssertFalse(store.contains("ICON_CURRENT"), "旧三态枚举必须移除")
         XCTAssertFalse(store.contains("ICON_DARK"))
         XCTAssertFalse(store.contains("ICON_LIGHT"))
