@@ -58,6 +58,15 @@ final class Build259FeatureTests: XCTestCase {
         for asset in Self.alternateAssets {
             XCTAssertTrue(yml.contains("CFBundleIconName: \(asset)"), "yml 缺少 \(asset)")
         }
+
+        // 关键：必须在 build settings 声明备选图标集，actool 才会把 appiconset
+        // 编译进 bundle。只写 plist 声明而缺此项，切换会"成功"但显示灰白网格占位图。
+        let buildSetting = "ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES:"
+        XCTAssertTrue(yml.contains(buildSetting), "yml 必须声明备选图标构建设置，否则资源不进 bundle")
+        for asset in Self.alternateAssets {
+            XCTAssertTrue(yml.contains("\(buildSetting) \(asset)") || yml.contains("\(asset) "),
+                          "构建设置缺少 \(asset)")
+        }
     }
 
     func testIOSIconAssetCatalogsAndThumbsExist() {
