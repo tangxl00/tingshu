@@ -179,6 +179,8 @@ struct AlbumScreen: View {
                                     Text(formatDuration(dur)).font(.caption2).foregroundStyle(.tertiary)
                                 }
                             }
+                            // v2.6.2：整行热区，Spacer 空白处也可点
+                            .contentShape(Rectangle())
                         }
                         .foregroundStyle(isCurrentChapter(ch) ? Color.accentColor : (isChapterListened(ch) ? Color.secondary : Color.primary))
                         .id(ch.id)

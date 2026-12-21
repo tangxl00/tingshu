@@ -71,17 +71,19 @@ final class AppIconStore {
         }
     }
 
-    /// 启动后按系统实际图标校正内存态（系统已持久化，无需重设图标）
-    /// v2.6.1：兼容 v2.5.9/v2.6.0 存量的短名图标（如 Colorful），
-    /// 新版本用 asset 名（AlternateColorful），两种都识别。
+    /// 启动后尝试用系统实际图标校正内存态。
+    /// v2.6.2：冷启动时 UIApplication.shared.alternateIconName 读取时机不可靠
+    /// （可能返回 nil 或旧值）；匹配不到时一律保留 UserDefaults 持久化值，
+    /// 绝不回退经典——图标由系统显示、勾选由 select() 同步写入的持久化值决定。
+    /// 兼容 v2.5.9/v2.6.0 存量短名图标（如 Colorful）与新版 asset 名（AlternateColorful）。
     func restore() {
-        let name = UIApplication.shared.alternateIconName
+        guard let name = UIApplication.shared.alternateIconName else { return }
         let systemMode = Self.options.firstIndex { option in
-            guard let key = option.alternateKey else { return name == nil }
+            guard let key = option.alternateKey else { return false }
             let legacy = String(key.dropFirst("Alternate".count))
             return key == name || legacy == name
-        } ?? 0
-        if systemMode != iconMode {
+        }
+        if let systemMode, systemMode != iconMode {
             iconMode = systemMode
         }
     }

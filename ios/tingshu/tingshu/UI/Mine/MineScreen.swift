@@ -94,6 +94,8 @@ struct MineScreen: View {
                                 }
                             }
                         }
+                        // v2.6.2：整行热区，Spacer 空白处也可点
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressable)
                     Button {
@@ -136,6 +138,8 @@ struct MineScreen: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
+                        // v2.6.2：整行热区，Spacer 空白处也可点
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressable)
                     .disabled(checkingUpdate)

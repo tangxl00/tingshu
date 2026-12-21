@@ -11,8 +11,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.tingyou.app.ios
-        MARKETING_VERSION: 2.6.1
-        CURRENT_PROJECT_VERSION: 130
+        MARKETING_VERSION: 2.6.2
+        CURRENT_PROJECT_VERSION: 131
         INFOPLIST_FILE: tingshu/Info.plist
         SWIFT_VERSION: "5.0"
         SWIFT_STRICT_CONCURRENCY: minimal
@@ -32,8 +32,8 @@ targets:
       path: tingshu/Info.plist
       properties:
         CFBundleDisplayName: 听书
-        CFBundleShortVersionString: "2.6.1"
-        CFBundleVersion: "130"
+        CFBundleShortVersionString: "2.6.2"
+        CFBundleVersion: "131"
         CFBundleIconName: AppIcon
         # v2.6.1：备选图标只由 build settings 的
         # ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES 生成（key = asset 名）。
