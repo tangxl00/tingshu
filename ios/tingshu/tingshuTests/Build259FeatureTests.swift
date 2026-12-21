@@ -63,9 +63,10 @@ final class Build259FeatureTests: XCTestCase {
         // 编译进 bundle。只写 plist 声明而缺此项，切换会"成功"但显示灰白网格占位图。
         let buildSetting = "ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES:"
         XCTAssertTrue(yml.contains(buildSetting), "yml 必须声明备选图标构建设置，否则资源不进 bundle")
+        let settingLine = String(yml.split(separator: "\n")
+            .first { $0.contains(buildSetting) } ?? "")
         for asset in Self.alternateAssets {
-            XCTAssertTrue(yml.contains("\(buildSetting) \(asset)") || yml.contains("\(asset) "),
-                          "构建设置缺少 \(asset)")
+            XCTAssertTrue(settingLine.contains(asset), "构建设置缺少 \(asset)")
         }
     }
 
