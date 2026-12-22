@@ -16,6 +16,7 @@ import '../services/usage_tracker.dart';
 import '../services/wuyu_gateway.dart';
 import 'audio_handler.dart';
 import 'desktop_shell.dart';
+import 'desktop_tray.dart';
 import 'discover_screen.dart';
 import 'hot_screen.dart';
 import 'mine_screen.dart';
@@ -34,6 +35,13 @@ Future<void> bootstrap() async {
   // Windows 无屏幕方向概念；跳过以免在桌面运行期抛异常。
   if (!Platform.isWindows) {
     await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+  } else {
+    // Windows：关闭窗口 → 缩到系统托盘，后台继续播放。
+    try {
+      await DesktopTrayService.instance.init();
+    } catch (e) {
+      debugPrint('[bootstrap] desktop tray init failed: $e');
+    }
   }
 
   // v2.2.2：启动即加载持久化的音源配置（主域/fallback/白名单），使首批音源

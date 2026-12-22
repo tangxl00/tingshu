@@ -49,6 +49,9 @@ dependencies:
   qr_flutter: ^4.1.0
   path_provider: ^2.1.6
   file_picker: ^8.1.2
+  # Windows 桌面：关闭缩到系统托盘（0.5.x/0.3.x 兼容 Flutter 3.38）
+  window_manager: 0.5.2
+  tray_manager: 0.3.2
 
 dev_dependencies:
   flutter_test:

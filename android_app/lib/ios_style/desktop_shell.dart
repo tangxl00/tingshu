@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../core/app_meta.dart';
 import '../services/feedback_service.dart';
 import 'cache_cleaner.dart';
+import 'desktop_tray.dart';
 import 'disclaimer_screen.dart';
 import 'mine_screen.dart';
 import 'models.dart';
@@ -1203,6 +1204,9 @@ class _DesktopMinePageState extends State<DesktopMinePage> {
             applicationVersion: AppMeta.version,
           );
         }),
+        _mineRow(context, Icons.power_settings_new, '退出程序', '', () {
+          DesktopTrayService.instance.exitApp();
+        }),
         const SizedBox(height: 20),
         Container(
           padding: const EdgeInsets.all(14),
@@ -1212,6 +1216,7 @@ class _DesktopMinePageState extends State<DesktopMinePage> {
           ),
           child: const Text(
             'PC 端功能说明\n'
+            '关闭窗口会缩到系统托盘并继续播放；双击托盘图标恢复，右键菜单可显示窗口或退出。\n'
             '系统媒体控制 / 锁屏控制 / 应用图标切换 / 应用内安装更新在 Windows 端不可用；'
             '播放、队列、倍速、睡眠定时、收藏 / 历史、章节、音源切换、书架搜索全部可用。',
             style: TextStyle(fontSize: 12, height: 1.6),
