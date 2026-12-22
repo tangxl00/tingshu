@@ -7,17 +7,6 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      probe_scope:
-        description: '探针用例（xcodebuild -only-testing 参数，如 -only-testing:tingshuTests/Build100FeatureTests）；留空=全部单测'
-        required: false
-        default: ''
-        type: string
-      probe_rounds:
-        description: '并行重复轮数（观察偶发竞态，建议 5-10）'
-        required: false
-        default: '5'
-        type: string
 
 permissions:
   contents: write
@@ -385,89 +374,6 @@ jobs:
             ios/tingshu/test-attempt-*.log
             ios/tingshu/flaky.md
             ${{ runner.temp }}/TestUnit-attempt-*.xcresult
-          if-no-files-found: warn
-          retention-days: 7
-
-  # C3 受控并行探针（仅手动 dispatch）：不改正式 test job，避免影响发版稳定性。
-  # 目的：实测 -parallel-testing-enabled 下，涉共享状态的用例是否偶发竞态。
-  # 每轮独立 xcodebuild 进程 + 独立 resultBundle；汇总每轮 rc，任一失败即 job 失败。
-  parallel-probe:
-    name: Parallel race probe (macOS)
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-15
-    timeout-minutes: 40
-    env:
-      SCHEME: tingshu
-      DERIVED_DATA: ${{ github.workspace }}/build-probe
-      PROBE_SCOPE: ${{ github.event.inputs.probe_scope }}
-      PROBE_ROUNDS: ${{ github.event.inputs.probe_rounds }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Select newest Xcode
-        run: |
-          XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          echo "Using $XC"
-          sudo xcode-select -s "$XC"
-          xcodebuild -version
-
-      - name: Install xcodegen
-        run: |
-          if ! brew list xcodegen >/dev/null 2>&1; then brew install xcodegen; else echo "xcodegen already installed"; fi
-
-      - name: Generate project
-        working-directory: ios/tingshu
-        run: xcodegen generate
-
-      - name: Run parallel probe
-        working-directory: ios/tingshu
-        run: |
-          set -o pipefail
-          ROUNDS="${PROBE_ROUNDS:-5}"
-          echo "===== parallel probe: rounds=$ROUNDS scope=${PROBE_SCOPE:-<all unit tests>} ====="
-          echo "scheme parallelizable: tingshuTests=true; runner workers=3"
-          SIM_UDID=$(xcrun simctl list devices available | grep -E "iPhone" | head -n 1 | sed -E 's/.*\(([A-F0-9a-f-]{36})\).*/\1/')
-          if [ -n "$SIM_UDID" ]; then DEST="id=$SIM_UDID"; else DEST="platform=iOS Simulator,name=iPhone 16"; fi
-          echo "Probe destination: $DEST"
-          FAIL=0
-          for r in $(seq 1 "$ROUNDS"); do
-            echo "===== probe round $r/$ROUNDS ====="
-            set +e
-            xcodebuild \
-              -project tingshu.xcodeproj \
-              -scheme "$SCHEME" \
-              -configuration Debug \
-              -destination "$DEST" \
-              -destination-timeout 120 \
-              -derivedDataPath "$DERIVED_DATA" \
-              -resultBundlePath "$RUNNER_TEMP/Probe-round-${r}.xcresult" \
-              -parallel-testing-enabled YES \
-              -parallel-testing-worker-count 3 \
-              CODE_SIGN_IDENTITY="-" \
-              CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGNING_ALLOWED=YES \
-              $PROBE_SCOPE \
-              test 2>&1 | tee "probe-round-${r}.log"
-            rc=${PIPESTATUS[0]}
-            set -e
-            echo "===== probe round $r rc=$rc ====="
-            if [ "$rc" -ne 0 ]; then FAIL=$((FAIL+1)); fi
-          done
-          echo "===== PROBE SUMMARY rounds=$ROUNDS fail=$FAIL ====="
-          if [ "$FAIL" -gt 0 ]; then
-            echo "::error::parallel probe failed $FAIL/$ROUNDS rounds - possible race or flaky"
-            exit 1
-          fi
-
-      - name: Upload probe logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ios-parallel-probe-${{ github.sha }}-${{ github.run_attempt }}
-          path: |
-            ios/tingshu/probe-round-*.log
-            ${{ runner.temp }}/Probe-round-*.xcresult
           if-no-files-found: warn
           retention-days: 7
 
