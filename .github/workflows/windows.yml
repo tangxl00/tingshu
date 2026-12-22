@@ -84,6 +84,8 @@ jobs:
           > sfx_config.txt echo ;!@Install@!UTF-8!
           >> sfx_config.txt echo Title="TingYou PC"
           >> sfx_config.txt echo ExecuteFile="tingyou.exe"
+          >> sfx_config.txt echo SilentMode=2
+          >> sfx_config.txt echo TempMode
           >> sfx_config.txt echo ;!@InstallEnd@!
           set SFX=
           if exist "C:\Program Files\7-Zip\7zS.sfx" set SFX=C:\Program Files\7-Zip\7zS.sfx
