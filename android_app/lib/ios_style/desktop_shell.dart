@@ -123,7 +123,7 @@ class _DesktopShellState extends State<DesktopShell> {
             },
           ),
           _FocusChaptersIntent: CallbackAction<_FocusChaptersIntent>(
-            onInvoke: _openPlayer,
+            onInvoke: (_) => _openPlayer(),
           ),
         },
         child: Focus(
