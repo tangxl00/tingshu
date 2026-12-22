@@ -156,9 +156,9 @@ class TingYouApp extends StatelessWidget {
             ),
             themeMode: themeMode,
             // Windows 走桌面两区外壳；移动端保持原 HomeShell，行为不变。
-            home: LaunchSplash(
-              child: Platform.isWindows ? const DesktopShell() : const HomeShell(),
-            ),
+            home: Platform.isWindows
+                ? const LaunchSplash(child: DesktopShell())
+                : const LaunchSplash(child: HomeShell()),
           );
         },
       ),
