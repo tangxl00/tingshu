@@ -44,6 +44,10 @@ class _FocusSearchIntent extends Intent {
   const _FocusSearchIntent();
 }
 
+class _FocusChaptersIntent extends Intent {
+  const _FocusChaptersIntent();
+}
+
 class _DesktopShellState extends State<DesktopShell> {
   int _tab = 1;
 
@@ -67,6 +71,7 @@ class _DesktopShellState extends State<DesktopShell> {
         SingleActivator(LogicalKeyboardKey.arrowUp): _PrevChapterIntent(),
         SingleActivator(LogicalKeyboardKey.arrowDown): _NextChapterIntent(),
         SingleActivator(LogicalKeyboardKey.keyF, control: true): _FocusSearchIntent(),
+        SingleActivator(LogicalKeyboardKey.keyL, control: true): _FocusChaptersIntent(),
       },
       child: Actions(
         actions: <Type, Action<Intent>>{
@@ -89,6 +94,10 @@ class _DesktopShellState extends State<DesktopShell> {
           // TextField 自身的 Shortcuts 消费，不会误触发这里的动作。
           _FocusSearchIntent: CallbackAction<_FocusSearchIntent>(
             onInvoke: (_) => setState(() => _tab = 1),
+          ),
+          // 桌面无独立章节列表焦点句柄，Ctrl+L 打开播放器章节页。
+          _FocusChaptersIntent: CallbackAction<_FocusChaptersIntent>(
+            onInvoke: (_) => _openPlayer(),
           ),
         },
         child: Focus(
