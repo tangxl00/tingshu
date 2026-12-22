@@ -66,7 +66,10 @@ final class LaunchAndUpdateTests: XCTestCase {
         XCTAssertTrue(splash.contains("if (_done) return widget.child;"))
 
         let app = try Self.source("../../android_app/lib/ios_style/app.dart")
-        XCTAssertTrue(app.contains("home: const LaunchSplash(child: HomeShell())"))
+        XCTAssertTrue(app.contains("const LaunchSplash(child: HomeShell())"),
+                      "移动端仍须 LaunchSplash + HomeShell")
+        XCTAssertTrue(app.contains("Platform.isWindows ? const DesktopShell() : const HomeShell()"),
+                      "Windows 必须走 DesktopShell 分支")
 
         let mine = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
         XCTAssertTrue(mine.contains("bool _didAutoPresentUpdate = false"))

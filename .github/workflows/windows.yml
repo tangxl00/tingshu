@@ -43,7 +43,7 @@ jobs:
           p = Path('windows/runner/main.cpp')
           s = p.read_text(encoding='utf-8')
           # 听=U+542C 书=U+4E66，用 Unicode 转义避免源码编码问题。
-          s = re.sub(r'CreateAndShow\(L"[^"]*"', 'CreateAndShow(L"\\x542C\\x4E66"', s)
+          s = re.sub(r'CreateAndShow\(L"[^"]*"', lambda m: 'CreateAndShow(L"\\x542C\\x4E66"', s)
           s = re.sub(r'Win32Window::Size size\([^)]*\)',
                      'Win32Window::Size size(1200, 800)', s)
           p.write_text(s, encoding='utf-8')

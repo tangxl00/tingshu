@@ -275,20 +275,22 @@ class DesktopPlayerBar extends StatelessWidget {
       onTap: () => showModalBottomSheet(
         context: context,
         builder: (sheetContext) => SafeArea(
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 10,
+          child: Padding(
             padding: const EdgeInsets.all(16),
-            children: [0.75, 1.0, 1.25, 1.5, 2.0, 3.0].map((s) {
-              return ChoiceChip(
-                label: Text('${s.toString()}x'),
-                selected: (pm.speed - s).abs() < 0.01,
-                onSelected: (_) {
-                  pm.setSpeed(s);
-                  Navigator.of(sheetContext).pop();
-                },
-              );
-            }).toList(),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              children: [0.75, 1.0, 1.25, 1.5, 2.0, 3.0].map((s) {
+                return ChoiceChip(
+                  label: Text('${s.toString()}x'),
+                  selected: (pm.speed - s).abs() < 0.01,
+                  onSelected: (_) {
+                    pm.setSpeed(s);
+                    Navigator.of(sheetContext).pop();
+                  },
+                );
+              }).toList(),
+            ),
           ),
         ),
       ),
