@@ -72,31 +72,20 @@ jobs:
       - name: Build Windows release
         run: flutter build windows --release
 
-      - name: Pack single-file exe (7z SFX)
-        shell: cmd
+      - name: Pack single-file exe (NSIS portable)
+        shell: pwsh
         run: |
-          set SRC=build\windows\x64\runner\Release
-          if not exist "%SRC%\tingyou.exe" exit /b 1
-          rem 用 pushd 保证 exe 与 DLL 落在压缩包根目录，ExecuteFile 才能找到 tingyou.exe
-          pushd "%SRC%"
-          "C:\Program Files\7-Zip\7z.exe" a -t7z -mx=9 -y "%GITHUB_WORKSPACE%\android_app\payload.7z" *
-          popd
-          > sfx_config.txt echo ;!@Install@!UTF-8!
-          >> sfx_config.txt echo Title="TingYou PC"
-          >> sfx_config.txt echo ExecuteFile="tingyou.exe"
-          >> sfx_config.txt echo SilentMode=2
-          >> sfx_config.txt echo TempMode
-          >> sfx_config.txt echo ;!@InstallEnd@!
-          rem 7z.sfx=GUI 解压模块（忽略 SilentMode/ExecuteFile），绝不可用；
-          rem 7zS.sfx=安装器模块才执行静默+ExecuteFile。新版 7-Zip extra 已移除 SFX，
-          rem 从 7-Zip 9.20 extra 取 7zS.sfx，配置协议与新版一致。
-          curl -fsSL -o 7z920-extra.7z https://www.7-zip.org/a/7z920_extra.7z
-          "C:\Program Files\7-Zip\7z.exe" e -y -o. 7z920-extra.7z 7zS.sfx
-          if not exist 7zS.sfx exit /b 1
-          set SFX=%CD%\7zS.sfx
-          echo SFX=%SFX%
-          copy /b "%SFX%"+sfx_config.txt+payload.7z TingYou-2.6.2-x64.exe
-          dir TingYou-2.6.2-x64.exe
+          $release = "build\windows\x64\runner\Release"
+          if (-not (Test-Path "$release\tingyou.exe")) { throw "Windows release exe missing" }
+          $makensis = (Get-Command makensis -ErrorAction SilentlyContinue).Source
+          if (-not $makensis) {
+            choco install nsis --no-progress -y
+            $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          }
+          if (-not (Test-Path $makensis)) { throw "makensis.exe not found" }
+          & $makensis /V4 packaging/windows_portable.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item TingYou-2.6.2-x64.exe
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
