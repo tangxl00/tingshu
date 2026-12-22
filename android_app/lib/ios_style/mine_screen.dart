@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -615,18 +614,16 @@ class _MineScreenState extends State<MineScreen> {
               ),
             ),
           ),
-          // Windows：应用图标切换不可用，隐藏入口（移动端原样）。
-          if (!Platform.isWindows)
-            ListTile(
-              leading: const Icon(Icons.apps),
-              title: const Text('应用图标'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const AppIconPickerScreen(),
-                ),
+          ListTile(
+            leading: const Icon(Icons.apps),
+            title: const Text('应用图标'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const AppIconPickerScreen(),
               ),
             ),
+          ),
           ListTile(
             leading: const Icon(Icons.source),
             title: const Text('音源管理'),
@@ -659,8 +656,6 @@ class _MineScreenState extends State<MineScreen> {
             child:
                 Text('关于', style: Theme.of(context).textTheme.labelLarge),
           ),
-          // Windows：应用内更新走 APK 下载，桌面不可用，整块隐藏。
-          if (!Platform.isWindows)
           ListTile(
             leading: Icon(Icons.system_update_alt_rounded,
                 color: Theme.of(context).colorScheme.primary),

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
@@ -15,8 +14,6 @@ import '../services/source_config.dart';
 import '../services/usage_tracker.dart';
 import '../services/wuyu_gateway.dart';
 import 'audio_handler.dart';
-import 'desktop_shell.dart';
-import 'desktop_tray.dart';
 import 'discover_screen.dart';
 import 'hot_screen.dart';
 import 'mine_screen.dart';
@@ -32,17 +29,7 @@ import 'widgets.dart';
 Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  // Windows 无屏幕方向概念；跳过以免在桌面运行期抛异常。
-  if (!Platform.isWindows) {
-    await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
-  } else {
-    // Windows：关闭窗口 → 缩到系统托盘，后台继续播放。
-    try {
-      await DesktopTrayService.instance.init();
-    } catch (e) {
-      debugPrint('[bootstrap] desktop tray init failed: $e');
-    }
-  }
+  await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
 
   // v2.2.2：启动即加载持久化的音源配置（主域/fallback/白名单），使首批音源
   // 请求就用上换域后的新端点；随后 autoCheckOnLaunch 拉取云函数新配置覆盖。
@@ -84,27 +71,24 @@ Future<void> bootstrap() async {
     BiliClient.instance.initLocal(),
   ]);
 
-  // Windows：audio_service 不支持桌面，跳过初始化（media_kit 直接播放不受影响）。
-  if (!Platform.isWindows) {
-    try {
-      final handler = await AudioService.init(
-        builder: () => IosAudioHandler(PlaybackManager.instance),
-        config: const AudioServiceConfig(
-          androidNotificationChannelId: 'dev.pages.tingyou.channel.audio',
-          androidNotificationChannelName: '听书',
-          androidNotificationChannelDescription: '播放有声小说',
-          androidNotificationIcon: 'mipmap/ic_launcher',
-          androidNotificationOngoing: false,
-          androidStopForegroundOnPause: false,
-          androidNotificationClickStartsActivity: true,
-        ),
-      ).timeout(const Duration(seconds: 6));
-      PlaybackManager.instance.addListener(() {
-        if (handler is IosAudioHandler) handler.sync();
-      });
-    } catch (e) {
-      debugPrint('[bootstrap] audio service failed: $e');
-    }
+  try {
+    final handler = await AudioService.init(
+      builder: () => IosAudioHandler(PlaybackManager.instance),
+      config: const AudioServiceConfig(
+        androidNotificationChannelId: 'dev.pages.tingyou.channel.audio',
+        androidNotificationChannelName: '听书',
+        androidNotificationChannelDescription: '播放有声小说',
+        androidNotificationIcon: 'mipmap/ic_launcher',
+        androidNotificationOngoing: false,
+        androidStopForegroundOnPause: false,
+        androidNotificationClickStartsActivity: true,
+      ),
+    ).timeout(const Duration(seconds: 6));
+    PlaybackManager.instance.addListener(() {
+      if (handler is IosAudioHandler) handler.sync();
+    });
+  } catch (e) {
+    debugPrint('[bootstrap] audio service failed: $e');
   }
 
   // v2.0.10：刷新桌面/锁屏快捷入口（失败静默降级）
@@ -163,10 +147,7 @@ class TingYouApp extends StatelessWidget {
               brightness: Brightness.dark,
             ),
             themeMode: themeMode,
-            // Windows 走桌面两区外壳；移动端保持原 HomeShell，行为不变。
-            home: Platform.isWindows
-                ? const LaunchSplash(child: DesktopShell())
-                : const LaunchSplash(child: HomeShell()),
+            home: const LaunchSplash(child: HomeShell()),
           );
         },
       ),
