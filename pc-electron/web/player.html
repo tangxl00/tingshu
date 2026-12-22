@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>听书·播放</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--line:#262a33;--txt:#e8eaf0;--sub:#9aa1af;--pri:#6750A4;--pri-lite:#D0BCFF;--acc:#4f8cff;--ok:#3ec46d;--r-card:12px;--r-btn:20px}
+/* v1.1.0：浅色主题（与主窗 html.theme-light 一致） */
+html.theme-light{--bg:#F5F2F9;--card:#fff;--line:#E7E0EC;--txt:#1C1B1F;--sub:#5B5971}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--txt);font:14px/1.6 "Microsoft YaHei",system-ui,sans-serif;display:flex;flex-direction:column}
+.hidden{display:none!important}
+#empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:15px;padding:24px;text-align:center}
+#wrap{flex:1;display:flex;flex-direction:column;min-height:0}
+#main{flex:1;display:flex;gap:24px;padding:20px 24px 12px;min-height:0}
+#left{width:400px;flex:none;display:flex;flex-direction:column;gap:12px;overflow:auto}
+#cover{width:190px;height:253px;border-radius:10px;object-fit:cover;border:1px solid var(--line);align-self:flex-start}
+#coverph{width:190px;height:253px;border-radius:10px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:44px;align-self:flex-start}
+#title{font-size:19px;line-height:1.4}
+#meta{font-size:12px;color:var(--sub);display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+/* v1.0.7：来源徽标（替代纯文本"音源：x"） */
+.srcbadge{font-size:11px;color:var(--acc);border:1px solid var(--acc);border-radius:4px;padding:0 5px;line-height:18px;flex:none}
+#desc{font-size:13px;color:var(--sub);max-height:30vh;overflow:auto;white-space:pre-wrap}
+#right{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:12px}
+#right.off{display:none}
+#chhead{padding:10px 14px;border-bottom:1px solid var(--line);font-size:13px;color:var(--sub)}
+#chlist{flex:1;overflow-y:auto;padding:6px}
+.ch{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;cursor:pointer;font-size:13px}
+.ch:hover{background:rgba(79,140,255,.10)}
+.ch .idx{color:var(--sub);font-size:12px;flex:none;width:38px}
+.ch .t2{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch .dur{color:var(--sub);font-size:12px;flex:none}
+.ch.playing{background:rgba(79,140,255,.15)}
+.ch.playing .idx{color:var(--acc);font-weight:600}
+.ch-empty{padding:14px;color:var(--sub);font-size:13px}
+.paidmark{flex:none;font-size:11px;color:#e6a23c;border:1px solid rgba(230,162,60,.45);border-radius:4px;padding:0 4px;line-height:18px} /* v1.0.6：付费章标记 */
+#bar{border-top:1px solid var(--line);padding:10px 16px 14px;background:var(--card);display:flex;flex-direction:column;gap:8px}
+.row1{display:flex;align-items:center;gap:10px}
+.row1 span{font-size:12px;color:var(--sub);flex:none;width:44px;text-align:center}
+.row1 input[type=range]{flex:1;accent-color:var(--acc)}
+.row2{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.pb{background:none;border:1px solid var(--line);color:var(--txt);border-radius:50%;width:36px;height:36px;cursor:pointer;font-size:14px;flex:none}
+.pb:hover{border-color:var(--acc)}
+.pb.acc{background:var(--pri);border-color:var(--pri);color:#fff;width:44px;height:44px;font-size:16px}
+.pb svg{width:17px;height:17px;display:block;flex:none}
+.pb.acc svg{width:20px;height:20px}
+.pb:active{transform:scale(.92)}
+.pb:focus-visible{outline:2px solid var(--pri-lite);outline-offset:2px}
+.pb.wide{border-radius:18px;width:auto;padding:0 12px;font-size:12px}
+/* v1.1.7 需求2：线框五角星（viewBox 24 / stroke-width 1.8 / 圆角端点 / currentColor 随主题） */
+#fav .star-ic{display:inline-flex;align-items:center;justify-content:center;margin-right:5px}
+#fav .star-ic svg{width:15px;height:15px;display:block}
+#fav.on .star-ic svg{fill:currentColor}
+#fav .star-ic svg path{stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#speed{background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:5px 6px;font-size:13px}
+/* v1.1.1：删除自定义倍速输入，仅保留预设档位 */
+.vbox{position:relative;display:flex;align-items:center;gap:4px;flex:none}
+.vpct{font-size:12px;color:var(--sub);min-width:34px;text-align:center;flex:none}
+.vslider{position:absolute;left:50%;bottom:calc(100% + 34px);width:96px;margin-left:-48px;transform:rotate(-90deg);accent-color:var(--acc);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 2px;opacity:0;pointer-events:none;transition:opacity .15s;z-index:60}
+.vbox:hover .vslider,.vslider:focus{opacity:1;pointer-events:auto}
+.vicon{font-size:13px}
+@media (max-width:760px){
+  #main{flex-direction:column;overflow:auto}
+  #left{width:auto;flex:none}
+  #cover,#coverph{display:none}
+  #right{min-height:240px}
+}
+</style>
+</head>
+<body>
+<div id="wrap" class="hidden">
+  <div id="main">
+    <div id="left">
+      <img id="cover" class="hidden" alt="">
+      <div id="coverph">🎧</div>
+      <h1 id="title"></h1>
+      <div id="meta" class="meta"></div>
+      <div id="desc" class="desc"></div>
+    </div>
+    <div id="right">
+      <div id="chhead">剧集列表</div>
+      <div id="chlist"></div>
+    </div>
+  </div>
+  <div id="bar">
+    <div class="row1">
+      <span id="cur">0:00</span>
+      <input type="range" id="seek" min="0" max="1000" value="0">
+      <span id="dur">0:00</span>
+    </div>
+    <div class="row2">
+      <button class="pb wide" id="listbtn" title="收起/展开剧集列表">☰ 收起列表</button>
+      <!-- v1.1.7 需求2：与主窗迷你条同款线框五角星（空心/实心两态），文字标签保留以便识别 -->
+      <button class="pb wide" id="fav" title="收藏/取消收藏（与主窗同一存储）" aria-pressed="false"><span class="star-ic" aria-hidden="true"></span><span class="fav-tx">收藏</span></button>
+      <button class="pb" id="prev" title="上一集" aria-label="上一集"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 6.5 10.5 12 17 17.5"/><line x1="6.5" y1="6.5" x2="6.5" y2="17.5"/></svg></button>
+      <button class="pb" id="back15" title="快退15秒">↺15</button>
+      <button class="pb acc" id="toggle" title="播放/暂停" aria-label="播放或暂停"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6.4 17.4 12 9 17.6Z"/></svg></button>
+      <button class="pb" id="fwd15" title="快进15秒">15↻</button>
+      <button class="pb" id="next" title="下一集" aria-label="下一集"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 6.5 13.5 12 7 17.5"/><line x1="17.5" y1="6.5" x2="17.5" y2="17.5"/></svg></button>
+      <select id="speed" title="倍速">
+        <option value="0.75">0.75x</option>
+        <option value="1" selected>1x</option>
+        <option value="1.25">1.25x</option>
+        <option value="1.5">1.5x</option>
+        <option value="2">2x</option>
+      </select>
+      <span class="vbox">
+        <button class="pb" id="volbtn" title="音量（悬停唤出竖向滑条）">🔊</button>
+        <span class="vpct" id="volpct">100%</span>
+        <input type="range" id="vol" class="vslider" min="0" max="100" value="100" title="音量（上下拖动）">
+      </span>
+    </div>
+  </div>
+</div>
+<div id="empty">尚未播放——请先在听书主窗口选择书籍并开始播放。<br>本窗口会自动跟随主窗口的播放内容。</div>
+<script>
+'use strict';
+/* v1.0.4 独立播放窗口：
+   - 音频仍由主窗口持有与播放，本窗口通过 BroadcastChannel（同源）做"遥控器 + 状态镜像"；
+   - 全部远端可控字符串（书名/作者/章节名）一律 textContent 渲染，与主界面同一安全标准。
+   - v1.1.3 P2-2-fix（如实说明）：本窗口不发起任何上游请求，没有反爬验证接线
+     （v1.1.7：反爬验证接线已随已下线音源整体移除）。本窗口只接收主窗口推送的状态。 */
+const $=id=>document.getElementById(id);
+/* v1.1.5 需求4：与主窗迷你播放器同一套简约扁平线框 SVG 控制图标（currentColor 自适应主题）。
+   播放态=空心右三角；暂停态=双竖条。 */
+const PICON_PLAY='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6.4 17.4 12 9 17.6Z"/></svg>';
+const PICON_PAUSE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="9.2" y1="6.5" x2="9.2" y2="17.5"/><line x1="14.8" y1="6.5" x2="14.8" y2="17.5"/></svg>';
+// v1.1.7 需求2：五角星（10 点坐标按 R=8.6/内 r=3.6、圆心 12,12 实算）
+const PICON_STAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.4 14.12 9.09 20.18 9.34 15.42 13.11 17.05 18.96 12 15.6 6.95 18.96 8.58 13.11 3.82 9.34 9.88 9.09Z"/></svg>';
+function el(tag,cls,txt){ const e=document.createElement(tag); if(cls)e.className=cls; if(txt!=null)e.textContent=txt; return e; }
+function fmtTime(sec){ sec=Math.max(0,Math.floor(sec||0)); const m=Math.floor(sec/60), s=sec%60; return m+":"+String(s).padStart(2,"0"); }
+function statusText(s){ s=parseInt(s); return s===0?"已完结":(s===1?"连载中":""); }
+
+let bc=null; try{ bc=new BroadcastChannel("tingyou-play"); }catch(e){ bc=null; }
+let dragging=false;       // 进度条拖拽中：忽略回显的进度写入
+let lastDur=0;            // 最近一次状态里的总时长（用于拖拽时的本地时间估算）
+let renderedAlbum=0;      // 已渲染专辑 id（避免每条状态都全量重绘）
+let renderedChap=-1;      // 已渲染章节数
+let haveState=false;
+let scrolledIdx=-1;       // v1.0.7：已滚动定位到的集（打开窗口/换集时滚动一次，避免每条状态都滚动）
+let lastRate=1;           // v1.0.9：最近一次状态推送的生效倍速（非法输入回退基准）
+/* v1.1.8 需求3：倍速跨重启持久化。player.html 与主窗同源，直接共用 tpc_settings.rate：
+   打开窗口先读上次倍速并下发一次 speed 指令（主窗 applyRate 会用白名单校验并回写同一设置），
+   用户在本窗改倍速时也先落盘，保证「关掉软件再开」仍是上次的倍速。 */
+const RATE_PRESETS=[0.75,1,1.25,1.5,2];
+function readSharedRate(){
+  try{
+    const raw=localStorage.getItem("tpc_settings"); if(!raw) return null;
+    const r=Math.round((parseFloat((JSON.parse(raw)||{}).rate)||1)*100)/100;
+    return (r>=0.5&&r<=4)?r:null;
+  }catch(e){ return null; }
+}
+function persistSharedRate(v){
+  const r=Math.round((parseFloat(v)||1)*100)/100;
+  if(!(r>=0.5&&r<=4)) return;
+  try{
+    let s={}; try{ s=JSON.parse(localStorage.getItem("tpc_settings")||"{}")||{}; }catch(e){ s={}; }
+    if(s.rate===r) return;
+    s.rate=r; localStorage.setItem("tpc_settings", JSON.stringify(s));
+  }catch(e){}
+}
+
+function send(m){ try{ if(bc) bc.postMessage(m); }catch(e){} }
+
+function emptyState(on){
+  $("wrap").classList.toggle("hidden",on);
+  $("empty").classList.toggle("hidden",!on);
+  if(on){ renderedAlbum=0; renderedChap=-1; lastDur=0; scrolledIdx=-1; document.title="听书·播放"; }
+}
+
+function render(st){
+  if(!st||!st.cur){ if(!haveState) emptyState(true); return; }
+  haveState=true;
+  emptyState(false);
+  const a=st.album||{}, cur=st.cur;
+  lastDur=cur.dur||0;
+  document.title=(a.title?a.title+" · ":"")+"听书播放";
+  if(a.id!==renderedAlbum){
+    renderedAlbum=a.id;
+    scrolledIdx=-1; /* v1.0.7：换专辑重置滚动定位标记（新列表需重新定位当前集） */
+    $("title").textContent=a.title||"未命名";
+    /* v1.0.7 左栏信息核对补齐：来源徽标（替代纯文本）+ 播者/播音 + 作者 + 状态 + 集数 + 类型 */
+    const meta=$("meta"); meta.textContent="";
+    if(a.srcName) meta.appendChild(el("span","srcbadge",a.srcName));
+    const parts=[];
+    if(a.author) parts.push(a.author);
+    if(a.teller) parts.push("播音："+a.teller);
+    const stx=statusText(a.status); if(stx) parts.push(stx);
+    if(a.count!=null) parts.push("共"+a.count+"集");
+    if(a.type) parts.push(a.type);
+    if(parts.length) meta.appendChild(el("span","",parts.join(" ｜ ")));
+    $("desc").textContent=a.syn||"暂无简介"; /* 简介全文（white-space:pre-wrap，超长可滚动） */
+    if(a.cover){ $("cover").src=a.cover; $("cover").classList.remove("hidden"); $("coverph").classList.add("hidden"); }
+    else { $("cover").classList.add("hidden"); $("coverph").classList.remove("hidden"); }
+  }
+  const list=$("chlist");
+  const chapCount=(st.chapters&&st.chapters.length)||0;
+  if(list.dataset.aid!==String(a.id)+String(a.src||"") || chapCount!==renderedChap){
+    list.textContent=""; list.dataset.aid=String(a.id)+String(a.src||"");
+    renderedChap=chapCount;
+    scrolledIdx=-1; /* v1.0.7：列表（重）建后重新滚动定位 */
+    if(!chapCount) list.appendChild(el("div","ch-empty","章节列表加载中…"));
+    (st.chapters||[]).forEach(c=>{
+      const row=el("div","ch");
+      row.appendChild(el("span","idx","P"+c.index));
+      row.appendChild(el("span","t2",c.title||("第"+c.index+"集")));
+      if(c.paid) row.appendChild(el("span","paidmark","付费")); /* v1.0.6：付费章打标（不绕过） */
+      if(c.dur!=null) row.appendChild(el("span","dur",fmtTime(c.dur)));
+      row.onclick=()=>{ send({t:"cmd",c:"jump",v:c.index}); };
+      list.appendChild(row);
+    });
+  }
+  Array.from(list.querySelectorAll(".ch")).forEach(r=>{
+    const ix=r.querySelector(".idx");
+    r.classList.toggle("playing", !!(ix&&ix.textContent==="P"+cur.idx));
+  });
+  /* v1.0.7 用户需求：打开播放窗即滚动定位到当前播放章节（居中）；窗口开着时换集也跟随滚动。
+     仅在当前集变化或列表重建后触发一次，避免 400ms 一条的状态推送反复滚动 */
+  const curIdxNow=parseInt(cur.idx,10)||0;
+  if(curIdxNow!==scrolledIdx){
+    scrolledIdx=curIdxNow;
+    const row=list.querySelector(".ch.playing");
+    if(row){
+      const rowTop=row.getBoundingClientRect().top-list.getBoundingClientRect().top+list.scrollTop;
+      list.scrollTop=Math.max(0,rowTop-(list.clientHeight-row.offsetHeight)/2);
+    }
+  }
+  $("toggle").innerHTML=cur.playing?PICON_PAUSE:PICON_PLAY;
+  $("dur").textContent=fmtTime(cur.dur);
+  /* v1.1.1：仅保留预设倍速档位；v1.1.1-fix P2-5：非白名单倍速回退显示 1x，不再动态创建非法档位 */
+  const RATE_PRESETS=["0.75","1","1.25","1.5","2"];
+  const rvRaw=String(Math.round((cur.rate||1)*100)/100);
+  const rv=RATE_PRESETS.includes(rvRaw)?rvRaw:"1", sp=$("speed");
+  sp.value=rv;
+  /* v1.0.9：音量百分比 + 竖向滑条回显；收藏按钮双窗同步（fav 由主窗状态推送） */
+  const vv=(cur.vol!=null?cur.vol:100);
+  $("vol").value=String(vv); $("volpct").textContent=vv+"%";
+  // v1.1.7 需求2：线框星标两态（空心=未收藏 / 实心=已收藏），与主窗迷你条同一存储同一状态
+  const favBtn=$("fav"), favIc=favBtn.querySelector(".star-ic");
+  if(favIc&&!favIc.querySelector("svg")) favIc.innerHTML=PICON_STAR;
+  favBtn.classList.toggle("on",!!a.fav);
+  favBtn.setAttribute("aria-pressed",a.fav?"true":"false");
+  favBtn.querySelector(".fav-tx").textContent=(a.fav?"已收藏":"收藏");
+  if(!dragging){
+    $("cur").textContent=fmtTime(cur.ct);
+    if(cur.dur) $("seek").value=String(Math.floor(cur.ct/cur.dur*1000));
+  }
+}
+
+$("toggle").onclick=()=>send({t:"cmd",c:"toggle"});
+$("prev").onclick=()=>send({t:"cmd",c:"prev"});
+$("next").onclick=()=>send({t:"cmd",c:"next"});
+$("back15").onclick=()=>send({t:"cmd",c:"back15"});
+$("fwd15").onclick=()=>send({t:"cmd",c:"fwd15"});
+/* v1.0.9 用户需求：播放窗收藏按钮——交主窗 toggleFav（同一存储），新收藏态随状态推送回显 */
+$("fav").onclick=()=>send({t:"cmd",c:"fav"});
+$("seek").addEventListener("pointerdown",()=>{ dragging=true; });
+window.addEventListener("pointerup",()=>{ dragging=false; });
+$("seek").oninput=e=>{
+  const v=+e.target.value;
+  send({t:"cmd",c:"seek",v:v});
+  if(lastDur) $("cur").textContent=fmtTime(v/1000*lastDur);
+};
+/* v1.1.8 需求3：先写共享设置再下发，主窗 applyRate 也会写同一处，双保险 */
+$("speed").onchange=e=>{ const r=parseFloat(e.target.value)||1;
+  persistSharedRate(r); lastRate=r; send({t:"cmd",c:"speed",v:r}); };
+$("vol").oninput=e=>{
+  const v=+e.target.value;
+  $("volpct").textContent=v+"%"; /* v1.0.9：本地即时回显，主窗 volumechange 推送随后对齐 */
+  send({t:"cmd",c:"vol",v:v});
+};
+$("listbtn").onclick=()=>{
+  const off=$("right").classList.toggle("off");
+  $("listbtn").textContent=off?"☐ 展开列表":"☰ 收起列表";
+};
+window.addEventListener("pagehide",()=>{ send({t:"bye"}); });
+if(bc) bc.onmessage=ev=>{ const m=ev.data||{}; if(m.t==="state") render(m); };
+/* v1.1.8 需求3：窗口打开即恢复上次倍速（先本地回显，再让主窗按白名单生效） */
+(function restoreRateOnOpen(){
+  const r=readSharedRate();
+  if(r==null) return;
+  const sp=$("speed"), rs=String(r);
+  if(sp){
+    if(!Array.from(sp.options).some(o=>o.value===rs)){
+      const o=document.createElement("option"); o.value=rs;
+      o.textContent=rs.replace(/\.?0+$/,"")+"x"; sp.appendChild(o);
+    }
+    sp.value=rs;
+  }
+  lastRate=r;
+  send({t:"cmd",c:"speed",v:r});
+})();
+send({t:"get"}); // 向主窗口要一次初始状态
+setInterval(()=>{ try{send({t:"ping"});}catch(e){} },5000); // P3-3：5s 心跳，播放窗存活期间持续上报，异常崩溃后主窗口 12s 检测失联
+</script>
+</body>
+</html>

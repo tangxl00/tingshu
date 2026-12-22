@@ -1,0 +1,2721 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>听书</title>
+<link rel="icon" href="data:,">
+<style>
+/* ===================== v1.1.0 Material 3 设计系统 =====================
+   桌面端：保留原深色为默认，向安卓 v1.3.2 风格靠拢：
+   - 主色 #6750A4（深色模式为 #D0BCFF）
+   - 卡片圆角 12px、按钮圆角 20px
+   - 浅色模式新增（用户偏好中可切换） */
+:root{
+  --bg:#0f1115;--card:#181b22;--line:#262a33;--txt:#e8eaf0;--sub:#9aa1af;
+  --acc:#4f8cff;--ok:#3ec46d;--err:#ff6b6b;--pri:#6750A4;--pri-lite:#D0BCFF;
+  --r-card:12px;--r-btn:20px;--r-pill:16px;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 2px 6px rgba(0,0,0,.2);
+}
+html.theme-light{
+  --bg:#F5F2F8;--card:#FFFFFF;--line:#E0DEE5;--txt:#1C1B1F;--sub:#5F5C66;
+  --acc:#6750A4;--pri:#6750A4;--pri-lite:#EADDFF;
+  --shadow:0 1px 2px rgba(0,0,0,.05),0 2px 6px rgba(0,0,0,.08);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+/* v1.1.4-fix（问题3）：页面级滚动收敛 —— html/body 不再产生整窗滚动条。
+   旧实现 body{min-height:100vh;padding-bottom:96px} + aside{height:100vh}：
+   border-box 下 body 内容盒只有 100vh-96px，而侧栏仍占 100vh，
+   于是 body 撑到 100vh+96px=916px（实测），整窗滚动条从顶部一直画到窗口底部、
+   穿过底部固定迷你播放器。现在：html/body 高度锁死视口并 overflow:hidden，
+   滚动只发生在各视图自己的内容容器里（main 内部滚动 / 详情页右列章节列表滚动）。 */
+html{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--txt);font:14px/1.6 "Microsoft YaHei",system-ui,-apple-system,sans-serif;display:flex;height:100vh;min-height:0;overflow:hidden}
+
+/* v1.1.0 侧边栏导航（替代 v1.0.x 顶部水平导航） */
+aside#sidebar{width:240px;flex:none;background:var(--card);border-right:1px solid var(--line);padding:20px 0;position:sticky;top:0;height:100%;max-height:100vh;overflow-y:auto;z-index:30}
+aside#sidebar .brand{padding:0 24px 16px;display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;border-bottom:1px solid var(--line);margin-bottom:8px}
+aside#sidebar .brand .logo{width:32px;height:32px;background:var(--pri);color:#fff;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:18px}
+aside#sidebar nav{display:flex;flex-direction:column;gap:2px;padding:8px 12px}
+aside#sidebar nav button{background:none;border:none;color:var(--sub);font-size:14px;padding:12px 16px;cursor:pointer;text-align:left;border-radius:12px;display:flex;align-items:center;gap:12px;transition:background .15s}
+aside#sidebar nav button:hover{background:rgba(103,80,164,.08);color:var(--txt)}
+aside#sidebar nav button.on{background:var(--pri-lite);color:var(--pri);font-weight:600}
+html.theme-light aside#sidebar nav button.on{background:var(--pri);color:#fff}
+aside#sidebar nav button .ic{width:20px;text-align:center;font-size:16px}
+aside#sidebar .sec-label{font-size:11px;color:var(--sub);padding:14px 24px 6px;text-transform:uppercase;letter-spacing:.5px}
+@media(max-width:720px){
+  aside#sidebar{width:64px;padding:12px 0}
+  aside#sidebar .brand{padding:0 8px 12px;justify-content:center;font-size:0}
+  aside#sidebar .brand .logo{margin:0}
+  aside#sidebar nav button{padding:10px 12px;justify-content:center;font-size:0}
+  aside#sidebar nav button .ic{margin:0;font-size:18px}
+  aside#sidebar .sec-label{font-size:0;padding:0}
+    }
+
+main{flex:1;min-height:0;padding:20px 24px 96px;overflow-x:hidden;overflow-y:auto;max-width:1200px;margin:0 auto;width:100%}
+@media(max-width:720px){main{padding:14px 12px 96px}}
+
+/* v1.1.0 卡片/网格（沿用 grid 但圆角统一为 12px） */
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+@media(max-width:960px){.grid{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:720px){.grid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:480px){.grid{grid-template-columns:repeat(2,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);overflow:hidden;cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s}
+.card:hover{border-color:var(--acc);box-shadow:var(--shadow)}
+.card .cover{width:100%;aspect-ratio:2/3;object-fit:cover;display:block;background:#22262f}
+.card .noimg{width:100%;aspect-ratio:2/3;display:flex;align-items:center;justify-content:center;color:#555c68;font-size:18px;background:linear-gradient(135deg,#1d2129,#232837)}
+.card .info{padding:7px 9px}
+.card .t{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .m{font-size:11px;color:var(--sub);margin-top:2px;display:flex;justify-content:space-between;gap:4px}
+.badge{font-size:10px;color:var(--ok);border:1px solid var(--ok);border-radius:4px;padding:0 4px;flex:none}
+.badge.off{color:var(--sub);border-color:var(--sub)}
+.badge.pri{color:var(--pri);border-color:var(--pri)}
+
+/* v1.1.0 通用控件（圆角 20px 按钮、12px 输入框） */
+.btn{background:var(--pri);border:none;color:#fff;border-radius:var(--r-btn);padding:9px 20px;cursor:pointer;font-size:14px;font-weight:500;transition:opacity .15s}
+.btn:hover{opacity:.92}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--sub);font-weight:400}
+.btn.ghost:hover{color:var(--txt);border-color:var(--pri)}
+.subtabs{display:flex;gap:8px;margin-bottom:14px}
+.subtabs button{background:var(--card);border:1px solid var(--line);color:var(--sub);border-radius:var(--r-pill);padding:6px 16px;cursor:pointer}
+.subtabs button.on{color:#fff;background:var(--pri);border-color:var(--pri);font-weight:500}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.pills button{background:none;border:1px solid var(--line);color:var(--sub);border-radius:14px;padding:4px 14px;cursor:pointer;font-size:13px}
+/* v1.1.13 需求1：音源分类行（易听书 9 类）与降级提示 */
+.pills.cats{margin-top:2px}
+.pills.cats button{font-size:12px}
+#lib-src-note{margin:2px 0 8px}
+.pills button.on{color:var(--pri);border-color:var(--pri);background:rgba(103,80,164,.12);font-weight:500}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.filters select{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;min-width:120px}
+.more{display:block;margin:18px auto;background:var(--card);border:1px solid var(--line);color:var(--sub);border-radius:var(--r-pill);padding:8px 24px;cursor:pointer}
+.more:hover{color:var(--txt);border-color:var(--pri)}
+.searchbar{display:flex;gap:8px;margin-bottom:14px}
+.searchbar input{flex:1;background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);color:var(--txt);padding:10px 14px;font-size:14px}
+.searchbar input:focus{outline:none;border-color:var(--pri)}
+
+/* v1.1.3：书库页搜索历史下拉层（浅/深主题共用 M3 变量，正下方弹出） */
+#view-library .searchbar{position:relative}
+#lib-hist{position:absolute;top:calc(100% + 4px);left:0;right:108px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--shadow);z-index:40;max-height:264px;overflow-y:auto;padding:4px 0}
+#lib-hist .lh-head{display:flex;justify-content:space-between;align-items:center;padding:4px 14px 2px;font-size:11px;color:var(--sub)}
+#lib-hist .lh-head span{color:var(--sub)}
+#lib-hist .lh-clear{background:none;border:none;color:var(--sub);font-size:11px;cursor:pointer;padding:2px 6px;border-radius:6px}
+#lib-hist .lh-clear:hover{color:var(--err)}
+#lib-hist .lh-item{display:block;width:100%;text-align:left;background:none;border:none;color:var(--txt);font-size:13px;padding:8px 14px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lib-hist .lh-item:hover{background:rgba(103,80,164,.10);color:var(--pri)}
+.empty{color:var(--sub);text-align:center;padding:48px 0;font-size:14px}
+.errbox{color:var(--err);text-align:center;padding:20px 0;white-space:pre-wrap}
+
+/* v1.1.1 详情页整页视图（替代半屏浮层） */
+/* v1.1.8 返修 P1-1（质检 A/B 证：height:100% + 负 margin-bottom 是无效 hack）：
+   旧实现 `height:100%;margin:-20px -24px -35px` 的高度被父级 main 的内容盒钉死，
+   负外边距推不动内容、溢出又被 overflow:hidden 裁掉 → -35px 对渲染零影响，
+   六档宽度实测仍留 45–59px 空白（1280/820/760 51px、720/600/480 45px，播放条完整态）。
+   真解：详情视图下 main 的净空完全交给布局 —— body.in-detail 时 main 的上下内边距归零、
+   底部净空取播放条实测高度（--player-h，由 ResizeObserver 写入）。于是
+   #view-detail 的内容盒底边 = 视口底 - 播放条高 = 播放条顶边，无需任何负边距，
+   且播放条换成基态/完整态/隐藏时都自动跟随，不存在「压住播放条」的常数失配。 */
+#view-detail{flex:1;display:flex;flex-direction:column;height:100%;max-height:100vh;overflow:hidden;margin:0;padding:0;width:100%}
+body.in-detail main{padding:0 0 var(--player-h,0px)}
+.detail-page{position:relative;flex:1;display:flex;flex-direction:column;height:100%;overflow:hidden;padding-bottom:0}
+/* v1.1.8 返修 P1-2（质检：`.btn.ghost` 0,2,0 压过 `.d-back-fab` 0,1,0，深色药丸从未渲染）：
+   ① DOM 去掉了 `ghost` 类；② 选择器提升为 `button#d-back.d-back-fab`（1,1,0）确保不被
+   任何 `.btn` 组合类覆盖，深色半透明底 + 白字为实际渲染值。
+   ③ 位置从封面左上角改到内容区右上角：删掉整行顶栏后，原位置在六档宽度下都压在封面上
+   （实测 1280 钮 x260–321 / 封面 256–426），现由 .dleft .dcol 让出右侧 78px 安全带避让。 */
+button#d-back.d-back-fab{position:absolute;right:16px;top:16px;z-index:6;padding:3px 10px;font-size:12px;line-height:1.5;
+  border-radius:14px;background:rgba(18,20,26,.62);color:#fff;border:1px solid rgba(255,255,255,.18);
+  cursor:pointer;display:inline-flex;align-items:center;gap:2px;font-weight:500}
+button#d-back.d-back-fab:hover{background:rgba(18,20,26,.82);border-color:rgba(255,255,255,.32);opacity:1}
+html.theme-light button#d-back.d-back-fab{background:rgba(255,255,255,.86);color:#1b1d23;border-color:rgba(0,0,0,.14)}
+html.theme-light button#d-back.d-back-fab:hover{background:#fff;border-color:rgba(0,0,0,.28)}
+/* v1.1.2-fix：详情页整体不滚动，章节列表独立滚动 */
+.detail-body{flex:1;overflow:hidden;padding:16px 16px 4px}
+
+/* v1.1.7 需求1：按用户手绘示意改为「上信息 下章节」上下结构（原为左右两栏）。
+   .dwrap 仍是 flex 容器（存量断言 .dwrap display:flex 继续成立），方向改为 column：
+     第 1 行 .dleft  = 信息区（竖向封面 + 右侧 名称/作者/简介 文本列）
+     第 2 行 .dright = 章节区（章节列表头部 + 铺满宽度的章节条目区）
+   最右侧竖向「进度条」(.dprog) 绝对定位，跨整个详情内容区，指示章节列表滚动进度。
+   容器仍由 flex 分配高度、.chlist 用 flex:1;min-height:0 自行滚动，
+   确保 v1.1.4 修的「详情页滚动条吸附、不遮挡迷你播放器」不回归。 */
+.dwrap{position:relative;display:flex;flex-direction:column;gap:14px;height:100%;min-height:0;padding-right:18px}
+.dleft{display:flex;gap:18px;align-items:flex-start;flex:none;width:auto;min-width:0}
+.dleft .dcov{width:170px;height:227px;object-fit:cover;border-radius:var(--r-card);background:#22262f;display:block;flex:none}
+/* v1.1.8 返修 P1-2③：右上角悬浮返回钮（约 61×26，right:16 / top:16）只与标题首行同一水平带，
+   因此只给 h1 让出右侧 70px，**不缩窄整个文本列**——缩窄整列会让作者/简介折行变多、
+   把左区抬高，反而吃掉 P1-1 争来的章节列表高度（实测 480 档整列让位时 clientHeight 反降）。 */
+.dleft .dcol{flex:1;min-width:0;display:flex;flex-direction:column}
+.dleft h1{font-size:18px;line-height:1.35;margin:0 0 8px;font-weight:600;padding-right:70px}
+.dleft .meta{color:var(--sub);font-size:12px;margin-bottom:8px;line-height:1.7}
+.dleft .desc{color:var(--sub);font-size:12px;max-height:96px;overflow:auto;line-height:1.6}
+.dleft .ops{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+.dright{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px;height:auto}
+.chlist{border:1px solid var(--line);border-radius:var(--r-card);overflow-y:auto;flex:1;min-height:0}
+/* v1.1.7 需求1：最右侧竖向滚动进度条（章节列表滚动进度；不可滚动时留空轨道） */
+.dprog{position:absolute;right:0;top:0;bottom:0;width:6px;border-radius:99px;background:rgba(154,161,175,.22);overflow:hidden;pointer-events:none}
+.dprog .dprog-thumb{position:absolute;left:0;right:0;top:0;height:0;border-radius:99px;background:var(--pri-lite);transition:height .12s,top .06s linear}
+html.theme-light .dprog{background:rgba(95,92,102,.16)}
+html.theme-light .dprog .dprog-thumb{background:var(--pri)}
+/* v1.1.5 需求1：章节列表头部（标题 + 定位按钮）——v1.1.7 改为加粗标题条（手绘示意：左上加粗「章节列表」） */
+.chhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;padding:0 2px 7px;border-bottom:1px solid var(--line)}
+.chhead .chhead-t{font-size:15px;font-weight:700;color:var(--txt);letter-spacing:.02em}
+.ch-locate{display:inline-flex;align-items:center;gap:4px;background:none;border:1px solid var(--line);color:var(--txt);border-radius:14px;padding:3px 10px 3px 7px;font-size:12px;cursor:pointer;transition:border-color .15s,background .15s,opacity .15s}
+.ch-locate:hover{border-color:var(--acc);background:rgba(103,80,164,.08)}
+.ch-locate:active{transform:scale(.95)}
+.ch-locate:disabled{opacity:.38;cursor:not-allowed}
+.ch-locate:disabled:hover{border-color:var(--line);background:none}
+.ch-locate svg{width:14px;height:14px;display:block;flex:none}
+.ch.locate-flash{animation:chflash 1.6s ease 1}
+@keyframes chflash{0%,55%{box-shadow:inset 0 0 0 2px var(--acc)}100%{box-shadow:inset 0 0 0 2px transparent}}
+.ch{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px;border-radius:0}
+.ch:last-child{border-bottom:none}
+.ch:hover{background:rgba(103,80,164,.08)}
+.ch.playing{color:var(--pri);background:rgba(103,80,164,.10);font-weight:500}
+.ch .idx{color:var(--sub);width:44px;flex:none;font-size:12px}
+.ch .dur{color:var(--sub);flex:none;margin-left:auto;font-size:11px}
+/* v1.1.7 需求1：中等窗口收紧信息区封面，避免文本列被挤到过窄 */
+@media(max-width:900px){
+  .dleft .dcov{width:150px;height:200px}
+  .dleft .desc{max-height:80px}
+}
+@media(max-width:700px){
+  /* v1.1.3 P1-1-fix：列布局下 .dright 不能再沿用行布局的 height:100%（会与 .dleft 叠加后溢出
+     .detail-body 的 overflow:hidden，末几集落进裁切区、滚到底也看不到）。改为由 flex 分配剩余高度，
+     并补 min-height:0 让 .chlist 的 flex:1;overflow-y:auto 真正生效。v1.1.7 起默认即列布局，本条继续作为窄窗收紧。 */
+  .dwrap{flex-direction:column;gap:10px;min-height:0;padding-right:14px}
+  .dleft{width:auto;display:flex;gap:12px;align-items:flex-start;flex:none}
+  .dleft .dcov{width:100px;height:133px;flex:none}
+  .dleft .dcol{flex:1;min-width:0}
+  .dleft h1{font-size:16px;margin-bottom:6px}
+  .dleft .desc{max-height:52px}
+  .chhead .chhead-t{font-size:14px}
+  .dright{height:auto;flex:1;min-height:0}
+}
+
+/* v1.1.0 底部播放条（升级 Material 3 圆角 / 卡片底） */
+#player{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);z-index:50;padding:10px 16px;display:flex;align-items:center;gap:12px;max-height:80px;box-shadow:0 -2px 8px rgba(0,0,0,.15)}
+#player .pb{background:none;border:1px solid var(--line);color:var(--txt);border-radius:50%;width:40px;height:40px;cursor:pointer;font-size:14px;flex:none;display:flex;align-items:center;justify-content:center}
+#player .pb:hover{background:rgba(103,80,164,.08)}
+#player .pb.acc{background:var(--pri);border-color:var(--pri);color:#fff}
+#player .pb svg{width:18px;height:18px;display:block;flex:none}
+#player .pb.acc svg{width:20px;height:20px}
+#player .pb:active{transform:scale(.92)}
+#player .pb:focus-visible{outline:2px solid var(--pri-lite);outline-offset:2px}
+/* v1.1.7 需求2：迷你播放器五角星收藏键——延续 v1.1.5 三按钮线框语言
+   （viewBox 24 / stroke-width 1.8 / 圆角端点 / currentColor 随主题）。
+   未收藏=空心描边星；已收藏=实心星 + 主色高亮；无播放时置灰 disabled（不隐藏，保持按钮位稳定）。 */
+#player #p-fav{color:var(--sub);transition:color .15s,border-color .15s}
+#player #p-fav:hover:not(:disabled){color:var(--pri-lite);border-color:var(--pri-lite)}
+#player #p-fav.on{color:var(--pri-lite);border-color:var(--pri-lite)}
+html.theme-light #player #p-fav:hover:not(:disabled){color:var(--pri);border-color:var(--pri)}
+html.theme-light #player #p-fav.on{color:var(--pri);border-color:var(--pri);background:rgba(103,80,164,.10)}
+#player #p-fav:disabled{opacity:.38;cursor:not-allowed}
+#player #p-fav:disabled:hover{background:none;color:var(--sub);border-color:var(--line)}
+#player #p-fav .star-ic{display:flex;align-items:center;justify-content:center}
+#player #p-fav .star-ic svg{width:19px;height:19px;display:block;transition:fill .15s}
+#player #p-fav.on .star-ic svg{fill:currentColor}
+/* v1.1.5 需求2：收藏卡片悬浮删除按钮 */
+/* v1.1.6：favwrap 作为网格项必须能收缩——v1.1.4 时 .card 直接做网格项且自带 overflow:hidden，
+   其 min-content 被卡片自身裁掉；v1.1.5 外套一层 favwrap 后 min-width:auto 让标题 min-content 撑住，
+   中等窗口宽度下网格横向溢出、封面被顶到 131px（v1.1.4 为 106px）。min-width:0 恢复原可收缩行为。 */
+.favwrap{position:relative;min-width:0}
+.favdel{position:absolute;top:6px;right:6px;width:26px;height:26px;border-radius:50%;background:rgba(15,17,21,.78);border:1px solid var(--line);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s,border-color .15s,color .15s;z-index:2;padding:0;flex:none}
+.favwrap:hover .favdel,.favdel:focus-visible{opacity:1}
+.favdel:hover{border-color:var(--err);color:var(--err)}
+.favdel:active{transform:scale(.9)}
+.favdel svg{width:13px;height:13px;display:block}
+html.theme-light .favdel{background:rgba(255,255,255,.88);color:var(--txt)}
+#player .np{min-width:0;width:220px}
+#player .np .t{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#player .np .s{font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#player .bar{flex:1;display:flex;align-items:center;gap:8px;font-size:11px;color:var(--sub)}
+#player input[type=range]{flex:1;accent-color:var(--pri);height:4px}
+#player select{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font-size:12px}
+#player .vol{width:80px}
+#player .pcov{width:48px;height:48px;border-radius:8px;object-fit:cover;flex:none;cursor:pointer;border:1px solid var(--line);background:#22262f}
+#player .pcovph{width:48px;height:48px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#555c68;font-size:20px;flex:none;cursor:pointer;background:var(--card);border:1px solid var(--line)}
+
+/* v1.1.0 竖向音量条 / 音量百分比 / 自定义倍速 */
+.vbox{position:relative;display:flex;align-items:center;gap:4px;flex:none}
+.vpct{font-size:11px;color:var(--sub);min-width:34px;text-align:center;flex:none}
+.vslider{position:absolute;left:50%;bottom:calc(100% + 34px);width:96px;margin-left:-48px;transform:rotate(-90deg);accent-color:var(--pri);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 2px;opacity:0;pointer-events:none;transition:opacity .15s;z-index:60}
+.vbox:hover .vslider,.vslider:focus{opacity:1;pointer-events:auto}
+
+/* v1.1.0 历史记录（行卡片化） */
+.hrow{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:10px 12px;margin-bottom:8px}
+.hrow img{width:52px;height:68px;object-fit:cover;border-radius:8px;flex:none;background:#22262f}
+.hrow .body{flex:1;min-width:0}
+.hrow .body .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hrow .body .s{font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* （v1.1.7：原第三音源的反爬提示卡片与浮层样式已随源移除） */
+/* v1.1.0 Toast 提示（Material 3 风格） */
+.toast{position:fixed;bottom:100px;left:50%;transform:translateX(-50%);background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:var(--r-btn);padding:10px 20px;font-size:13px;z-index:99;box-shadow:var(--shadow)}
+/* v1.1.11 需求2：失败提示带可操作建议与「重试」入口（存活 8s，覆盖普通 toast） */
+.toast.toast-fail{bottom:120px;max-width:min(560px,86vw);display:flex;flex-direction:column;gap:6px;align-items:flex-start;padding:12px 18px;border-color:var(--err);z-index:100}
+.toast.toast-fail .ts-main{color:var(--err);font-weight:600;overflow-wrap:anywhere}
+.toast.toast-fail .ts-advice{color:var(--sub);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.toast.toast-fail .ts-retry{margin-top:2px;padding:5px 16px;border-radius:var(--r-btn);background:var(--pri);color:#fff;border:none;font-size:12px;cursor:pointer}
+.toast.toast-fail .ts-retry:hover{filter:brightness(1.08)}
+
+/* v1.1.0 通用 */
+.hidden{display:none!important}
+
+/* v1.1.0 设置面板（"我的"内子页面） */
+.set-group{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:14px 18px;margin-bottom:12px}
+.set-group h3{font-size:14px;font-weight:600;margin-bottom:12px;color:var(--txt)}
+.set-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);gap:12px}
+.set-row:last-child{border-bottom:none}
+.set-row label{font-size:13px;color:var(--sub);flex:1;min-width:0}
+.set-row select,.set-row input[type=number]{background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:13px}
+.source-list{display:flex;flex-direction:column;gap:8px}
+.source-item{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--bg);border:1px solid var(--line);border-radius:8px}
+.source-item .si-name{flex:1;font-size:13px;font-weight:500}
+.source-item .si-badge{font-size:10px;padding:1px 6px;border-radius:8px;background:var(--pri-lite);color:var(--pri)}
+.source-item .si-on{color:var(--ok);font-size:12px}
+.source-item .si-off{color:var(--sub);font-size:12px}
+
+/* v1.1.11 需求2：网络诊断输出区（逐源 状态 / 耗时 / 失败原因） */
+.diag-out{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.diag-out:empty{display:none}
+.diag-verdict{font-size:13px;font-weight:600;padding:8px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--line)}
+.diag-verdict.ok{color:var(--ok);border-color:var(--ok)}
+.diag-verdict.bad{color:var(--err);border-color:var(--err)}
+.diag-verdict.mid{color:var(--warn,#e0a030)}
+.diag-row{display:flex;align-items:center;gap:10px;padding:7px 12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;font-size:12px}
+.diag-row .dg-name{flex:0 0 78px;font-weight:500;color:var(--txt)}
+.diag-row .dg-st{flex:0 0 32px}
+.diag-row .dg-st.ok{color:var(--ok)}
+.diag-row .dg-st.bad{color:var(--err)}
+.diag-row .dg-ms{flex:0 0 62px;color:var(--sub);font-variant-numeric:tabular-nums}
+.diag-row .dg-reason{flex:1;min-width:0;color:var(--sub);overflow-wrap:anywhere}
+.diag-hint{font-size:12px;color:var(--sub);padding:2px 12px 0;overflow-wrap:anywhere}
+  /* v1.1.11 返修：设置项说明文字 + 诊断页「系统代理」行的中间态配色 */
+  .set-note{font-size:12px;color:var(--sub);margin:-2px 0 10px;line-height:1.5;overflow-wrap:anywhere}
+  .diag-row .dg-st.mid{color:var(--warn,#e0a030)}
+  /* v1.1.11 P2：代理安全策略提示（socks 已跳过 / 已忽略自动检测 / PAC 明文风险） */
+  .diag-note{font-size:12px;color:var(--warn,#e0a030);padding:2px 12px 0;line-height:1.5;overflow-wrap:anywhere}
+
+/* v1.1.11 需求2：错误框内的可操作建议与「重试」入口 */
+.errbox .eb-sugg{margin-top:8px;font-size:12px;color:var(--sub);white-space:normal;text-align:left}
+.errbox .eb-retry{margin-top:10px;padding:6px 18px;border-radius:var(--r-btn);background:var(--pri);color:#fff;border:none;font-size:13px;cursor:pointer}
+.errbox .eb-retry:hover{filter:brightness(1.08)}
+
+</style>
+</head>
+<body>
+<!-- v1.1.13 需求2：左侧大类仅保留 书库 / 收藏 / 历史 / 设置（「偏好」「关于」已并入设置）。
+     需求3：侧边栏的深色/浅色切换已删除，主题统一到 设置 → 外观。 -->
+<aside id="sidebar">
+  <div class="brand"><div class="logo">🎧</div><span>听书</span></div>
+  <nav>
+    <button data-v="library" class="on"><span class="ic">📚</span><span>书库</span></button>
+    <button data-v="favs"><span class="ic">⭐</span><span>收藏</span></button>
+    <button data-v="history"><span class="ic">🕐</span><span>历史</span></button>
+    <div class="sec-label">设置</div>
+    <button data-v="settings"><span class="ic">⚙️</span><span>设置</span></button>
+  </nav>
+</aside>
+<main>
+  <section id="view-discover" class="hidden">
+    <div class="subtabs">
+      <button id="disc-tab-rank" class="on">榜单</button>
+      <button id="disc-tab-cat">分类</button>
+    </div>
+    <div id="disc-extra"></div>
+    <div id="disc-grid" class="grid"></div>
+    <button id="disc-more" class="more">加载更多</button>
+    <div id="disc-msg" class="hidden"></div>
+  </section>
+  <section id="view-library" class="hidden">
+    <div class="searchbar">
+      <input id="lib-q" placeholder="搜索书名/作者">
+      <button id="lib-go-search" class="btn">搜索</button>
+      <div id="lib-hist" class="hidden"></div>
+    </div>
+    <div class="pills" id="lib-src-pills">
+      <button data-src="tingyou" class="on">听友FM</button>
+      <button data-src="bili">B站</button>
+      <button data-src="yitingshu">易听书</button>
+    </div>
+    <!-- v1.1.13 需求1：每个音源自己的分类行。易听书 = 9 个分类（/msrc/cats）；
+         听友FM 用站点分类（走 #cat-filters 下拉）；B站无分类接口 → 隐藏本行并显示降级提示。 -->
+    <div class="pills cats" id="lib-cats"></div>
+    <div class="set-note hidden" id="lib-src-note"></div>
+    <div id="cat-filters" class="filters"></div>
+    <div id="lib-grid" class="grid"></div>
+    <button id="lib-more" class="more">加载更多</button>
+    <div id="lib-msg" class="hidden"></div>
+  </section>
+  <section id="view-search" class="hidden">
+    <div class="searchbar">
+      <input id="q" placeholder="书名 / 作者 / 关键字">
+      <button id="go-search" class="btn">搜索</button>
+    </div>
+    <div class="pills" id="src-pills">
+      <button data-src="tingyou" class="on">听友FM</button>
+      <button data-src="bili">B站</button>
+      <button data-src="yitingshu">易听书</button>
+    </div>
+    <div id="search-grid" class="grid"></div>
+    <button id="search-more" class="more hidden">加载更多</button>
+    <div id="search-msg" class="hidden"></div>
+  </section>
+  <section id="view-favs" class="hidden"><div id="fav-grid" class="grid"></div><div id="fav-msg"></div></section>
+  <section id="view-history" class="hidden"><div id="hist-list"></div><div id="hist-msg"></div></section>
+  <!-- v1.1.13 需求2：本页原为侧边栏「偏好」，现为唯一的「设置」入口；
+       「关于」不再是独立页，作为本页最后一个分区保留全部原有信息。 -->
+  <section id="view-settings" class="hidden">
+    <!-- v1.1.14 需求1：「账号与同步」上移到设置页最上方（原为倒数第二），其余分区顺序顺延；
+         各分区内部条目与文案不变（仅需求2 删掉外观那句、需求3 在账号区顶部新增服务器地址行）。 -->
+    <div class="set-group" id="set-group-account">
+      <h3>账号与同步</h3>
+      <!-- v1.1.14 需求3：服务器地址设置项（保存即生效，不再依赖环境变量与重启）。
+           取值优先级：设置项非空 → 设置项；设置项为空 → 环境变量 TINGYOU_SYNC_URL；
+           两者都空 → 维持现状（本地模拟模式，不连云）。 -->
+      <div class="set-row"><label for="set-sync-url">服务器地址</label>
+        <input type="text" id="set-sync-url" placeholder="https://xxx-env.service.tcloudbase.com" style="flex:1;min-width:0;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--txt)">
+        <button class="btn ghost" id="set-sync-url-save">保存</button>
+        <button class="btn ghost" id="set-sync-url-test">测试连接</button>
+      </div>
+      <div class="set-note" id="sync-url-note">留空表示不连接云端服务；须以 http:// 或 https:// 开头，保存后立即生效（无需重启）</div>
+      <div class="set-note hidden" id="sync-url-result"></div>
+      <div id="acct-loggedout">
+        <div class="set-row"><label for="acct-email">邮箱</label>
+          <input type="email" id="acct-email" placeholder="you@example.com" style="flex:1;min-width:0;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--txt)">
+        </div>
+        <div class="set-row"><label for="acct-code">验证码</label>
+          <input type="text" id="acct-code" maxlength="6" placeholder="6 位验证码" style="width:110px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--txt)">
+          <button class="btn ghost" id="acct-send">获取验证码</button>
+        </div>
+        <div class="set-row"><label>&nbsp;</label><button class="btn pri" id="acct-login">登录（登录即注册）</button></div>
+        <div class="set-note" id="acct-hint">邮箱 + 验证码登录，无密码；登录后收藏 / 播放进度 / 倍速与主题在多设备间同步</div>
+      </div>
+      <div id="acct-loggedin" hidden>
+        <div class="set-row"><label>账号</label><span id="acct-email-show">—</span></div>
+        <div class="set-row"><label>同步状态</label><span id="sync-status">未同步</span></div>
+        <div class="set-row"><label>上次同步</label><span id="acct-last-sync">—</span></div>
+        <div class="set-row"><label>&nbsp;</label>
+          <button class="btn ghost" id="acct-sync">立即同步</button>
+          <button class="btn ghost" id="acct-logout">退出登录</button>
+        </div>
+        <div class="set-note">同步范围：收藏 / 播放进度 / 倍速与主题；本机无对应音源的收藏会标注「本机无此音源」；同步失败不影响本机使用</div>
+      </div>
+    </div>
+    <div class="set-group" id="set-group-appearance">
+      <h3>外观</h3>
+      <div class="set-row"><label for="set-theme">主题</label>
+        <select id="set-theme">
+          <option value="dark">深色（默认）</option>
+          <option value="light">浅色</option>
+          <option value="auto">跟随系统</option>
+        </select>
+      </div>
+      <!-- v1.1.14 需求2：本行尾巴上那句关于「重启 + 侧边栏切换」的说明已按要求删除，
+           前半句（主题三档 + 立即生效）保持原样。 -->
+      <div class="set-note">深色 / 浅色 / 跟随系统；选择后立即生效</div>
+    </div>
+    <div class="set-group">
+      <h3>音源管理</h3>
+      <div class="source-list" id="src-list"></div>
+    </div>
+    <div class="set-group">
+      <h3>播放</h3>
+      <!-- v1.1.11 需求1：启动时显示上次播放条（默认开，持久化进 tpc_settings.resumeBar） -->
+      <div class="set-row"><label for="set-resume">启动时显示上次播放</label>
+        <input type="checkbox" id="set-resume" checked>
+      </div>
+    </div>
+    <div class="set-group">
+      <h3>网络</h3>
+      <!-- v1.1.11 返修：使用系统代理（默认开）。本程序服务端上游请求原本为直连，用户挂代理软件时
+           命中拦截规则的域名（如听友FM）会全部超时；开启后自动读取环境变量/Windows 注册表/PAC
+           并用 HTTP CONNECT 隧道出站。关闭 = 完全直连（旧版行为）。 -->
+      <div class="set-row"><label for="set-proxy">使用系统代理</label>
+        <input type="checkbox" id="set-proxy" checked>
+      </div>
+      <div class="set-note">开启后自动读取系统代理设置（环境变量 / Windows Internet 设置 / PAC），关闭则直连</div>
+      <!-- v1.1.11 需求2：一键逐源诊断（听友FM/易听书/B站），分清「某个源挂了」还是「整个网络不通」 -->
+      <div class="set-row"><label>网络诊断</label><button class="btn ghost" id="net-diag">开始诊断</button></div>
+      <div id="net-diag-out" class="diag-out"></div>
+    </div>
+    <div class="set-group">
+      <h3>数据</h3>
+      <div class="set-row"><label>清空收藏</label><button class="btn ghost" id="clear-favs">清空</button></div>
+      <div class="set-row"><label>清空历史</label><button class="btn ghost" id="clear-hist">清空</button></div>
+      <div class="set-row"><label>重置全部设置</label><button class="btn ghost" id="reset-all">重置</button></div>
+    </div>
+    <!-- v1.1.13 需求2：「关于」并入设置（原本是侧边栏独立页，信息项一字不减地搬来这里） -->
+    <div class="set-group" id="set-group-about">
+      <h3>听书PC-Electron 版 v1.1.14</h3>
+      <div class="set-row"><label>音源数</label><span>3（听友FM / B站 / 易听书）</span></div>
+      <div class="set-row"><label>存储</label><span>本地 localStorage（v2 schema）</span></div>
+      <div class="set-row"><label>代理</label><span>本地 127.0.0.1:19860</span></div>
+      <div class="set-row"><label>Electron</label><span>31.x / 单文件 web/index.html</span></div>
+    </div>
+  </section>
+
+  <!-- v1.1.1 详情页整页视图（替代半屏浮层） -->
+  <section id="view-detail" class="hidden">
+    <div class="detail-page">
+      <!-- v1.1.8 需求1：顶部「← 返回 + 专辑详情」整行标题栏已删除；返回能力改为封面区角落的
+           悬浮小按钮（绝对定位、不占行高），侧边栏书库/收藏/历史仍可离开详情页。 -->
+      <button class="d-back-fab" id="d-back" title="返回">← 返回</button>
+      <div class="detail-body" id="d-body"></div>
+    </div>
+  </section>
+</main>
+<div id="player" class="hidden">
+  <img id="p-cov" class="pcov hidden" alt="封面">
+  <div id="p-covph" class="pcovph hidden">🎧</div>
+  <button class="pb" id="p-prev" title="上一集" aria-label="上一集"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 6.5 10.5 12 17 17.5"/><line x1="6.5" y1="6.5" x2="6.5" y2="17.5"/></svg></button>
+  <button class="pb acc" id="p-toggle" title="播放/暂停" aria-label="播放或暂停"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6.4 17.4 12 9 17.6Z"/></svg></button>
+  <button class="pb" id="p-next" title="下一集" aria-label="下一集"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 6.5 13.5 12 7 17.5"/><line x1="17.5" y1="6.5" x2="17.5" y2="17.5"/></svg></button>
+  <!-- v1.1.7 需求2：五角星收藏按钮（三个播放控制键右侧、书名信息区左侧）。
+       与详情页「收藏」同一存储（toggleFav / tpc_favs_v2），已收藏=实心星、未收藏=空心星。 -->
+  <button class="pb" id="p-fav" title="收藏/取消收藏" aria-label="收藏或取消收藏" aria-pressed="false"><span class="star-ic"></span></button>
+  <div class="np"><div class="t" id="p-album">—</div><div class="s" id="p-chapter">—</div></div>
+  <div class="bar">
+    <span id="p-cur">0:00</span>
+    <input type="range" id="p-seek" min="0" max="1000" value="0">
+    <span id="p-dur">0:00</span>
+  </div>
+  <select id="p-speed">
+    <option value="0.75">0.75x</option><option value="1" selected>1x</option>
+    <option value="1.25">1.25x</option><option value="1.5">1.5x</option>
+    <option value="2">2x</option>
+  </select>
+  <span class="vbox">
+    <button class="pb" id="p-vbtn">🔊</button>
+    <span class="vpct" id="p-volpct">100%</span>
+    <input type="range" id="p-vol" class="vslider" min="0" max="100" value="100">
+  </span>
+</div>
+<audio id="audio" preload="auto"></audio>
+<script>
+"use strict";
+/* ===================== 宽容解析 ===================== */
+function nInt(v, d){ if(v===null||v===undefined) return d;
+  if(typeof v==="number") return Math.trunc(v);
+  if(typeof v==="boolean") return v?1:0;
+  if(typeof v==="string"){ const s=v.trim().toLowerCase();
+    if(s==="on"||s==="true") return 1; if(s==="off"||s==="false") return 0;
+    const n=Number(s); if(!isNaN(n)&&s!=="") return Math.trunc(n); }
+  return d; }
+function nBool(v, d){ if(v===null||v===undefined) return d;
+  if(typeof v==="boolean") return v;
+  if(typeof v==="number") return v===1?true:(v===0?false:d);
+  if(typeof v==="string"){ const s=v.trim().toLowerCase();
+    if(s==="true"||s==="on"||s==="1") return true;
+    if(s==="false"||s==="off"||s==="0") return false; }
+  return d; }
+function nStr(v, d){ return (typeof v==="string") ? v : (v===null||v===undefined ? d : String(v)); }
+function nArr(v){ return Array.isArray(v) ? v : []; }
+function statusLabel(s){ s=nInt(s,null); return s===0?"已完结":(s===1?"连载中":""); }
+
+const $=id=>document.getElementById(id);
+function el(tag, cls, html){ const e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.textContent=html; return e; }
+function fmtTime(sec){ sec=Math.max(0,Math.floor(sec||0)); const m=Math.floor(sec/60), s=sec%60; return m+":"+String(s).padStart(2,"0"); }
+function toast(msg){ const t=el("div","toast",msg); document.body.appendChild(t); setTimeout(()=>t.remove(),2600); }
+// v1.1.11 需求2：带「可操作建议 + 重试」的失败提示。
+// 场景：上游超时/连不上这一类网络失败——用户看不懂 errorCode，要的是「我该做什么」。
+// 因此提示分两层：主提示（失败原因）+ 建议（检查网络/代理 或 用网络诊断）+ 重试按钮（重发上次请求）。
+// 保留明文「上游超时」等原文，方便用户和客服对齐同一句话。
+let lastFailToast=null;
+function toastFail(main, advice, onRetry){
+  try{ if(lastFailToast&&lastFailToast.parentNode) lastFailToast.remove(); }catch(e){}
+  const t=el("div","toast toast-fail");
+  t.appendChild(el("div","ts-main",main));
+  if(advice) t.appendChild(el("div","ts-advice",advice));
+  if(typeof onRetry==="function"){
+    const b=el("button","ts-retry","重试");
+    b.type="button";
+    b.onclick=()=>{ try{ t.remove(); }catch(e){} lastFailToast=null; try{ onRetry(); }catch(e){ toast("重试失败："+(e&&e.message)); } };
+    t.appendChild(b);
+  }
+  document.body.appendChild(t);
+  lastFailToast=t;
+  setTimeout(()=>{ try{ t.remove(); }catch(e){} if(lastFailToast===t) lastFailToast=null; }, 12000);
+  return t;
+}
+// v1.1.11 需求2：判断一个失败是否属于「上游超时 / 连不上」家族，需给出可操作建议。
+// 依据服务端返回的 errorCode / errorStage / detailSuggestion（server.js upstreamFailureBody），
+// 以及 detail 文本兜底（老端点未带分类字段时也能识别）。
+const NET_STAGES={connect:"connect",tls:"tls",read:"read",dns:"dns"};
+function isTimeoutFamily(msg, code, stage){
+  const m=String(msg||""), c=String(code||""), st=String(stage||"");
+  if(st && NET_STAGES[st]) return true;
+  if(/上游超时|上游连接失败|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH/i.test(m)) return true;
+  if(/TIMEOUT/.test(c)) return true;
+  return false;
+}
+function failAdvice(code, stage, sugg){
+  if(sugg) return sugg+"（可用「我的 → 网络 → 网络诊断」逐源确认）";
+  if(stage==="dns"||/ENOTFOUND|EAI_AGAIN/.test(String(code))) return "域名解析失败：请检查 DNS 或代理设置（可用「我的 → 网络 → 网络诊断」确认）";
+  if(stage==="tls") return "TLS 握手失败：若开了 HTTPS 拦截/抓包代理请放行上游域名（可用「网络诊断」确认）";
+  if(stage==="connect") return "连不上上游：请检查网络是否正常，若使用代理软件请切到全局/TUN 模式（可用「网络诊断」确认）";
+  if(stage==="read") return "已连上但上游长时间不返回：可能是站点拥堵或中间设备限速，请稍后重试（可用「网络诊断」确认）";
+  return "请检查网络连接，或使用「我的 → 网络 → 网络诊断」逐源排查";
+}
+// 统一把服务端失败体转成 (主提示, 建议, 是否重试) 三元组
+function failParts(prefix, body, errMsg){
+  const msg=String(errMsg|| (body&&body.detail) || "请求失败");
+  const code=nStr(body&&body.errorCode,""), stage=nStr(body&&body.errorStage,"");
+  const sugg=nStr(body&&body.detailSuggestion,"");
+  if(isTimeoutFamily(msg, code, stage)) return { main:(prefix||"加载失败")+": "+msg, advice:failAdvice(code, stage, sugg), retry:true };
+  return { main:(prefix||"加载失败")+": "+msg, advice:"", retry:(body&&body.retryable===true) };
+}
+function isElectron(){ return /electron\//i.test(navigator.userAgent)||/tingyou-electron/i.test(navigator.userAgent); }
+
+async function api(path, opts){
+  const r=await fetch("/api/"+path, opts);
+  let body=null; try{ body=await r.json(); }catch(e){ body=null; }
+  if(!r.ok || body===null){
+    // v1.1.11：把响应体带到错误对象上——失败提示需要 errorCode/errorStage/detailSuggestion
+    const err=new Error(nStr(body&&body.detail, "请求失败(HTTP "+r.status+")"));
+    err.body=body; err.httpStatus=r.status;
+    throw err;
+  }
+  return body;
+}
+function jget(p){ return fetch(p).then(r=>r.json()); }
+// v1.1.11 需求2：需要保留响应体（失败分类字段）的 GET——/msrc/*、/bili/* 出错时也要拿到 errorCode。
+async function jgetFull(p){
+  const r=await fetch(p);
+  let body=null; try{ body=await r.json(); }catch(e){ body=null; }
+  if(!r.ok && body===null){
+    const err=new Error("请求失败(HTTP "+r.status+")"); err.body=null; err.httpStatus=r.status; throw err;
+  }
+  if(body===null){ const err=new Error("响应为空"); err.body=null; err.httpStatus=r.status; throw err; }
+  if(body&&typeof body==="object"){ body.__httpStatus=r.status; }
+  return body;
+}
+
+/* ===================== v1.1.0 localStorage v2 惰性迁移 ===================== */
+const SCHEMA_KEY="tpc_schema_ver";
+const CURRENT_SCHEMA=2;
+const OLD_KEYS={favs:"tpc_favs",hist:"tpc_hist",vol:"tpc_vol",rate:"tpc_rate",lastSrc:"tpc_lastSrc"};
+const NEW_KEYS={settings:"tpc_settings",sources:"tpc_sources",favs:"tpc_favs_v2",hist:"tpc_hist_v2"};
+// v1.1.7-fix P1：UI 可见音源键的唯一事实源（设置页列表 + 「至少保留一个音源」互锁计数同源）。
+// 存量不可见键（已下线音源遗留键）不得参与计数，否则互锁永不触发。
+// v1.1.8：新增易听书（yitingshu）→ 3 源。
+const UI_SRC_KEYS=["tingyou","bili","yitingshu"];
+function lsGet(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }
+function lsSet(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+function migrateSchema(){
+  const cur=parseInt(lsGet(SCHEMA_KEY,"0"),10);
+  if(cur>=CURRENT_SCHEMA) return;
+  if(cur===0){
+    const oldFavs=lsGet(OLD_KEYS.favs,null);
+    const oldHist=lsGet(OLD_KEYS.hist,null);
+    const oldVol=parseFloat(lsGet(OLD_KEYS.vol,"1")||"1");
+    const oldRate=parseFloat(lsGet(OLD_KEYS.rate,"1")||"1");
+    const oldLastSrc=lsGet(OLD_KEYS.lastSrc,"tingyou");
+    if(oldFavs) lsSet(NEW_KEYS.favs, Array.isArray(oldFavs)?oldFavs:[]);
+    if(oldHist) lsSet(NEW_KEYS.hist, oldHist);
+    const settings={
+      vol:isFinite(oldVol)?Math.max(0,Math.min(1,oldVol)):1,
+      rate:isFinite(oldRate)?oldRate:1,
+      theme:"dark",
+      sources:{tingyou:true,bili:true,yitingshu:true},
+      lastSrc:nStr(oldLastSrc,"tingyou"),
+      resumeBar:true, // v1.1.11 需求1：迁移出的新设置同样默认开启
+      useSystemProxy:true, // v1.1.11 返修：系统代理默认开启
+    };
+    lsSet(NEW_KEYS.settings, settings);
+    lsSet(NEW_KEYS.sources, settings.sources);
+    console.log("[v1.1.0] localStorage v0→v2 迁移完成");
+  }
+  lsSet(SCHEMA_KEY, String(CURRENT_SCHEMA));
+}
+function getSettings(){
+  const s=lsGet(NEW_KEYS.settings, {});
+  if(typeof s.vol!=="number") s.vol=1;
+  if(typeof s.rate!=="number") s.rate=1;
+  if(!s.theme) s.theme="dark";
+  if(!s.sources) s.sources={tingyou:true,bili:true,yitingshu:true};
+  // v1.1.3：旧存量 settings 无 bili 键，视为启用（undefined!==false）
+  if(s.sources.bili===undefined) s.sources.bili=true;
+  // v1.1.8：旧存量 settings 无 yitingshu 键，同样视为启用
+  if(s.sources.yitingshu===undefined) s.sources.yitingshu=true;
+  // v1.1.5：已下线音源的存量键静默清除（按键集合收敛）
+  // v1.1.7-fix P1：收敛集合就是 UI 可见键（tingyou/bili）——已删音源的遗留键（含存量
+  // 已删源的 true 键）在读取时丢弃，不再进入 sources，因而也不参与互锁计数与搜索首选源。
+  const VALID_SRC_KEYS={tingyou:1,bili:1,yitingshu:1};
+  Object.keys(s.sources).forEach(k=>{ if(!VALID_SRC_KEYS[k]) delete s.sources[k]; });
+  if(!s.lastSrc) s.lastSrc="tingyou";
+  // v1.1.11 需求1：启动时显示上次播放条（默认开）。旧设置文件无此键 → 视为开（===false 才算关）
+  if(s.resumeBar===undefined) s.resumeBar=true;
+  // v1.1.11 返修：使用系统代理（默认开）。旧设置文件无此键 → 视为开（===false 才算关）
+  if(s.useSystemProxy===undefined) s.useSystemProxy=true;
+  return s;
+}
+function saveSettings(s){ lsSet(NEW_KEYS.settings, s); lsSet(NEW_KEYS.sources, s.sources); }
+
+/* ===================== 状态 ===================== */
+const RANKS=[["recommend","推荐"],["latest","最新"],["hot","热门"],["serial","连载"],["storytelling","评书"]];
+const S={view:"library", libTab:"cat", section:"recommend", catId:2, typeId:"", status:"", sort:"comprehensive",
+  page:1, hasMore:false, loading:false, loadingAt:0, libGen:0, items:[],
+  q:"", qPage:1, qHasMore:false, qItems:[], qSrc:"tingyou", qLoading:false,
+  // v1.1.13 需求1：书库页「按音源分类页」的每源状态。
+  //  qSrc 仍是全局的「当前音源」唯一事实源（搜索页共用、并持久化为 tpc_settings.lastSrc），
+  //  ytsCat / ytsPage 是易听书分类浏览的位置，biliDegraded 记录 B站降级态。
+  ytsCat:1, ytsPage:1, ytsPages:0, ytsCats:null, biliDegraded:false,
+  cur:null };
+const SRC_NAME={tingyou:"听友FM", bili:"B站", yitingshu:"易听书", ting08:"听吧(已下线)"}; // v1.1.7：已删音源的存量徽标自动落「已下线音源」
+const MSRC_IDS=["bili","yitingshu"]; // v1.1.8：多源（bili / 易听书）；已删音源的存量记录由此落入下线降级守卫
+let paidSet={};
+function msrcCoverUrl(src,u){ return u?("/msrc/img?src="+encodeURIComponent(src)+"&u="+encodeURIComponent(u)):""; }
+function paidKey(src,bookId,page){ return src+":"+bookId+":"+page; }
+// v1.1.4-fix（问题2 根因）：主源（听友FM）专辑对象没有 source 字段——
+//   详情接口 /api/album/{id} 的返回体只有 id，而收藏/历史/播放态里的对象带 source:"tingyou"。
+//   旧实现因此把「同一个专辑」算成两个 key（"undefined:0" vs "123"），
+//   于是「详情页专辑 == 正在播放专辑」判定恒为 false：.ch.playing 高亮行永远不渲染，
+//   封面点击后的章节定位也永远找不到目标行 —— 这就是用户看到的「章节没有自动定位」。
+//   修法：source 缺省即视为主源，主源统一用 id 做 key。
+function albumKeyOf(a){
+  if(!a) return "";
+  const src=nStr(a.source,"")||"tingyou";
+  if(src==="tingyou"){
+    const id=(a.id!=null&&a.id!=="")?a.id:a.bookId;
+    return String(nInt(id,0));
+  }
+  return src+":"+String(nInt(a.bookId,0));
+}
+// v1.1.4-fix：主源详情对象补齐 source / id，使其与收藏、历史、播放态对象可互相识别。
+function normalizeMainAlbum(a, id){
+  a=a||{};
+  if(!nStr(a.source,"")) a.source="tingyou";
+  if(a.id==null||a.id==="") a.id=nInt(id,0);
+  if(a.bookId==null||a.bookId==="") a.bookId=nInt(a.id,0);
+  return a;
+}
+// v1.1.4-fix：存量收藏/历史的主源 key 形如 "undefined:0"（旧 albumKeyOf 造成所有主源专辑共用一个 key），
+//   按条目自身的 id / albumId 迁移回归一化后的数字 key，否则收藏状态与历史续播匹配都会错位。
+function fixLegacyKey(entry, idField){
+  if(!entry) return "";
+  const k=String(entry.key==null?"":entry.key);
+  // v1.1.4-fix：只修旧版 albumKeyOf 对未盖章主源专辑产生的坏 key（"undefined:0" 形态）；
+  // 其余 key（多源 "src:123"、迁移测试任意键、空键）一律原样保留，不重写用户数据。
+  if(!/^undefined:\d+$/.test(k)) return k;
+  const id=nInt(entry[idField],0);
+  return id>0?String(id):k;
+}
+function msrcItemToCard(it,src){
+  return {source:src, id:nInt(it.bookId,0), bookId:nInt(it.bookId,0), title:nStr(it.title,""),
+    author:nStr(it.author,""), teller:nStr(it.teller,""), cover_url:nStr(it.cover,""),
+    detailPath:nStr(it.detail,""), path:nStr(it.detail,""), count:null, status:null, type:""};
+}
+function biliItemToCard(it){
+  // B站搜索条目（/bili/search）：bvid 为主键，detailPath 存 bvid；count 用分P数展示（详情接口才有，这里置空）
+  return {source:"bili", id:0, bookId:0, title:nStr(it.title,""),
+    author:nStr(it.author,""), teller:nStr(it.author,""), cover_url:nStr(it.cover,""),
+    detailPath:nStr(it.bvid,""), path:nStr(it.bvid,""), count:null, status:null, type:"视频分P",
+    paid:!!it.paid};
+}
+
+/* ===================== 列表渲染 ===================== */
+function coverUrlFor(a){
+  if(!a) return "";
+  const src=a.source||"tingyou";
+  const u=nStr(a.cover_url,"");
+  if(src==="tingyou") return u;
+  if(src==="bili") return u?("/bili/img?u="+encodeURIComponent(u)):"";
+  return u?msrcCoverUrl(src,u):"";
+}
+function cardOf(a, extra){
+  const c=el("div","card");
+  const cover=coverUrlFor(a);
+  c.appendChild(cover?Object.assign(el("img","cover"),{src:cover,loading:"lazy",onerror:function(){this.replaceWith(el("div","noimg","🎧"))}}):el("div","noimg","🎧"));
+  const info=el("div","info");
+  info.appendChild(el("div","t",nStr(a.title,"未命名")));
+  const m=el("div","m");
+  m.appendChild(el("span","",nStr(a.author,"")||nStr(a.teller,"")));
+  const right=el("span","",(extra||"")+(nInt(a.count,null)!=null? nInt(a.count,0)+"集" : ""));
+  const isMsrc=!!(a.source&&a.source!=="tingyou");
+  // v1.1.13 M1：L1 展示降级——跨端同步来的收藏若本端无此音源（如其他端的未知源或已停用源），
+  // 照常落本地并显示，但徽标明确标注「本机无此音源」（off 灰样式），不可播放入口行为不变。
+  // 完全未知的源标识（历史已删源的存量记录）沿用「已下线音源」兜底口径，不与 L1 降级混淆。
+  if(isMsrc){ const avail=(UI_SRC_KEYS.indexOf(a.source)>=0&&getSettings().sources[a.source]!==false);
+    const known=(SRC_NAME[a.source]!=null);
+    const b=el("span","badge"+(avail?" pri":" off"),avail?(SRC_NAME[a.source]||a.source):(known?"本机无此音源":"已下线音源")); right.prepend(b," "); }
+  const st=statusLabel(a.status); if(st){ const b=el("span","badge"+(nInt(a.status)===0?" off":""),st); right.prepend(b," "); }
+  m.appendChild(right); info.appendChild(m); c.appendChild(info);
+  c.onclick=()=>{
+    if(!a.source||a.source==="tingyou"){
+      if(a.id) openDetail(nInt(a.id,null)); else toast("数据异常：缺少 id");
+    } else if(a.source==="bili"){
+      // v1.1.3：B站音源——detailPath 存 bvid（如 BV1n5QEB7E1P）
+      const bv=nStr(a.detailPath||a.path||"");
+      if(bv) openBiliDetail(bv); else toast("数据异常：缺少视频 bvid");
+    } else if(a.source==="ting08"){
+      // v1.1.3：听吧音源已下线——收藏/历史里的存量记录保留，但播放入口给友好提示
+      toast("听吧音源已下线，该记录暂无法播放");
+    } else if(MSRC_IDS.indexOf(a.source)>=0){
+      // v1.1.9-fix P1（入口漏改回归）：在线多源音源（bili 已在上面单独分支，这里覆盖其余
+      //   MSRC_IDS 成员，如 yitingshu）——收藏/历史/榜单卡片点击必须走 openMsrcDetail 进详情。
+      //   根因：v1.1.8 接入易听书时改了 MSRC_IDS / SRC_NAME / openMsrcDetail 各调用点，
+      //   却漏改本历史分发器，于是 yitingshu 落入下方「已下线」兜底分支。
+      //   用 MSRC_IDS 白名单判定而不是再枚举 source 字面量，后续加源自动覆盖。
+      const p=nStr(a.detailPath||a.path||"");
+      if(p) openMsrcDetail(a.source, p); else toast("数据异常：缺少详情路径");
+    } else {
+      // v1.1.3-fix：其余未知/已下线音源——存量收藏/历史记录保留，点开给友好提示
+      // （v1.1.9-fix：降级守卫必须保留，未知 source 仍走这里）
+      toast("该音源已下线，该记录暂无法播放");
+    }
+  };
+  return c;
+}
+function fillGrid(grid, items, extra){
+  const frag=document.createDocumentFragment();
+  nArr(items).forEach(a=>frag.appendChild(cardOf(a,extra)));
+  grid.appendChild(frag);
+}
+function msg(elm, text, isErr){ elm.className=isErr?"errbox":"empty"; elm.textContent=text; elm.classList.remove("hidden"); }
+
+/* ===================== 主题 ===================== */
+// v1.1.13 需求3：侧边栏的深色/浅色切换已删除，主题入口只剩 设置 → 外观 的 #set-theme。
+// 本函数只负责把主题作用到 DOM（保留 auto=true 的解析）。设置下拉的回显集中在 applyThemeUI。
+function applyTheme(theme){
+  const saved=nStr(theme,"dark")||"dark";
+  const effective=(saved==="auto")?resolveAutoTheme():saved;
+  if(effective==="light"){ document.documentElement.classList.add("theme-light"); }
+  else { document.documentElement.classList.remove("theme-light"); }
+  applyThemeUI(saved);
+}
+// 「跟随系统」→ 实际生效的深/浅（prefers-color-scheme，缺失时按深色）
+function resolveAutoTheme(){
+  try{
+    if(window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) return "light";
+  }catch(e){}
+  return "dark";
+}
+// 主题 UI 回显：设置页下拉当前生效值（v1.1.13 唯一的主题入口）
+function applyThemeUI(theme){
+  // 下拉回显「存储值」（深色/浅色/跟随系统三态都如实显示），不因 auto 的解析结果而改写
+  const sel=$("set-theme"); if(sel){ sel.value = (theme==="light"?"light":(theme==="auto"?"auto":"dark")); }
+}
+
+/* ===================== 侧边栏视图切换 ===================== */
+let lastView="library";
+/* v1.1.8 返修 P1-1：详情视图的底部净空不再用常数负边距，而是把播放条「实测高度」写进
+   --player-h，交给 body.in-detail main 的 padding-bottom 吸收。播放条换成完整态/基态/
+   隐藏时高度变化都由 ResizeObserver 与 class 变更监听重新写值，因此不存在常数失配、
+   也不会压住播放条（内容盒底边恒等于播放条顶边）。 */
+let playerRO=null, playerMO=null;
+function syncPlayerReserve(){
+  const pl=$("player"); if(!pl) return;
+  const h = pl.classList.contains("hidden") ? 0 : Math.round(pl.getBoundingClientRect().height);
+  document.documentElement.style.setProperty("--player-h", h+"px");
+}
+function initPlayerReserve(){
+  syncPlayerReserve();
+  const pl=$("player"); if(!pl) return;
+  try{
+    if(typeof ResizeObserver!=="undefined"){
+      if(playerRO) playerRO.disconnect();
+      playerRO=new ResizeObserver(()=>syncPlayerReserve());
+      playerRO.observe(pl);
+    }
+  }catch(e){}
+  try{
+    if(typeof MutationObserver!=="undefined"){
+      if(playerMO) playerMO.disconnect();
+      playerMO=new MutationObserver(()=>syncPlayerReserve());
+      playerMO.observe(pl,{attributes:true,attributeFilter:["class","style"]});
+    }
+  }catch(e){}
+}
+function switchView(v){
+  if(S.view && S.view!=="detail") lastView=S.view;
+  S.view=v;
+  // v1.1.8 返修 P1-1：详情视图下把 main 的净空完全交给布局吸收（见 CSS body.in-detail main）
+  document.body.classList.toggle("in-detail", v==="detail");
+  syncPlayerReserve();
+  document.querySelectorAll("aside#sidebar nav button").forEach(x=>x.classList.toggle("on", x.dataset.v===v));
+  // v1.1.13 需求2：about 已并入 settings，不再是独立视图
+  ["discover","library","search","favs","history","settings","detail"].forEach(x=>{
+    const el2=$("view-"+x); if(el2) el2.classList.toggle("hidden", x!==v);
+  });
+  if(v==="discover") loadDiscover(true);
+  else if(v==="library") loadLib(true);
+  else if(v==="favs") renderFavs();
+  else if(v==="history") renderHist();
+  else if(v==="settings") renderSettings();
+}
+document.querySelectorAll("aside#sidebar nav button").forEach(b=>{
+  b.onclick=()=>switchView(b.dataset.v);
+});
+
+/* ===================== 发现页（与书库共用后端 /api/rank + /api/category）===================== */
+async function loadDiscover(reset){
+  const grid=$("disc-grid"), more=$("disc-more"), m=$("disc-msg"), extra=$("disc-extra");
+  if(S.loading) return; S.loading=true;
+  if(reset){ S.page=1; S.items=[]; grid.innerHTML=""; m.classList.remove("hidden"); m.className="hidden"; more.classList.add("hidden"); }
+  // 发现页固定显示榜单（推荐）
+  if(!extra.dataset.inited){
+    extra.innerHTML="<div class='pills'>"+RANKS.map(([k,n])=>"<button data-rk='"+k+"' "+(S.section===k?"class='on'":"")+">"+n+"</button>").join("")+"</div>";
+    extra.querySelectorAll("button[data-rk]").forEach(b=>b.onclick=()=>{
+      S.section=b.dataset.rk;
+      extra.querySelectorAll("button[data-rk]").forEach(x=>x.classList.toggle("on", x===b));
+      loadDiscover(true);
+    });
+    extra.dataset.inited="1";
+  }
+  more.textContent="加载中…";
+  try{
+    const resp=await api("rank?section="+encodeURIComponent(S.section)+"&page="+S.page);
+    S.hasMore=nBool(resp.has_more,false);
+    S.items=S.items.concat(nArr(resp.items));
+    fillGrid(grid, resp.items);
+    if(S.items.length===0) msg(m,"没有更多内容了");
+    if(S.hasMore){ S.page++; more.classList.remove("hidden"); more.textContent="加载更多"; }
+    else more.classList.add("hidden");
+  }catch(e){ msg(m, e.message, true); more.classList.add("hidden"); }
+  S.loading=false;
+}
+$("disc-more").onclick=()=>loadDiscover(false);
+$("disc-tab-rank").onclick=()=>{
+  $("disc-tab-rank").classList.add("on"); $("disc-tab-cat").classList.remove("on");
+  $("disc-extra").classList.remove("hidden"); $("disc-extra").dataset.inited="";
+  loadDiscover(true);
+};
+$("disc-tab-cat").onclick=()=>{
+  $("disc-tab-cat").classList.add("on"); $("disc-tab-rank").classList.remove("on");
+  $("disc-extra").classList.add("hidden");
+  loadDiscover(true); // 简化：分类与榜单共用数据
+};
+
+/* ===================== 书库（v1.1.1：删除榜单tab，保留分类 + 搜索合并）===================== */
+function renderCatFilters(filters){
+  const box=$("cat-filters"); box.innerHTML="";
+  const sel=(opts,cur,cb)=>{
+    const s=el("select");
+    opts.forEach(o=>{ const op=el("option","",o[1]); op.value=o[0];
+      if(String(o[0])===String(cur)) op.selected=true; s.appendChild(op); });
+    s.onchange=()=>cb(s.value); return s;
+  };
+  const cats=nArr(filters.categories);
+  if(cats.length>0){
+    box.appendChild(sel(cats.map(c=>[nInt(c.id,""),nStr(c.name,"")]).concat([["","全部分类"]]), S.catId,
+      v=>{ S.catId=(v===""?"":nInt(v,2)); S.typeId=""; refreshFilters(); loadLib(true); }));
+    const curCat=cats.find(c=>nInt(c.id,"")===S.catId)||null;
+    if(curCat){
+      const types=nArr(curCat.types);
+      box.appendChild(sel(types.map(t=>[nInt(t.id,""),nStr(t.name,"")]).concat([["","全部类型"]]), S.typeId,
+        v=>{ S.typeId=(v===""?"":nInt(v,"")); loadLib(true); }));
+    }
+  }
+  box.appendChild(sel(nArr(filters.statuses).map(x=>[nInt(x.key,""),nStr(x.name,"")]).concat([["","全部状态"]]), S.status,
+    v=>{ S.status=(v===""?"":nInt(v,"")); loadLib(true); }));
+  box.appendChild(sel(nArr(filters.sorts).map(x=>[nStr(x.key,""),nStr(x.name,"")]).concat([["","comprehensive"]]), S.sort,
+    v=>{ S.sort=v||"comprehensive"; loadLib(true); }));
+}
+function refreshFilters(){ api("filters").then(renderCatFilters).catch(()=>{}); }
+// v1.1.13 需求1：书库列表按「当前音源」分派——每个源加载自己的分类页。
+//  · tingyou  → 站点分类（#cat-filters 下拉 + /api/category）
+//  · yitingshu → 站点分类页（#lib-cats 9 类 + /msrc/list 实时抓 /yi/{cat}-{page}.html）
+//  · bili     → 无分类接口，明确降级为可浏览的默认榜单 + 「暂无分类浏览」提示
+async function loadLib(reset){
+  // v1.1.13 需求1：分类页会连打两个上游请求（分类表 + 分类书单，后者含服务端 5xx 重试），
+  // 单次最坏可到 40s+。旧实现裸 `if(S.loading) return` 有两个真实缺陷：
+  //  ① 某次上游挂起即永久锁死书库页（之后切音源/点分类全被吞，界面停在旧卡片）；
+  //  ② 切换音源的请求会被「上一源在途请求」吞掉 —— 用户点了另一个源，页面却仍是旧源的书单。
+  // 故改为「代际接管」：每次发起都自增 libGen，只有最后一代允许写界面；旧一代的结果直接丢弃。
+  const gen=(S.libGen||0)+1; S.libGen=gen;
+  S.loading=true; S.loadingAt=Date.now();
+  const grid=$("lib-grid"), more=$("lib-more"), m=$("lib-msg");
+  if(reset){ S.page=1; S.items=[]; grid.innerHTML=""; m.classList.add("hidden"); more.classList.add("hidden"); }
+  more.textContent="加载中…";
+  // 分类行的显隐由音源决定（见 paintLibSrcUI）
+  paintLibSrcUI();
+  try{
+    if(S.qSrc==="yitingshu") await loadLibYts(reset);
+    else if(S.qSrc==="bili") await loadLibBili(reset);
+    else await loadLibTingyou();
+  }catch(e){
+    if(S.libGen===gen){ msg(m, e.message, true); more.classList.add("hidden"); }
+  }
+  // 只有最后一代负责收尾（旧一代被新一代接管后不得清 loading/改写结果）
+  if(S.libGen===gen){ S.loading=false; S.loadingAt=0; }
+}
+// 音源相关的 UI：谁显示分类下拉、谁显示分类药丸、谁显示降级说明
+function paintLibSrcUI(){
+  const isTy=S.qSrc==="tingyou", isYts=S.qSrc==="yitingshu", isBili=S.qSrc==="bili";
+  const cf=$("cat-filters"); if(cf) cf.classList.toggle("hidden", !isTy);
+  const cats=$("lib-cats"); if(cats) cats.classList.toggle("hidden", !isYts);
+  const note=$("lib-src-note");
+  if(note){
+    if(isBili){
+      note.textContent=nStr(S.biliNote,"该音源暂无分类浏览，已展示默认榜单");
+      note.classList.remove("hidden");
+    } else {
+      note.textContent=""; note.classList.add("hidden");
+    }
+  }
+}
+// 听友FM：站点分类（沿用 v1.1.1 起的 /api/filters + /api/category）
+async function loadLibTingyou(){
+  const grid=$("lib-grid"), more=$("lib-more"), m=$("lib-msg");
+  let qs="page="+S.page;
+  if(S.catId!=null&&S.catId!=="") qs+="&cat_id="+S.catId;
+  if(S.typeId!=null&&S.typeId!=="") qs+="&type_id="+S.typeId;
+  if(S.status!==""&&S.status!=null) qs+="&status="+S.status;
+  qs+="&sort="+encodeURIComponent(S.sort||"comprehensive");
+  const resp=await api("category?"+qs);
+  S.hasMore=(nInt(resp.pages,null)!=null? S.page<nInt(resp.pages,1) : nArr(resp.data).length>0);
+  S.items=S.items.concat(nArr(resp.data));
+  fillGrid(grid, resp.data);
+  if(S.items.length===0) msg(m,"没有更多内容了");
+  if(S.hasMore){ S.page++; more.classList.remove("hidden"); more.textContent="加载更多"; }
+  else more.classList.add("hidden");
+}
+// 易听书：分类表 → 分类书单（每页 30 条，分页取站点 <span class="num">当前/总页</span>）
+function renderLibCats(){
+  const box=$("lib-cats"); if(!box) return;
+  const cats=nArr(S.ytsCats);
+  box.innerHTML="";
+  cats.forEach(c=>{
+    const b=el("button",null,nStr(c.name,String(c.id)));
+    b.type="button"; b.dataset.cat=String(c.id);
+    if(nInt(c.id,0)===nInt(S.ytsCat,1)) b.classList.add("on");
+    b.onclick=()=>{
+      S.ytsCat=nInt(c.id,1); S.items=[]; S.ytsPage=1;
+      renderLibCats(); loadLib(true);
+    };
+    box.appendChild(b);
+  });
+  box.classList.toggle("hidden", S.qSrc!=="yitingshu");
+}
+async function loadLibYts(reset){
+  const grid=$("lib-grid"), more=$("lib-more"), m=$("lib-msg");
+  if(reset){ S.ytsPage=1; S.items=[]; S.ytsPages=0; }
+  if(!S.ytsCats||!S.ytsCats.length){
+    const cj=await jgetFull("/msrc/cats?src=yitingshu");
+    S.ytsCats=nArr(cj.cats);
+    if(!S.ytsCats.length){ msg(m, nStr(cj.detail,"该音源暂无分类浏览"), true); more.classList.add("hidden"); return; }
+    if(!nInt(S.ytsCat,0)) S.ytsCat=nInt(cj.defaultCat,1);
+  }
+  renderLibCats();
+  const rj=await jgetFull("/msrc/list?src=yitingshu&cat="+nInt(S.ytsCat,1)+"&page="+nInt(S.ytsPage,1));
+  if(nArr(rj.items).length===0 && nStr(rj.detail,"")){
+    msg(m, nStr(rj.detail,"该分类暂时没有内容"), true); more.classList.add("hidden"); return;
+  }
+  const items=nArr(rj.items).map(it=>msrcItemToCard(it,"yitingshu"));
+  S.ytsPages=nInt(rj.pages,0);
+  S.items=S.items.concat(items);
+  fillGrid(grid, items);
+  S.hasMore=nBool(rj.hasMore,false) && nInt(S.ytsPage,1)<S.ytsPages;
+  if(S.items.length===0) msg(m,"没有更多内容了");
+  if(S.hasMore){ S.ytsPage=nInt(S.ytsPage,1)+1; more.classList.remove("hidden"); more.textContent="加载更多"; }
+  else more.classList.add("hidden");
+}
+// B站：无分类接口 → 明确降级（可浏览的默认榜单 + 提示），不阻塞其它源
+async function loadLibBili(reset){
+  const grid=$("lib-grid"), more=$("lib-more"), m=$("lib-msg");
+  const rj=await jgetFull("/bili/list");
+  S.biliDegraded=true;
+  S.biliNote=nStr(rj.note,"该音源暂无分类浏览，已展示默认榜单");
+  paintLibSrcUI();
+  if(nArr(rj.items).length===0){
+    msg(m, nStr(rj.detail,S.biliNote), true); more.classList.add("hidden"); return;
+  }
+  const items=nArr(rj.items).map(it=>biliItemToCard(it));
+  S.items=S.items.concat(items);
+  fillGrid(grid, items);
+  S.hasMore=nBool(rj.hasMore,false);
+  if(S.items.length===0) msg(m,"没有更多内容了");
+  if(S.hasMore){ more.classList.remove("hidden"); more.textContent="加载更多"; }
+  else more.classList.add("hidden");
+}
+$("lib-more").onclick=()=>loadLib(false);
+
+/* ===================== 搜索 ===================== */
+async function doSearch(reset){
+  if(S.qLoading) return; S.qLoading=true;
+  const settings=getSettings();
+  // v1.1.0-fix：搜索前检查当前音源是否启用，若禁用自动切至第一个可用音源
+  if(settings.sources[S.qSrc]===false){ // v1.1.3：undefined 视为启用（兼容旧存量 settings）
+    const firstEnabled=Object.keys(settings.sources).find(k=>settings.sources[k]);
+    if(firstEnabled){ S.qSrc=firstEnabled; }
+    // 同步 UI pills
+    document.querySelectorAll("#src-pills button").forEach(b=>{
+      b.classList.toggle("on", b.dataset.src===S.qSrc);
+    });
+  }
+  const q=$("q").value.trim();
+  if(!q){ msg($("search-msg"),"请输入关键词",false); S.qLoading=false; return; }
+  const grid=$("search-grid"), more=$("search-more"), m=$("search-msg");
+  if(reset||q!==S.q){ S.q=q; S.qPage=1; S.qItems=[]; grid.innerHTML=""; m.classList.add("hidden"); more.classList.add("hidden"); }
+  try{
+    let list=[];
+    if(S.qSrc==="tingyou"){
+      const resp=await api("search",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({keyword:S.q,page:S.qPage})});
+      list=nArr(resp.results);
+      S.qItems=S.qItems.concat(list);
+      S.qHasMore=nBool(resp.has_more, S.qPage<nInt(resp.total,1));
+    } else if(S.qSrc==="bili"){
+      // v1.1.3：B站搜索（api.bilibili.com，经本地代理带 buvid3 预热 + WBI 签名）
+      const resp=await jget("/bili/search?q="+encodeURIComponent(S.q)+"&page="+nInt(S.qPage,1));
+      list=nArr(resp.items).map(it=>biliItemToCard(it));
+      S.qItems=S.qItems.concat(list);
+      S.qHasMore=nBool(resp.hasMore,false);
+    } else {
+      const resp=await jget("/msrc/search?src="+encodeURIComponent(S.qSrc)+"&q="+encodeURIComponent(S.q));
+      list=nArr(resp.items).map(it=>msrcItemToCard(it,S.qSrc));
+      S.qItems=S.qItems.concat(list);
+      S.qHasMore=false;
+    }
+    fillGrid(grid, list);
+    if(S.qItems.length===0) msg(m,"没有找到「"+S.q+"」相关内容");
+    if(S.qHasMore){ S.qPage++; more.classList.remove("hidden"); } else more.classList.add("hidden");
+  }catch(e){
+    msg(m,e.message,true);
+    more.classList.add("hidden");
+  }
+  S.qLoading=false;
+}
+$("go-search").onclick=()=>doSearch(true);
+$("search-more").onclick=()=>doSearch(false);
+$("q").addEventListener("keydown",e=>{ if(e.key==="Enter") doSearch(true); });
+document.querySelectorAll("#src-pills button").forEach(b=>{
+  b.onclick=()=>{
+    document.querySelectorAll("#src-pills button").forEach(x=>x.classList.remove("on"));
+    b.classList.add("on");
+    S.qSrc=b.dataset.src||"tingyou";
+    if(S.q) doSearch(true);
+  };
+});
+
+
+/* v1.1.1：书库页面搜索事件绑定 */
+$("lib-go-search").onclick=()=>doLibSearch(true);
+$("lib-q").addEventListener("keydown",e=>{ if(e.key==="Enter") doLibSearch(true); });
+// v1.1.13 需求1：选择哪个音源就加载哪个音源的分类页面（并记住选择 → tpc_settings.lastSrc）。
+// 用户若想按关键词搜某个源，仍在搜索框里发起（搜索沿用同一个 S.qSrc）。
+function setLibSrc(src, opts){
+  const want=nStr(src,"tingyou")||"tingyou";
+  // 停用的音源不可选（与搜索页判定同口径：undefined 视为启用）
+  const st=getSettings();
+  if(st.sources[want]===false){ toast("「"+(SRC_NAME[want]||want)+"」已在设置中停用"); return false; }
+  S.qSrc=want;
+  // 记住选择：与倍速同机制，写进 tpc_settings.lastSrc（重启由 init 恢复）
+  const s2=getSettings();
+  if(s2.lastSrc!==want){ s2.lastSrc=want; saveSettings(s2); }
+  syncSrcPills();
+  loadLib(true);
+  return true;
+}
+// 两处音源药丸（书库 / 搜索）的选中态与 S.qSrc 保持同步
+function syncSrcPills(){
+  ["#lib-src-pills","#src-pills"].forEach(sel=>{
+    document.querySelectorAll(sel+" button").forEach(b=>b.classList.toggle("on", b.dataset.src===S.qSrc));
+  });
+}
+document.querySelectorAll("#lib-src-pills button").forEach(b=>{
+  b.onclick=()=>setLibSrc(b.dataset.src||"tingyou");
+});
+/* v1.1.3：书库页搜索历史记录（localStorage，沿用 tpc_ 前缀 key 约定） */
+const LIB_HIST_KEY="tpc_libsearch_hist";
+const LIB_HIST_MAX=20;
+function libHistGet(){
+  const a=lsGet(LIB_HIST_KEY,[]);
+  return Array.isArray(a)?a.filter(x=>typeof x==="string"&&x):[];
+}
+function libHistAdd(q){
+  if(!q) return;                      // 空关键词不记录
+  let a=libHistGet().filter(x=>x!==q); // 去重：旧位置移除后置顶
+  a.unshift(q);
+  if(a.length>LIB_HIST_MAX) a=a.slice(0,LIB_HIST_MAX); // 上限 20，超出淘汰最旧
+  lsSet(LIB_HIST_KEY,a);
+}
+function libHistClear(){ lsSet(LIB_HIST_KEY,[]); }
+function libHistRender(){
+  const box=$("lib-hist"); if(!box) return;
+  const items=libHistGet();
+  if(!items.length){ box.classList.add("hidden"); box.innerHTML=""; return; }
+  box.innerHTML="";
+  const head=el("div","lh-head");
+  head.appendChild(el("span",null,"搜索历史"));
+  const clearBtn=el("button","lh-clear","清空历史");
+  clearBtn.type="button";
+  clearBtn.onclick=()=>{ libHistClear(); libHistRender(); toast("已清空搜索历史"); };
+  head.appendChild(clearBtn);
+  box.appendChild(head);
+  items.forEach(w=>{
+    const b=el("button","lh-item",w); b.type="button";
+    b.onclick=()=>{ $("lib-q").value=w; hideLibHist(); doLibSearch(true); };
+    box.appendChild(b);
+  });
+  box.classList.remove("hidden");
+}
+function showLibHist(){ if(libHistGet().length) libHistRender(); } // 历史为空不显示
+function hideLibHist(){ const box=$("lib-hist"); if(box) box.classList.add("hidden"); }
+["focus","click"].forEach(ev=>$("lib-q").addEventListener(ev,showLibHist));
+$("lib-q").addEventListener("keydown",e=>{ if(e.key==="Escape") hideLibHist(); });
+$("lib-q").addEventListener("blur",hideLibHist);
+// mousedown 先于 blur：阻止默认行为，保证点击历史条目/清空按钮时输入框不失焦、点击仍生效
+$("lib-hist").addEventListener("mousedown",e=>{ e.preventDefault(); });
+// 点击下拉层外部区域收起（document 级关闭；点搜索框本身不收起，由 showLibHist 保持）
+document.addEventListener("click",e=>{
+  const box=$("lib-hist");
+  if(box && !box.classList.contains("hidden") && !box.contains(e.target) && e.target!==$("lib-q")) hideLibHist();
+});
+async function doLibSearch(reset){
+  const q=$("lib-q").value.trim();
+  if(!q){ toast("请输入关键词"); return; }
+  S.q=q;
+  libHistAdd(q);   // 搜索发起时记录历史
+  hideLibHist();   // 搜索执行后收起下拉层
+  // 切换到搜索视图执行搜索（复用已有逻辑）
+  switchView('search');
+  $("q").value=q;
+  document.querySelectorAll("#src-pills button").forEach(x=>x.classList.toggle("on", x.dataset.src===S.qSrc));
+  await doSearch(true);
+}
+// （v1.1.7：原第三音源的反爬验证按钮、IPC 验证函数已随源移除）
+
+/* ===================== 收藏 / 历史（v2 schema）===================== */
+function favs(){ const v=lsGet(NEW_KEYS.favs,null); return Array.isArray(v)?v:[]; }
+function isFavKey(key){ const k=String(key); return favs().some(x=>String(fixLegacyKey(x,"id"))===k); }
+function toggleFav(album){
+  const key=albumKeyOf(album); let f=favs();
+  if(f.some(x=>String(fixLegacyKey(x,"id"))===String(key))){ f=f.filter(x=>String(fixLegacyKey(x,"id"))!==String(key)); toast("已取消收藏"); }
+  else{
+    const isMsrc=!!(album.source&&album.source!=="tingyou");
+    f.unshift({key:key, id:nInt(album.id,0), title:nStr(album.title,""), author:nStr(album.author,""),
+      cover_url:nStr(album.cover_url,""), source:isMsrc?album.source:"", path:isMsrc?nStr(album.detailPath||album.path||""):""});
+    toast("已收藏");
+  }
+  lsSet(NEW_KEYS.favs, f.slice(0,200));
+  // v1.1.13 M1：收藏变更入同步 outbox（upsert / delete 墓碑）
+  try{ CloudSync.onFavChanged(album, key, f.some(x=>String(fixLegacyKey(x,"id"))===String(key))); }catch(e){}
+  try{ renderFavs(); }catch(e){}
+  try{ renderDetailOps(); }catch(e){}
+  try{ syncMiniFav(); }catch(e){}
+  try{ publishPlayState(true); }catch(e){}
+}
+function removeFavAt(i, entryKey){
+  // v1.1.5 需求2：删除收藏——按渲染下标优先（支持同 key 重复收藏逐条删，只删点的那张卡）；
+  // 下标与数据失配时回退按 key 匹配删第一条。key 比较走 fixLegacyKey，兼容存量 v2 收藏数据。
+  const list=favs();
+  let pos=-1;
+  if(i>=0 && i<list.length && String(fixLegacyKey(list[i],"id"))===String(entryKey)) pos=i;
+  else pos=list.findIndex(x=>String(fixLegacyKey(x,"id"))===String(entryKey));
+  if(pos<0) return false;
+  const removed=list[pos];
+  list.splice(pos,1);
+  lsSet(NEW_KEYS.favs,list);
+  // v1.1.13 M1：删除收藏 → 云端墓碑（90 天软删除，另一端 pull 到 deleted 后本地移除，不复活）
+  try{ CloudSync.onFavDeleted(removed||{key:entryKey}); }catch(e){}
+  return true;
+}
+function renderFavs(){
+  const grid=$("fav-grid"), m=$("fav-msg"); grid.innerHTML="";
+  const f=favs();
+  if(f.length===0){ msg(m,"收藏是空的：在专辑详情页点「收藏」"); return; }
+  // v1.1.5 需求2：每张卡片右上角悬浮删除按钮（悬停浮现），点击弹 confirm 确认防误删；
+  // 确认后删数据 + 即时重渲染（空态由上方 msg 分支给出）。
+  f.forEach((a,i)=>{
+    const wrap=el("div","favwrap");
+    wrap.appendChild(cardOf(a));
+    const key=String(fixLegacyKey(a,"id"));
+    const del=el("button","favdel"); del.type="button";
+    del.title="删除这条收藏"; del.setAttribute("aria-label","删除收藏");
+    del.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><line x1="6.5" y1="6.5" x2="17.5" y2="17.5"/><line x1="17.5" y1="6.5" x2="6.5" y2="17.5"/></svg>';
+    del.onclick=(ev)=>{
+      ev.stopPropagation();
+      if(!confirm("删除收藏《"+nStr(a.title,"未命名")+"》？")) return;
+      removeFavAt(i,key);
+      renderFavs();
+      toast("已删除收藏");
+    };
+    wrap.appendChild(del);
+    grid.appendChild(wrap);
+  });
+}
+function histMap(){
+  const v=lsGet(NEW_KEYS.hist,null);
+  if(!v||typeof v!=="object") return {};
+  // v1.1.4-fix：存量主源历史的坏 key 形如 "undefined:0"（旧版未盖章专辑键），按 albumId 修复
+  const out={}; let changed=false;
+  Object.keys(v).forEach(k=>{
+    const e=v[k]||{}; const nk=fixLegacyKey(e,"albumId")||k;
+    if(nk!==k){ changed=true; e.key=nk; }
+    out[nk]=e;
+  });
+  if(changed) lsSet(NEW_KEYS.hist,out);
+  return out;
+}
+function saveHist(entry){ const h=histMap(); h[String(entry.key)]=entry; lsSet(NEW_KEYS.hist,h);
+  // v1.1.13 M1：播放进度入同步 outbox（30s 节流；暂停/切集等时机随 saveHist 自然触发）
+  try{ CloudSync.onHistSaved(entry); }catch(e){} }
+function histOf(key){ return histMap()[String(key)]||null; }
+function renderHist(){
+  const box=$("hist-list"), m=$("hist-msg"); box.innerHTML="";
+  const list=Object.values(histMap()).sort((a,b)=>nInt(b.updatedAt,0)-nInt(a.updatedAt,0)).slice(0,100);
+  if(list.length===0){ msg(m,"还没有播放记录"); return; }
+  list.forEach(h=>{
+    const row=el("div","hrow");
+    const isMsrc=!!(h.source&&h.source!=="tingyou");
+    const cover=coverUrlFor({source:h.source||"tingyou", cover_url:nStr(h.cover_url,"")});
+    if(cover) row.appendChild(Object.assign(el("img"),{src:cover,onerror:function(){this.style.display="none"}}));
+    const body=el("div","body");
+    body.appendChild(el("div","t",nStr(h.title,"")+(isMsrc&&h.source?"（"+(SRC_NAME[h.source]||h.source)+"）":"")));
+    const pos=nInt(h.position,0), dur=nInt(h.duration,0);
+    body.appendChild(el("div","s","第"+nInt(h.chapterIndex,0)+"集 "+nStr(h.chapterTitle,"")+(dur>0?" ｜ 已播 "+fmtTime(pos)+"/"+fmtTime(dur)+"（"+Math.floor(pos/dur*100)+"%）":"")));
+    row.appendChild(body);
+    const play=el("button","btn","续播");
+    // v1.1.1-fix P2-4：续播直接调用 playChapter 并传入上次位置（resumeAt），
+    // 不再依赖从未被消费的 playResume 全局变量；msrc 源的 bookId 从历史 key（source:bookId）恢复。
+    play.onclick=()=>{
+      // 历史里 tingyou 条目的 source 存空串，重建 album 时归一化为 "tingyou"，保证 albumKeyOf 与原 key 一致
+      const src=nStr(h.source,"")||"tingyou";
+      const album={source:src, id:nInt(h.albumId,0), bookId:0,
+        path:nStr(h.path,""), detailPath:nStr(h.path,""),
+        title:nStr(h.title,""), cover_url:nStr(h.cover_url,"")};
+      if(src){
+        const km=String(h.key||"").split(":");
+        if(km.length>1 && isFinite(Number(km[1]))){ album.bookId=Math.trunc(Number(km[1])); album.id=album.bookId; }
+      }
+      playChapter(album, nInt(h.chapterIndex,1), nInt(h.position,0));
+      if(DETAIL && albumKeyOf(DETAIL.album&&DETAIL.album)===albumKeyOf(album)) switchView('detail');
+    };
+    const del=el("button","btn ghost","删除"); del.onclick=()=>{ const hm=histMap(); delete hm[String(h.key)]; lsSet(NEW_KEYS.hist,hm); renderHist(); };
+    row.appendChild(play); row.appendChild(del); box.appendChild(row);
+  });
+}
+
+/* ===================== 设置页 ===================== */
+function renderSettings(){
+  const s=getSettings();
+  // v1.1.13 需求3：外观分区回显（三态如实回显：深色 / 浅色 / 跟随系统）
+  applyThemeUI(s.theme);
+  // v1.1.11 需求1：开关回显（默认开；只有显式 false 才算关）
+  const rb=$("set-resume"); if(rb) rb.checked=(s.resumeBar!==false);
+  // v1.1.11 返修：系统代理开关回显（默认开；只有显式 false 才算关）
+  const sp=$("set-proxy"); if(sp) sp.checked=(s.useSystemProxy!==false);
+  const list=$("src-list"); list.innerHTML="";
+  UI_SRC_KEYS.forEach(src=>{ // v1.1.7-fix P1：与互锁计数同源（UI_SRC_KEYS）；v1.1.8 起为 3 源
+    const item=el("div","source-item");
+    item.appendChild(el("span","si-name",SRC_NAME[src]||src));
+    if(src==="bili"||src==="yitingshu") item.appendChild(el("span","si-badge","新"));
+    const sw=el("button","btn ghost");
+    const on=s.sources[src]!==false; // v1.1.3：undefined 视为启用
+    sw.textContent=on?"已启用":"已停用";
+    sw.onclick=()=>{
+      // v1.1.0-fix：音源互锁——仅剩一个启用时禁止关闭
+      // v1.1.7-fix P1：计数口径 = UI 可见键（UI_SRC_KEYS），不是 sources 全量键。
+      // 用 Object.values(s.sources) 全量计数会把不可见的遗留键也算成启用源，
+      // 关到最后一个可见源时 count 仍 >1，互锁永不触发（质检实测打穿路径）。
+      const enabledCount=UI_SRC_KEYS.filter(k=>s.sources[k]!==false).length;
+      if(on && enabledCount<=1){
+        toast("至少保留一个音源");
+        return;
+      }
+      s.sources[src]=!on;
+      saveSettings(s);
+      renderSettings();
+    };
+    item.appendChild(sw);
+    list.appendChild(item);
+  });
+}
+// v1.1.13 需求3：主题的唯一入口 = 设置 → 外观（侧边栏深/浅切换已删除）。
+// 持久化行为不变（仍然写 tpc_settings.theme），auto 保存原值并即时解析出生效主题。
+$("set-theme").onchange=(e)=>{ const s=getSettings(); s.theme=e.target.value; saveSettings(s); applyTheme(s.theme);
+  // v1.1.13 M1：主题设置同步（theme：dark/light/auto）
+  try{ CloudSync.onSettingChanged("theme",e.target.value); }catch(e){} };
+$("clear-favs").onclick=()=>{ if(confirm("确认清空所有收藏？")){ lsSet(NEW_KEYS.favs,[]); renderFavs(); toast("已清空收藏"); } };
+$("clear-hist").onclick=()=>{ if(confirm("确认清空所有历史？")){ lsSet(NEW_KEYS.hist,{}); renderHist(); toast("已清空历史"); } };
+$("reset-all").onclick=()=>{
+  if(confirm("确认重置全部设置？收藏和历史不会被清除。")){
+    const s=getSettings();
+    s.theme="dark"; s.vol=1; s.rate=1; s.lastSrc="tingyou";
+    s.sources={tingyou:true,bili:true,yitingshu:true};
+    s.resumeBar=true; // v1.1.11：重置也回到默认开
+    s.useSystemProxy=true; // v1.1.11 返修：重置也回到默认开（自动探测系统代理）
+    saveSettings(s); applyTheme("dark"); renderSettings(); toast("已重置");
+  }
+};
+
+/* ===================== v1.1.11 需求1：启动显示上次播放（开关）===================== */
+$("set-resume").onchange=(e)=>{
+  const s=getSettings();
+  s.resumeBar=!!e.target.checked;
+  saveSettings(s);
+  // 关掉时不隐藏「当前正在显示」的播放条——那是本次会话已恢复的条，直接藏会让用户以为崩了。
+  // 只在下次启动生效（验收 E3 口径：开关关闭后重启 → hidden）。
+  toast(s.resumeBar?"启动时显示上次播放：已开启":"启动时显示上次播放：已关闭（重启后生效）");
+};
+
+/* ===================== v1.1.11 返修：使用系统代理（开关）===================== */
+$("set-proxy").onchange=(e)=>{
+  const s=getSettings();
+  s.useSystemProxy=!!e.target.checked;
+  saveSettings(s);
+  syncProxySetting(s.useSystemProxy);
+  toast(s.useSystemProxy?"使用系统代理：已开启（自动读取系统代理）":"使用系统代理：已关闭（直连上游）");
+};
+
+/* ===================== v1.1.11 需求2：网络诊断 ===================== */
+// 一键逐源探测（听友FM / 易听书 / B站），显示 状态 / 耗时 / 失败原因。
+// 目的是让用户实机分清「某个源挂了」还是「整个网络不通」——后者三个源会一起失败。
+let diagRunning=false;
+function diagStText(x){ return x.ok?"通":"不通"; }
+function renderDiag(out){
+  const box=$("net-diag-out"); if(!box) return;
+  box.innerHTML="";
+  const v=el("div","diag-verdict "+(out.verdict==="all-ok"?"ok":(out.verdict==="no-network"?"bad":"mid")),
+    nStr(out.verdictText,"诊断完成"));
+  box.appendChild(v);
+  nArr(out.sources).forEach(s=>{
+    const row=el("div","diag-row");
+    row.dataset.src=nStr(s.id,"");
+    row.dataset.ok=s.ok?"1":"0";
+    row.appendChild(el("span","dg-name",nStr(s.name,nStr(s.id,""))));
+    row.appendChild(el("span","dg-st "+(s.ok?"ok":"bad"),diagStText(s)));
+    row.appendChild(el("span","dg-ms",nInt(s.ms,0)+"ms"));
+    const reason=s.ok
+      ? ("HTTP "+nInt(s.httpStatus,0))
+      : (nStr(s.reason,"失败")+(nStr(s.errorStage,"")?"（阶段："+nStr(s.errorStage,"")+"）":""));
+    row.appendChild(el("span","dg-reason",reason));
+    box.appendChild(row);
+  });
+  // v1.1.11 返修：把「这次诊断到底走没走代理 / 代理是谁」明示出来
+  const pxOn=out.proxyActive===true;
+  const pxRow=el("div","diag-row diag-proxy");
+  pxRow.dataset.proxy=pxOn?"1":"0";
+  pxRow.dataset.proxyUrl=nStr(out.proxyUrl,"");
+  pxRow.appendChild(el("span","dg-name","系统代理"));
+  pxRow.appendChild(el("span","dg-st "+(pxOn?"ok":"mid"),pxOn?"已接管":"未接管"));
+  pxRow.appendChild(el("span","dg-ms",pxOn?nStr(out.proxyUrl,""):(out.useSystemProxy===false?"已在设置中关闭":"未探测到代理")));
+  pxRow.appendChild(el("span","dg-reason",pxOn?nStr(out.proxyMode,""):"直连"));
+  box.appendChild(pxRow);
+  // v1.1.11 P2：代理相关的「已按安全策略跳过/已忽略」事实必须让用户看见，
+  // 否则用户会以为程序读到了系统代理却「没生效」是 bug。
+  nArr(out.proxyNotes).forEach(t=>{
+    if(nStr(t,"")) box.appendChild(el("div","diag-note",nStr(t,"")));
+  });
+  if(nStr(out.hint,"")) box.appendChild(el("div","diag-hint",nStr(out.hint,"")));
+}
+
+// v1.1.11 返修：把设置里的开关同步给本地服务（同一进程，改完立刻生效，不必重启）
+async function syncProxySetting(on){
+  try{
+    const r=await fetch("/proxy/state?enabled="+(on?"1":"0"));
+    return await r.json();
+  }catch(e){ return null; }
+}
+async function runNetDiag(btn){
+  const box=$("net-diag-out");
+  if(diagRunning) return null;
+  diagRunning=true;
+  const b=btn||$("net-diag");
+  const old=b?b.textContent:"";
+  if(b){ b.disabled=true; b.textContent="诊断中…"; }
+  if(box){ box.innerHTML=""; box.appendChild(el("div","diag-hint","正在逐源测试…")); }
+  try{
+    const out=await jgetFull("/diag");
+    renderDiag(out);
+    return out;
+  }catch(e){
+    if(box){
+      box.innerHTML="";
+      box.appendChild(el("div","diag-verdict bad","诊断失败：本地代理未响应"));
+      box.appendChild(el("div","diag-hint","本地 127.0.0.1 代理不可达（"+(e&&e.message)+"）。请重启程序后再试。"));
+    }
+    return null;
+  }finally{
+    diagRunning=false;
+    if(b){ b.disabled=false; b.textContent=old||"开始诊断"; }
+  }
+}
+$("net-diag").onclick=()=>{ runNetDiag($("net-diag")); };
+
+/* ===================== 专辑详情 ===================== */
+let DETAIL=null; let playResume=0, pendingResumeAlbum=null;
+// v1.1.11 需求2：详情加载失败的统一呈现——错误框 + 可操作建议 + 「重试」按钮。
+// 用户实机报的「打开任何书籍都显示 上游连接失败:上游超时」走的就是这里：
+// 主提示保留原文，下面一行给出「检查网络/代理，或用网络诊断」，再给一个重发原请求的按钮。
+function showDetailFail(prefix, e, retryFn){
+  const body=$("d-body"); if(!body) return;
+  body.innerHTML="";
+  const p=failParts(prefix, e&&e.body, e&&e.message);
+  const box=el("div","errbox",p.main);
+  if(p.advice) box.appendChild(el("div","eb-sugg",p.advice));
+  if(p.retry){
+    const b=el("button","eb-retry","重试");
+    b.type="button";
+    b.onclick=()=>{ try{ b.disabled=true; b.textContent="重试中…"; }catch(_){}; try{ retryFn&&retryFn(); }catch(_){} };
+    box.appendChild(b);
+  }
+  body.appendChild(box);
+}
+async function openDetail(id){
+  if(id==null){ toast("数据异常：专辑缺少 id"); return; }
+  const body=$("d-body"); body.innerHTML="";
+  body.appendChild(el("div","empty","加载中…"));
+  switchView('detail');
+  let album=null, chapters=null;
+  try{ album=normalizeMainAlbum(await api("album/"+id), id); }
+  catch(e){ showDetailFail("专辑加载失败", e, ()=>openDetail(id)); return; }
+  try{ const cr=await api("chapters/"+id); chapters=nArr(cr.chapters); }catch(e){ chapters=[]; }
+  renderDetailBody(album, chapters);
+}
+async function openMsrcDetail(src, path){
+  if(!MSRC_IDS.includes(src)){ toast("数据异常：未知音源"); return; }
+  if(!path||typeof path!=="string"||!path.startsWith("/")||path.includes("..")){ toast("数据异常：详情路径缺失"); return; }
+  const body=$("d-body"); body.innerHTML="";
+  body.appendChild(el("div","empty","加载中…"));
+  switchView('detail');
+  let d=null;
+  try{ d=await jgetFull("/msrc/detail?src="+encodeURIComponent(src)+"&path="+encodeURIComponent(path)); }
+  catch(e){ showDetailFail("专辑加载失败", e, ()=>openMsrcDetail(src, path)); return; }
+  if(!d){ body.innerHTML=""; body.appendChild(el("div","errbox","专辑加载失败：数据为空")); return; }
+  // 服务端把上游失败包成 200 + {detail, chapters:[], errorCode, detailSuggestion}，这里同样给建议与重试。
+  // 判定条件收紧到「章节为空 + detail 像失败原因」，避免把「真的没有章节」的书误判成错误页。
+  if(nArr(d.chapters).length===0 && nStr(d.detail,"") && (nStr(d.errorStage,"")||/失败|超时|拦截|错误|不可达/.test(nStr(d.detail,"")))){
+    showDetailFail("专辑加载失败", {message:nStr(d.detail,""), body:d}, ()=>openMsrcDetail(src, path));
+    return;
+  }
+  const pm=path.match(/\/[a-z0-9]+\/(\d+)\.html/i);
+  const bookId=pm?nInt(pm[1],0):0;
+  const album={source:src, id:bookId, bookId:bookId, path:path, detailPath:path,
+    title:nStr(d.title,""), author:nStr(d.author,""), teller:nStr(d.teller,""),
+    cover_url:nStr(d.cover,""), count:nInt(d.count,0), synopsis:nStr(d.synopsis,""),
+    status:null, type:nStr(d.statusText,"")};
+  const chapters=nArr(d.chapters).map(c=>({index:nInt(c.page,0), title:nStr(c.title,"")}));
+  renderDetailBody(album, chapters);
+}
+// （v1.1.7：原第三音源的验证浮层、切源重载与详情打开函数已随源移除）
+async function openBiliDetail(bvid){
+  // v1.1.3：B站详情（分P列表）——/bili/detail?bvid=（对应 iOS BiliSource detail）
+  if(!bvid||typeof bvid!=="string"||!/^BV[0-9A-Za-z]{8,12}$/.test(bvid)){ toast("数据异常：视频 bvid 不合法"); return; }
+  const body=$("d-body"); body.innerHTML="";
+  body.appendChild(el("div","empty","加载中…"));
+  switchView('detail');
+  let d=null;
+  try{ d=await jgetFull("/bili/detail?bvid="+encodeURIComponent(bvid)); }
+  catch(e){ showDetailFail("专辑加载失败", e, ()=>openBiliDetail(bvid)); return; }
+  if(!d||!nStr(d.title,"")){
+    const msg=nStr(d&&d.detail,"数据为空");
+    showDetailFail("专辑加载失败", {message:msg, body:d}, ()=>openBiliDetail(bvid));
+    return;
+  }
+  const album={source:"bili", id:0, bookId:0, path:bvid, detailPath:bvid,
+    title:nStr(d.title,""), author:nStr(d.author,""), teller:nStr(d.teller,""),
+    cover_url:nStr(d.cover,""), count:nInt(d.count,0), synopsis:nStr(d.synopsis,""),
+    status:null, type:"视频分P"+(d.paid?"（含付费内容）":""), paid:!!d.paid};
+  const chapters=nArr(d.chapters).map(c=>({index:nInt(c.page,0), cid:nInt(c.cid,0), title:nStr(c.title,"")}));
+  renderDetailBody(album, chapters);
+}
+function renderDetailBody(album, chapters){
+  DETAIL={album:album, chapters:chapters};
+  try{ publishPlayState(); reportTrayState(); }catch(e){}
+  const body=$("d-body"); body.innerHTML="";
+  const wrap=el("div","dwrap");
+  // ---- 信息区（上部）：左侧竖向封面 + 右侧文本列（书名 / 作者 / 简介 / 操作）----
+  const left=el("div","dleft");
+  const lcol=el("div","dcol");
+  const isMsrc=!!(album.source&&album.source!=="tingyou");
+  const cover=coverUrlFor(album);
+  const canSwitch=MSRC_IDS.indexOf(album.source)>=0; // v1.1.5：bili 不走 /msrc 切换
+  if(cover) left.appendChild(Object.assign(el("img","dcov"),{src:cover}));
+  else left.appendChild(el("div","dcov","🎧"));
+  lcol.appendChild(el("h1","",nStr(album.title,"未命名")));
+  if(isMsrc&&canSwitch){
+    const srow=el("div","meta");
+    srow.appendChild(el("span","","音源："));
+    const sel=el("select"); sel.id="d-source"; sel.title="切换音源";
+    MSRC_IDS.forEach(id=>{ const op=el("option","",SRC_NAME[id]); op.value=id; if(id===album.source) op.selected=true; sel.appendChild(op); });
+    sel.onchange=()=>switchMsrcSrc(album, sel.value);
+    srow.appendChild(sel);
+    lcol.appendChild(srow);
+  }
+  const cnt=nInt(album.count,null);
+  lcol.appendChild(el("div","meta",nStr(album.author,"")+(nStr(album.teller,"")?(nStr(album.author,"")?" ｜ ":"")+"播音："+nStr(album.teller,""):"")+(cnt!=null?" ｜ 共"+cnt+"集":"")+(nStr(album.type,"")?" ｜ "+nStr(album.type,""):"")));
+  const desc=el("div","desc"); desc.textContent=nStr(album.synopsis,"暂无简介");
+  lcol.appendChild(desc);
+  const ops=el("div","ops"); ops.id="d-ops"; lcol.appendChild(ops);
+  left.appendChild(lcol);
+  wrap.appendChild(left);
+  // ---- 章节区（下部）：加粗标题条（章节列表 + 定位）+ 铺满宽度的章节条目区 ----
+  const right=el("div","dright");
+  // v1.1.5 需求1：章节列表头部——「定位」入口。定位/高亮复用 v1.1.4 的
+  // scrollDetailChToCur（专辑键归一化 + 滚到可视区中部 + 未渲染重试）与 .playing 双条件高亮，
+  // 不另写一套定位逻辑。无播放记录时按钮置灰（disabled）。
+  const chhead=el("div","chhead");
+  chhead.appendChild(el("span","chhead-t","章节列表（"+chapters.length+"）"));
+  const locBtn=el("button","ch-locate"); locBtn.id="d-locate"; locBtn.type="button";
+  locBtn.title="定位到正在播放的章节";
+  locBtn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><line x1="12" y1="2.6" x2="12" y2="5.6"/><line x1="12" y1="18.4" x2="12" y2="21.4"/><line x1="2.6" y1="12" x2="5.6" y2="12"/><line x1="18.4" y1="12" x2="21.4" y2="12"/></svg><span>定位</span>';
+  locBtn.onclick=locateToPlayingChapter;
+  chhead.appendChild(locBtn);
+  right.appendChild(chhead);
+  const chbox=el("div","chlist"); chbox.id="d-chlist";
+  if(chapters.length===0) chbox.appendChild(el("div","ch","暂无章节（或章节加载失败，可稍后重试）"));
+  chapters.forEach(ch=>{
+    const idx=nInt(ch.index,0);
+    const row=el("div","ch"+(S.cur&&albumKeyOf(S.cur.album)===albumKeyOf(album)&&S.cur.chapterIdx===idx?" playing":""));
+    row.dataset.ch=String(idx);   // v1.1.4-fix：给章节行带上序号，便于按序号定位（data-ch）
+    row.appendChild(el("span","idx","P"+idx));
+    row.appendChild(el("span","",nStr(ch.title,"第"+idx+"集")));
+    if(isMsrc&&isPaidCh(album,idx)) row.appendChild(el("span","badge","付费"));
+    const d=nInt(ch.duration,null); if(d!=null) row.appendChild(el("span","dur",fmtTime(d)));
+    row.onclick=()=>playChapter(album, idx);
+    chbox.appendChild(row);
+  });
+  right.appendChild(chbox);
+  wrap.appendChild(right); body.appendChild(wrap);
+  // v1.1.7 需求1：最右侧竖向「进度条」——按手绘示意跨整个详情内容区，
+  // 指示章节列表（详情页唯一可滚动区域）的滚动进度。滑块高度 = 可视比例，位置 = 滚动比例。
+  const prog=el("div","dprog"); prog.id="d-prog";
+  const thumb=el("div","dprog-thumb");
+  prog.appendChild(thumb); wrap.appendChild(prog);
+  chbox.addEventListener("scroll",updateDetailProgress);
+  updateDetailProgress();
+  renderDetailOps();
+  // v1.1.4-fix（问题2）：详情渲染完成后把章节列表定位到正在播放的章节
+  scheduleDetailScrollToCur(albumKeyOf(album));
+  updateDetailLocateBtn();
+}
+// v1.1.7：详情页竖向滚动进度条回显（章节列表为详情页唯一自滚动容器）。
+// 内容不满一屏（不可滚动）时滑块铺满轨道高度；章节列表缺失时隐藏轨道。
+function updateDetailProgress(){
+  const box=$("d-chlist"), thumb=document.querySelector("#d-prog .dprog-thumb"), prog=$("d-prog");
+  if(!prog||!thumb) return;
+  if(!box){ prog.style.display="none"; return; }
+  prog.style.display="";
+  const trackH=prog.clientHeight||0;
+  const sh=box.scrollHeight, chh=box.clientHeight;
+  if(!trackH) return;
+  if(!chh||sh<=chh+1){ thumb.style.top="0px"; thumb.style.height=trackH+"px"; return; }
+  const ratio=chh/sh;
+  const h=Math.max(18,Math.round(trackH*ratio));
+  const maxTop=Math.max(0,trackH-h);
+  const maxScroll=sh-chh;
+  const top=Math.round(maxTop*(Math.max(0,Math.min(maxScroll,box.scrollTop))/maxScroll));
+  thumb.style.height=h+"px";
+  thumb.style.top=top+"px";
+}
+window.addEventListener("resize",()=>{ try{ updateDetailProgress(); }catch(e){} });
+async function switchMsrcSrc(curAlbum, newSrc){
+  if(!newSrc||newSrc===curAlbum.source) return;
+  toast("正在切换到「"+(SRC_NAME[newSrc]||newSrc)+"」…");
+  try{
+    const kw=nStr(curAlbum.title,"");
+    if(newSrc==="bili"){
+      // v1.1.3：切到 B站——按书名搜视频，取第一条打开
+      const r=await jget("/bili/search?q="+encodeURIComponent(kw)+"&page=1");
+      const hit=nArr(r.items)[0];
+      if(!hit||!nStr(hit.bvid,"")){ toast("「B站」未收录此书"); return; }
+      openBiliDetail(nStr(hit.bvid,""));
+      return;
+    }
+    const r=await jget("/msrc/search?src="+encodeURIComponent(newSrc)+"&q="+encodeURIComponent(nStr(curAlbum.title,"")));
+    const hit=nArr(r.items).find(it=>nInt(it.bookId,0)===nInt(curAlbum.bookId,0));
+    if(!hit||!nStr(hit.detail,"")){ toast("「"+(SRC_NAME[newSrc]||newSrc)+"」未收录此书"); return; }
+    openMsrcDetail(newSrc, nStr(hit.detail,""));
+  }catch(e){ toast("切换失败："+e.message); }
+}
+function isPaidCh(album, page){ return !!paidSet[paidKey(album.source, nInt(album.bookId,0), page)]; }
+function renderDetailOps(){
+  const ops=$("d-ops"); if(!ops||!DETAIL) return;
+  ops.innerHTML="";
+  const key=albumKeyOf(DETAIL.album);
+  const fav=el("button","btn"+(isFavKey(key)?"":" ghost"), isFavKey(key)?"★ 已收藏":"☆ 收藏");
+  fav.onclick=()=>toggleFav(DETAIL.album);
+  ops.appendChild(fav);
+  const first=el("button","btn ghost","从第1集播放"); first.onclick=()=>playChapter(DETAIL.album,1,0);
+  ops.appendChild(first);
+}
+// v1.1.1-fix P1-2：lastView 为空时回退到书库（discover 已无侧边栏入口，避免用户被困）
+function closeDetail(){ switchView(lastView||"library"); }
+$("d-back").onclick=closeDetail;
+
+/* ===================== 播放器（核心：v1.0.x 倍速/收藏/重试/预加载 保活） ===================== */
+const audio=$("audio");
+let userRate=1;
+let retryCount=0, lastPos=0;
+let preloaded=null, preloading=false, activeBlobUrl=null;
+function releaseActiveBlob(url){
+  if(activeBlobUrl&&activeBlobUrl!==url){ try{ URL.revokeObjectURL(activeBlobUrl); }catch(e){} }
+  activeBlobUrl=url||null;
+}
+function clearPreload(){
+  if(preloaded){ try{ URL.revokeObjectURL(preloaded.blobUrl); }catch(e){} }
+  preloaded=null;
+}
+function playUrl(albumId, idx){
+  const params=new URLSearchParams(); params.set("album_id",String(albumId)); params.set("chapter_idx",String(idx));
+  return api("play",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:params.toString()});
+}
+function biliChaptersOf(album, idx){
+  // 取当前详情分P里的 cid（1 基 page → cid 映射），取不到时回退 0 基 idx
+  if(DETAIL&&albumKeyOf(DETAIL.album&&DETAIL.album)===albumKeyOf(album)){
+    const c=DETAIL.chapters.find(x=>nInt(x.index,0)===idx);
+    if(c&&nInt(c.cid,0)) return {cid:nInt(c.cid,0), idx0:idx-1};
+  }
+  return {cid:0, idx0:idx-1};
+}
+async function resolvePlayUrl(album, idx){
+  const isMsrc=!!(album.source&&album.source!=="tingyou");
+  if(isMsrc){
+    if(album.source==="bili"){
+      // v1.1.3：B站——/bili/play 取 DASH 音轨直链，音频经 /bili/audio 代理（CDN 403 规避）
+      const m=biliChaptersOf(album, idx);
+      let burl="/bili/play?bvid="+encodeURIComponent(nStr(album.path,""));
+      burl+=m.cid?("&cid="+m.cid):("&idx="+m.idx0);
+      const pr=await jget(burl);
+      if(nInt(pr.status,0)!==1) return null;
+      const u=nStr(pr.url,"");
+      return u?{u:u, srcParam:"", proxy:"/bili/audio"}:null;
+    }
+    if(isPaidCh(album, idx)) return null;
+    let url="/msrc/play?src="+encodeURIComponent(album.source)+"&bookId="+encodeURIComponent(String(nInt(album.bookId,0)))+"&page="+encodeURIComponent(String(idx));
+    const pr=await jget(url);
+    if(nInt(pr.status,0)!==1) return null;
+    const u=nStr(pr.url,"");
+    return u?{u:u, srcParam:"&src="+encodeURIComponent(album.source)}:null;
+  }
+  const pr=await playUrl(nInt(album.id), idx);
+  const u=nStr(pr.play_url,"");
+  return u?{u:u, srcParam:""}:null;
+}
+async function preloadNext(){
+  if(preloading||!S.cur||!audio.duration) return;
+  const akey=albumKeyOf(S.cur.album);
+  const next=nInt(S.cur.chapterIdx,1)+1;
+  const chapters=(DETAIL&&albumKeyOf(DETAIL.album)===akey)?DETAIL.chapters:null;
+  if(chapters&&!chapters.some(c=>nInt(c.index)===next)) return;
+  if(preloaded&&preloaded.akey===akey&&preloaded.idx===next) return;
+  preloading=true;
+  try{
+    const r=await resolvePlayUrl(S.cur.album, next);
+    if(!r) return;
+    const resp=await fetch((r.proxy||"/audio")+"?u="+encodeURIComponent(r.u)+r.srcParam);
+    if(!resp||!resp.ok) return;
+    const blob=await resp.blob();
+    if(!blob||!blob.size) return;
+    clearPreload();
+    preloaded={akey:akey, idx:next, blobUrl:URL.createObjectURL(blob), bytes:blob.size};
+  }catch(e){ }
+  finally{ preloading=false; }
+}
+window.__v108={ get preloaded(){ return preloaded; }, get preloading(){ return preloading; },
+  preloadNext:preloadNext, clearPreload:clearPreload,
+  consume:()=>{ const p=preloaded; preloaded=null; return p; } };
+
+async function playChapter(album, idx, resumeAt){
+  idx=nInt(idx,1);
+  // v1.1.3：听吧音源已下线——收藏/历史存量记录点击播放给友好提示，不报未处理错误
+  if(album&&album.source==="ting08"){ toast("听吧音源已下线，该记录暂无法播放"); return; }
+  // v1.1.3-fix：其他已下线音源存量记录同样给友好提示，不报未处理错误
+  if(album&&album.source&&album.source!=="tingyou"&&MSRC_IDS.indexOf(album.source)<0){ toast("该音源已下线，该记录暂无法播放"); return; }
+  const isMsrc=!!(album.source&&album.source!=="tingyou");
+  if(isMsrc&&MSRC_IDS.indexOf(album.source)<0&&album.source!=="bili"){
+    if(isPaidCh(album, idx)){ toast("本章为付费章节，暂不支持播放"); return; }
+  }
+  const akey=albumKeyOf(album);
+  if(!DETAIL||albumKeyOf(DETAIL.album&&DETAIL.album)!==akey){
+    if(isMsrc){
+      if(album.source==="bili") openBiliDetail(nStr(album.detailPath||album.path||""));
+      else openMsrcDetail(album.source, nStr(album.detailPath||album.path||""));
+    }
+    else openDetail(nInt(album.id));
+  }
+  S.cur={album:album, chapterIdx:idx};
+  updatePlayerBar(album, idx);
+  $("player").classList.remove("hidden");
+  const ch=(DETAIL&&albumKeyOf(DETAIL.album)===akey&&DETAIL.chapters.find(c=>nInt(c.index)===idx))||{title:"第"+idx+"集"};
+  saveHist({key:akey, albumId:nInt(album.id,0), source:isMsrc?album.source:"", path:isMsrc?nStr(album.detailPath||album.path||""):"",
+    title:nStr(album.title,""), cover_url:nStr(album.cover_url,""),
+    chapterIndex:idx, chapterTitle:nStr(ch.title,""), position:nInt(resumeAt,0), duration:0, updatedAt:Date.now()});
+  try{
+    let useBlobUrl="";
+    if(preloaded&&preloaded.akey===akey&&preloaded.idx===idx){
+      useBlobUrl=preloaded.blobUrl; preloaded=null;
+    }else{ clearPreload(); }
+    if(useBlobUrl){
+      audio.src=useBlobUrl; releaseActiveBlob(useBlobUrl);
+    }else{
+      let u="", srcParam="", proxy="/audio";
+      if(isMsrc){
+        let url;
+        if(album.source==="bili"){
+          // v1.1.3：B站——优先 cid（详情分P 映射），缺省回退 0 基 idx
+          const m=biliChaptersOf(album, idx);
+          url="/bili/play?bvid="+encodeURIComponent(nStr(album.path,""))+(m.cid?("&cid="+m.cid):("&idx="+m.idx0));
+        } else {
+          url="/msrc/play?src="+encodeURIComponent(album.source)+"&bookId="+encodeURIComponent(String(nInt(album.bookId,0)))+"&page="+encodeURIComponent(String(idx));
+        }
+        const pr=await jgetFull(url);
+        const st=nInt(pr.status,0);
+        if(st===-1&&album.source==="bili"){
+          // v1.1.3：B站付费/充电专属视频——对齐 iOS 语义：如实提示，不做任何绕过
+          toast("该视频为付费或专属内容，暂不支持播放");
+          return;
+        }
+        if(st===-1){
+          paidSet[paidKey(album.source, nInt(album.bookId,0), idx)]=true;
+          renderPaidMark(album);
+          toast("本章为付费章节，暂不支持播放");
+          return;
+        }
+        if(st===-2){ toast("访问过快，站点已限流，请稍后再试"); return; }
+        if(st!==1){
+          // v1.1.11 需求2：上游失败（超时/连不上）→ 带可操作建议与「重试」入口，而不是一句干巴的失败
+          const p=failParts("播放失败", pr, nStr(pr.detail,"播放地址获取失败"));
+          toastFail(p.main, p.advice, ()=>playChapter(album, idx, resumeAt));
+          return;
+        }
+        u=nStr(pr.url,"");
+        if(album.source==="bili"){ proxy="/bili/audio"; srcParam=""; }
+        else srcParam="&src="+encodeURIComponent(album.source);
+      }else{
+        const pr=await playUrl(nInt(album.id), idx);
+        u=nStr(pr.play_url,"");
+      }
+      if(!u) throw new Error("播放地址为空");
+      audio.src=proxy+"?u="+encodeURIComponent(u)+srcParam;
+      releaseActiveBlob(null);
+    }
+    audio.playbackRate=userRate;
+    audio.load();
+    pendingResume=(resumeAt>0?resumeAt:0); pendingResumeAlbum=akey;
+    const p=audio.play(); if(p) p.catch(()=>{});
+    retryCount=0; lastPos=0;
+    renderDetailOps();
+  }catch(e){
+    // v1.1.11 需求2：超时类失败给建议 + 重试（重发本次 playChapter，含续播位置）
+    const p=failParts("播放失败", e&&e.body, e&&e.message);
+    if(p.advice) toastFail(p.main, p.advice, ()=>playChapter(album, idx, resumeAt));
+    else toast("播放失败："+e.message);
+  }
+  publishPlayState();
+  reportTrayState();
+}
+function renderPaidMark(album){
+  document.querySelectorAll("#d-chlist .ch").forEach((r)=>{
+    const ix=r.querySelector(".idx");
+    if(ix&&ix.textContent==="P"+nInt(S.cur&&S.cur.chapterIdx,1)&&!r.querySelector(".badge.paidmark")){
+      const b=el("span","badge paidmark","付费"); const t2=r.children[1]; if(t2&&t2.parentNode) t2.parentNode.insertBefore(b, t2.nextSibling);
+    }
+  });
+}
+let pendingResume=0;
+audio.addEventListener("loadedmetadata",()=>{
+  if(pendingResume>0){ try{ audio.currentTime=Math.min(pendingResume,(audio.duration||pendingResume)-1); }catch(e){} pendingResume=0; }
+  if(Math.abs((audio.playbackRate||1)-userRate)>0.001){ audio.playbackRate=userRate; }
+  $("p-dur").textContent=fmtTime(audio.duration);
+});
+["play","playing","canplay"].forEach(ev=>audio.addEventListener(ev,()=>{
+  if(Math.abs((audio.playbackRate||1)-userRate)>0.001){ audio.playbackRate=userRate; }
+}));
+audio.addEventListener("timeupdate",()=>{
+  if(audio.currentTime>0) lastPos=audio.currentTime;
+  if(audio.duration>300 && audio.duration-audio.currentTime<30) preloadNext();
+  $("p-cur").textContent=fmtTime(audio.currentTime);
+  if(audio.duration) $("p-seek").value=Math.floor(audio.currentTime/audio.duration*1000);
+  if(S.cur && audio.currentTime>0){
+    const h=histOf(albumKeyOf(S.cur.album));
+    if(h && Math.abs(nInt(h.position,0)-audio.currentTime)>5){
+      h.position=audio.currentTime; h.duration=audio.duration||0; h.updatedAt=Date.now(); saveHist(h);
+    }
+  }
+});
+audio.addEventListener("ended",()=>{
+  const next=nInt(S.cur&&S.cur.chapterIdx,1)+1;
+  const chapters=(DETAIL&&albumKeyOf(DETAIL.album)===albumKeyOf(S.cur.album))?DETAIL.chapters:null;
+  if(chapters&&!chapters.some(c=>nInt(c.index)===next)){ toast("已是最后一集"); return; }
+  playChapter(S.cur.album, next, 0);
+});
+audio.addEventListener("error",()=>{
+  if(retryCount<2){ retryCount++; toast("播放中断，正在重试("+retryCount+"/2)…");
+    const resumeAt=Math.round(lastPos||0);
+    playChapter(S.cur.album, S.cur.chapterIdx, resumeAt).catch(()=>{}); }
+  else toast("播放失败：请稍后重试或切换其他章节");
+});
+function updatePlayerBar(album, idx){
+  $("p-album").textContent=nStr(album.title,"");
+  const ch=(DETAIL&&albumKeyOf(DETAIL.album)===albumKeyOf(album)&&DETAIL.chapters.find(c=>nInt(c.index)===idx))||null;
+  $("p-chapter").textContent="第"+nInt(idx,1)+"集 "+nStr(ch&&ch.title,"");
+  const covUrl=coverUrlFor(album);
+  const cov=$("p-cov"), covPh=$("p-covph");
+  if(covUrl){
+    cov.classList.remove("hidden"); covPh.classList.add("hidden");
+    if(cov.getAttribute("src")!==covUrl) cov.src=covUrl;
+  }else{
+    cov.classList.add("hidden"); if(cov.getAttribute("src")) cov.removeAttribute("src");
+    covPh.classList.remove("hidden");
+  }
+  // v1.1.4-fix（问题2）：高亮必须按「专辑 + 章节序号」双条件，
+  //   否则打开别的书时，同序号的章节会被误高亮、误滚动。
+  const dAlbumKey=(DETAIL&&DETAIL.album)?albumKeyOf(DETAIL.album):"";
+  const sameAlbum=(dAlbumKey&&dAlbumKey===albumKeyOf(album));
+  document.querySelectorAll("#d-chlist .ch").forEach(r=>{
+    const ix=r.querySelector(".idx");
+    r.classList.toggle("playing", !!(sameAlbum && ix && ix.textContent==="P"+nInt(idx,1)));
+  });
+  // v1.1.3 P2-1-fix：切章后右列章节列表自动滚到当前章（原来只在 openInAppPlayerPage 调一次）
+  scrollChListToPlaying(albumKeyOf(album), idx);
+  // v1.1.5 需求1：播放状态变化后同步刷新详情页「定位」按钮可用态
+  updateDetailLocateBtn();
+  // v1.1.7 需求2：曲目变化后刷新迷你条星标（与详情页收藏按钮同源）
+  syncMiniFav();
+}
+// v1.1.3 P2-1-fix：把当前播放章节滚进可视区。
+// 只在「章节确实变了」时触发，避免用户手动浏览章节列表时被反复抢走滚动位置。
+let lastAutoScrolledCh="";
+function scrollChListToPlaying(akey, idx, left){
+  if(left===undefined) left=8;
+  if(left<=0) return;
+  const key=String(akey||"")+"#"+nInt(idx,0);
+  if(key===lastAutoScrolledCh) return;
+  const box=$("d-chlist");
+  const row=box&&box.querySelector(".ch.playing");
+  if(box&&row){
+    lastAutoScrolledCh=key;
+    const rowTop=row.getBoundingClientRect().top-box.getBoundingClientRect().top+box.scrollTop;
+    box.scrollTop=Math.max(0,rowTop-(box.clientHeight-row.offsetHeight)/2);
+  }else{
+    // 详情尚未渲染完（例如从书库直接发起播放），稍后重试
+    setTimeout(()=>scrollChListToPlaying(akey, idx, left-1), 250);
+  }
+}
+// v1.1.5 需求4：三控制键改为简约扁平线框 SVG（空心三角+竖线、圆角描边、currentColor 自适应主题）。
+// 播放态=空心右三角；暂停态=双竖条（与参考图同一设计语言）；与独立播放窗口 player.html 保持一致。
+const PICON_PLAY='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6.4 17.4 12 9 17.6Z"/></svg>';
+const PICON_PAUSE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="9.2" y1="6.5" x2="9.2" y2="17.5"/><line x1="14.8" y1="6.5" x2="14.8" y2="17.5"/></svg>';
+// v1.1.7 需求2：五角星（10 点坐标按 R=8.6/内 r=3.6 圆心 12,12 实算，非目测）。
+// 同一 path 两态：未收藏靠 fill:none 呈空心描边；已收藏由 CSS 以 currentColor 填充成实心。
+const PICON_STAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.4 14.12 9.09 20.18 9.34 15.42 13.11 17.05 18.96 12 15.6 6.95 18.96 8.58 13.11 3.82 9.34 9.88 9.09Z"/></svg>';
+function syncMiniFav(){
+  const b=$("p-fav"); if(!b) return;
+  const album=(S.cur&&S.cur.album)?S.cur.album:null;
+  const ic=b.querySelector(".star-ic");
+  if(ic&&!ic.querySelector("svg")) ic.innerHTML=PICON_STAR;
+  const on=!!(album&&isFavKey(albumKeyOf(album)));
+  b.classList.toggle("on",on);
+  b.setAttribute("aria-pressed",on?"true":"false");
+  // 无播放时选择「置灰 + disabled」而不是隐藏：占位稳定，不会让书名区左右跳动。
+  b.disabled=!album;
+  const tip=album?(on?"取消收藏":"收藏"):"收藏（暂无可收藏的曲目）";
+  b.title=tip; b.setAttribute("aria-label",tip);
+}
+$("p-fav").onclick=()=>{ if(!S.cur||!S.cur.album) return; toggleFav(S.cur.album); };
+function setToggleIcon(playing){ $("p-toggle").innerHTML=playing?PICON_PAUSE:PICON_PLAY; }
+// v1.1.11 需求1：播放条可能在「尚未加载音频」时出现（启动恢复上次播放条）。
+// 此时点播放键不是 audio.play()（无 src 会静默失败），而是走 playChapter 续播通道。
+$("p-toggle").onclick=()=>{
+  if(!audio.src && S.cur && S.cur.album){ resumeFromBar(); return; }
+  if(audio.paused){ const p=audio.play(); if(p) p.catch(()=>{}); } else audio.pause();
+};
+audio.addEventListener("play",()=>{ setToggleIcon(true); reportTrayState(); });
+audio.addEventListener("pause",()=>{ setToggleIcon(false); reportTrayState(); });
+$("p-prev").onclick=()=>{ if(!S.cur) return; const prev=nInt(S.cur.chapterIdx,1)-1; if(prev<1){toast("已是第一集");return;} playChapter(S.cur.album,prev,0); };
+$("p-next").onclick=()=>{ if(!S.cur) return; const next=nInt(S.cur.chapterIdx,1)+1;
+  const chapters=(DETAIL&&albumKeyOf(DETAIL.album)===albumKeyOf(S.cur.album))?DETAIL.chapters:null;
+  if(chapters&&!chapters.some(c=>nInt(c.index)===next)){toast("已是最后一集");return;} playChapter(S.cur.album,next,0); };
+$("p-seek").oninput=e=>{ if(audio.duration) audio.currentTime=e.target.value/1000*audio.duration; };
+// v1.1.8 需求3：倍速写入 tpc_settings.rate，重启后由 init 恢复（默认 1x 不变）
+$("p-speed").onchange=e=>{ const r=parseFloat(e.target.value)||1; userRate=r; audio.playbackRate=r;
+  persistRate(r); toast("倍速 "+e.target.value+"x"); };
+function persistRate(r){
+  const v=Math.round((parseFloat(r)||1)*100)/100;
+  if(!(v>=0.5&&v<=4)) return;
+  const s=getSettings(); if(s.rate===v) return; s.rate=v; saveSettings(s);
+  // v1.1.13 M1：倍速设置同步（playback_speed）
+  try{ CloudSync.onSettingChanged("playback_speed",v); }catch(e){}
+}
+function parseRate(v){ const r=Math.round(parseFloat(v)*100)/100; return (isFinite(r)&&r>=0.5&&r<=4.0)?r:null; }
+// v1.1.1-fix P2-5：倍速白名单——仅允许预设档位，非法值回退 1x（防 BroadcastChannel / player.html 注入）
+const RATE_PRESETS=[0.75,1,1.25,1.5,2];
+function applyRate(r){
+  r=Math.round(r*100)/100;
+  if(!RATE_PRESETS.includes(r)) r=1;
+  userRate=r;
+  audio.playbackRate=r;
+  persistRate(r); // v1.1.8 需求3：独立播放窗/远端指令改的倍速同样落盘
+  const v=String(r);
+  ["p-speed"].forEach(id=>{ const s=$(id); if(!s) return;
+    if(!Array.from(s.options).some(o=>o.value===v)){ const o=document.createElement("option"); o.value=v; o.textContent=v.replace(/\.?0+$/,"")+"x"; s.appendChild(o); }
+    s.value=v; });
+}
+audio.addEventListener("ratechange",()=>{ const r=String(Math.round((audio.playbackRate||1)*100)/100);
+  if($("p-speed").value!==r) $("p-speed").value=r; });
+function updateVolUI(){
+  const v=String(Math.round(audio.volume*100));
+  ["p-vol"].forEach(id=>{ const s=$(id); if(s&&s.value!==v) s.value=v; });
+  $("p-volpct").textContent=v+"%";
+}
+audio.addEventListener("volumechange",updateVolUI);
+$("p-vol").oninput=e=>{ audio.volume=e.target.value/100; };
+
+/* ===================== 独立播放窗口（Electron）===================== */
+let playWinOpen=false, playWinDismissed=false;
+let pcChan=null; try{ pcChan=new BroadcastChannel("tingyou-play"); }catch(e){ pcChan=null; }
+let pcLastPing=0;
+function openPlayWin(manual){
+  if(!isElectron()){
+    if(manual&&S.cur) openInAppPlayerPage();
+    return;
+  }
+  if(!manual){
+    if(playWinDismissed) return;
+    if(playWinOpen && pcLastPing>0 && Date.now()-pcLastPing>12000) playWinOpen=false;
+    if(playWinOpen) return;
+  }else if(!S.cur){ toast("还没有正在播放的内容"); return; }
+  let w=null;
+  try{ w=window.open("/player.html","tingyou-player"); }catch(e){ w=null; }
+  if(w){ playWinOpen=true; pcLastPing=Date.now(); }
+}
+function openInAppPlayerPage(){
+  if(!S.cur) return;
+  const album=S.cur.album;
+  const akey=albumKeyOf(album);
+  if(!DETAIL||albumKeyOf(DETAIL.album&&DETAIL.album)!==akey){
+    if(!album.source||album.source==="tingyou") openDetail(nInt(album.id));
+    else openMsrcDetail(album.source, nStr(album.path,""));
+  }else{ switchView('detail'); }
+  // v1.1.4-fix（问题2）：封面点击进入详情页后，章节列表自动定位到正在播放的章节
+  scheduleDetailScrollToCur(akey);
+}
+// v1.1.4-fix（问题2）：章节列表定位到「正在播放的章节」。
+//   规则一：仅当详情页专辑 == 正在播放的专辑时才定位；打开其它书（书库/搜索）一律保持顶部。
+//   规则二：目标章节行还没渲染出来时（章节分批渲染）按 250ms 轮询等它渲染完再滚。
+//   规则三：滚动把目标行放到章节列表可视区的垂直中线。
+let detailScrollTimer=null;
+function scheduleDetailScrollToCur(akey){
+  if(detailScrollTimer){ clearTimeout(detailScrollTimer); detailScrollTimer=null; }
+  detailScrollTimer=setTimeout(()=>{ detailScrollTimer=null; scrollDetailChToCur(akey,16); },30);
+}
+function scrollDetailChToCur(akey, left){
+  if(left===undefined) left=16;
+  const box=$("d-chlist");
+  if(!box||!akey) return false;
+  const dkey=(DETAIL&&DETAIL.album)?albumKeyOf(DETAIL.album):"";
+  if(dkey!==akey) return false;                              // 详情页不是本次要定位的专辑
+  const ckey=(S.cur&&S.cur.album)?albumKeyOf(S.cur.album):"";
+  if(ckey!==akey) return false;                              // 该专辑不是正在播放的专辑 → 不定位
+  const idx=nInt(S.cur.chapterIdx,0);
+  const row=box.querySelector('.ch[data-ch="'+idx+'"]');
+  if(row){
+    const rowTop=row.getBoundingClientRect().top-box.getBoundingClientRect().top+box.scrollTop;
+    box.scrollTop=Math.max(0,rowTop-(box.clientHeight-row.offsetHeight)/2);
+    return true;
+  }
+  if(left>0) setTimeout(()=>scrollDetailChToCur(akey,left-1),250);  // 目标行尚未渲染 → 等它
+  return false;
+}
+// v1.1.5 需求1：详情页内主动「定位到正在播放章节」。
+//   有播放记录（S.cur 为本专辑）→ 刷新 .playing 高亮（复用 v1.1.4「专辑+序号」双条件规则）
+//   + 调 scrollDetailChToCur 滚到可视区中部 + 目标行闪烁一次确认反馈；
+//   无播放记录 → 按钮置灰（updateDetailLocateBtn），点击不触发。
+function detailLocatable(){
+  return !!(S.cur && S.cur.album && DETAIL && DETAIL.album && albumKeyOf(S.cur.album)===albumKeyOf(DETAIL.album));
+}
+function updateDetailLocateBtn(){
+  const btn=$("d-locate"); if(!btn) return;
+  const can=detailLocatable();
+  btn.disabled=!can;
+  btn.title=can?("定位到正在播放：第"+nInt(S.cur.chapterIdx,1)+"集"):"当前专辑没有播放记录";
+}
+function locateToPlayingChapter(){
+  const btn=$("d-locate");
+  if(btn && btn.disabled) return false;
+  if(!DETAIL||!DETAIL.album) return false;
+  const akey=albumKeyOf(DETAIL.album);
+  if(!S.cur||!S.cur.album||albumKeyOf(S.cur.album)!==akey){ updateDetailLocateBtn(); return false; }
+  const idx=nInt(S.cur.chapterIdx,0);
+  const box=$("d-chlist"); if(!box) return false;
+  document.querySelectorAll("#d-chlist .ch").forEach(r=>{
+    const ix=r.querySelector(".idx");
+    r.classList.toggle("playing", !!(ix && ix.textContent==="P"+idx));
+  });
+  scrollDetailChToCur(akey,16);
+  const row=box.querySelector('.ch[data-ch="'+idx+'"]');
+  if(row){ row.classList.remove("locate-flash"); void row.offsetWidth; row.classList.add("locate-flash"); }
+  return true;
+}
+$("p-cov").onerror=function(){ this.classList.add("hidden"); $("p-covph").classList.remove("hidden"); };
+// v1.1.2-fix：封面点击 → 打开「应用内播放页」= 若当前专辑详情未加载则先加载，
+// 再切到主内容区详情视图并把右列章节列表滚到当前章（openInAppPlayerPage）；
+// 不再展开右侧播放面板。
+$("p-cov").onclick=()=>{ if(!S.cur){ toast("还没有正在播放的内容"); return; } openInAppPlayerPage(); };
+$("p-covph").onclick=()=>{ if(!S.cur){ toast("还没有正在播放的内容"); return; } openInAppPlayerPage(); };
+function publishPlayState(force){
+  if(!pcChan) return;
+  if(!playWinOpen && !force) return;
+  const st={t:"state", album:null, chapters:[], cur:null};
+  if(S.cur){
+    const a=S.cur.album||{};
+    const isMsrc=!!(a.source&&a.source!=="tingyou");
+    st.album={id:nInt(a.id,0), title:nStr(a.title,""), author:nStr(a.author,""), teller:nStr(a.teller,""),
+      status:nInt(a.status,null), count:nInt(a.count,null), type:nStr(a.type,""),
+      cover:nStr(a.cover_url,""), syn:nStr(a.synopsis,"")};
+    if(isMsrc){ st.album.src=a.source; st.album.srcName=SRC_NAME[a.source]||a.source; }
+    st.album.fav=isFavKey(albumKeyOf(a));
+    st.chapters=(DETAIL && albumKeyOf(DETAIL.album)===albumKeyOf(a))?
+      DETAIL.chapters.map(c=>({index:nInt(c.index,0), title:nStr(c.title,""), dur:nInt(c.duration,null),
+        paid:isMsrc&&isPaidCh(a, nInt(c.index,0))})):[];
+    st.cur={idx:nInt(S.cur.chapterIdx,1), playing:!audio.paused, ct:audio.currentTime,
+      dur:(audio.duration||0), rate:(audio.playbackRate||1), vol:Math.round(audio.volume*100)};
+  }
+  try{ pcChan.postMessage(st); }catch(e){}
+}
+function applyPlayCmd(m){
+  if(!S.cur) return;
+  switch(m.c){
+    case "toggle": if(audio.paused){ const p=audio.play(); if(p)p.catch(()=>{}); } else audio.pause(); break;
+    case "prev": { const prev=nInt(S.cur.chapterIdx,1)-1; if(prev<1){toast("已是第一集");return;} playChapter(S.cur.album,prev,0); break; }
+    case "next": { const next=nInt(S.cur.chapterIdx,1)+1;
+      const chapters=(DETAIL&&albumKeyOf(DETAIL.album)===albumKeyOf(S.cur.album))?DETAIL.chapters:null;
+      if(chapters&&!chapters.some(c=>nInt(c.index)===next)){toast("已是最后一集");return;} playChapter(S.cur.album,next,0); break; }
+    case "back15": try{ audio.currentTime=Math.max(0,audio.currentTime-15); }catch(e){} break;
+    case "fwd15": try{ audio.currentTime=Math.min((audio.duration||1e9),audio.currentTime+15); }catch(e){} break;
+    case "seek": if(audio.duration) audio.currentTime=nInt(m.v,0)/1000*audio.duration; break;
+    case "speed": { applyRate(parseFloat(m.v)||1); break; } // v1.1.1-fix P2-5：倍速指令经 applyRate 白名单校验
+    case "rate": { const r=parseRate(m.v); if(r!==null) applyRate(r); break; }
+    case "vol": audio.volume=Math.max(0,Math.min(100,nInt(m.v,100)))/100; break;
+    case "fav": toggleFav(S.cur.album); break;
+    case "jump": playChapter(S.cur.album, nInt(m.v,1), 0); break;
+  }
+}
+
+// v1.1.1：向主进程上报当前播放状态（用于托盘 tooltip + 菜单）
+function reportTrayState(){
+  if(!window.tray || !window.tray.reportState) return;
+  const album=S.cur?S.cur.album:null;
+  const idx=S.cur?S.cur.chapterIdx:null;
+  const ch=(album && DETAIL && albumKeyOf(DETAIL.album)===albumKeyOf(album) && DETAIL.chapters.find(c=>nInt(c.index)===nInt(idx,1)))||null;
+  window.tray.reportState({
+    playing:!audio.paused,
+    book:album?nStr(album.title,""):"",
+    chapter:idx?("第"+nInt(idx,1)+"集 "+nStr(ch&&ch.title,"")):"",
+  });
+}
+
+if(pcChan) pcChan.onmessage=ev=>{
+  const m=ev.data||{};
+  if(m.t==="cmd") applyPlayCmd(m);
+  else if(m.t==="get"){ playWinOpen=true; pcLastPing=Date.now(); publishPlayState(true); }
+  else if(m.t==="ping"){ pcLastPing=Date.now(); if(!playWinOpen){ playWinOpen=true; publishPlayState(true); } }
+  else if(m.t==="bye"){ playWinOpen=false; playWinDismissed=true; }
+};
+let pcLastPub=0;
+audio.addEventListener("timeupdate",()=>{ if(Date.now()-pcLastPub>400){ pcLastPub=Date.now(); publishPlayState(); } });
+["play","pause","ratechange","volumechange","loadedmetadata"].forEach(ev=>audio.addEventListener(ev,()=>publishPlayState()));
+
+/* v1.1.0：桌面端键盘快捷键（产品文档键鼠习惯清单） */
+document.addEventListener("keydown",(e)=>{
+  if(e.target.tagName==="INPUT"||e.target.tagName==="TEXTAREA") return;
+  if(e.ctrlKey||e.metaKey||e.altKey) return;
+  switch(e.key){
+    case " ": case "k": e.preventDefault(); if(audio.paused){ const p=audio.play(); if(p)p.catch(()=>{}); } else audio.pause(); break;
+    case "ArrowRight": if(audio.duration) audio.currentTime=Math.min((audio.duration||1e9),audio.currentTime+15); break;
+    case "ArrowLeft": audio.currentTime=Math.max(0,audio.currentTime-15); break;
+    case "ArrowUp": audio.volume=Math.min(1,audio.volume+0.05); e.preventDefault(); break;
+    case "ArrowDown": audio.volume=Math.max(0,audio.volume-0.05); e.preventDefault(); break;
+    case "n": if(S.cur){ const next=nInt(S.cur.chapterIdx,1)+1; playChapter(S.cur.album,next,0); } break;
+    case "p": if(S.cur){ const prev=nInt(S.cur.chapterIdx,1)-1; if(prev>=1) playChapter(S.cur.album,prev,0); } break;
+    case "m": audio.volume=audio.volume>0?0:1; break;
+  }
+});
+
+/* v1.1.0：滚轮控制音量（产品文档：悬停播放器区域时滚轮调音量） */
+$("player").addEventListener("wheel",(e)=>{
+  if(Math.abs(e.deltaY)<1) return;
+  e.preventDefault();
+  audio.volume=Math.max(0,Math.min(1,audio.volume+(e.deltaY<0?0.03:-0.03)));
+},{passive:false});
+
+/* ===================== v1.1.11 需求1：启动时显示上次播放条 ===================== */
+// 产品诉求：全新启动就显示上次的播放进度，点播放键即从上次位置续播。
+//
+// 硬约束（性能与离线可用性优先）：本函数**不得发起任何上游网络请求**。
+//   - 信息全部来自本地历史记录 tpc_hist_v2（书名/集数/封面 URL/位置都已在里面）；
+//   - 封面走既有 coverUrlFor()：听友FM 是直链（CDN 带 access-control-allow-origin:*，
+//     实测可直接加载），多源走既有 /msrc/img 代理 —— img 加载不算「拉数据」，
+//     且失败时 onerror 静默降级为占位图标，不影响启动；
+//   - **绝不触碰 audio**：不设 audio.src、不调 load()、不调 play()。播放条只做「状态呈现」，
+//     由用户点 p-toggle 才进入 playChapter() 走续播通道。
+// 判定口径：只看 localStorage 与内存，因此断网/上游全挂时依然能显示。
+function lastHistEntry(){
+  const h=histMap();
+  const list=Object.keys(h).map(k=>h[k]).filter(Boolean);
+  if(!list.length) return null;
+  list.sort((a,b)=>nInt(b.updatedAt,0)-nInt(a.updatedAt,0));
+  return list[0];
+}
+// 历史条目 → 可播放的 album 对象（与 renderHist 的「续播」按钮同一构造口径，
+// 保证 albumKeyOf 与历史 key 一致：多源 key 形如 "src:bookId"，主源是纯数字 id）。
+function albumFromHist(h){
+  if(!h) return null;
+  const src=nStr(h.source,"")||"tingyou";
+  const album={source:src, id:nInt(h.albumId,0), bookId:0,
+    path:nStr(h.path,""), detailPath:nStr(h.path,""),
+    title:nStr(h.title,""), cover_url:nStr(h.cover_url,""), chapterTitle:nStr(h.chapterTitle,"")};
+  if(src!=="tingyou"){
+    const km=String(h.key||"").split(":");
+    if(km.length>1 && isFinite(Number(km[1]))){ album.bookId=Math.trunc(Number(km[1])); album.id=album.bookId; }
+  }
+  return album;
+}
+// 恢复上次播放条。返回是否显示（供测试断言）。
+function restoreLastPlayBar(){
+  const s=getSettings();
+  // 设置页开关首帧回显（开关关闭时同样要回显，放在早退之前）
+  try{ const rb=$("set-resume"); if(rb) rb.checked=(s.resumeBar!==false); }catch(e){}
+  if(s.resumeBar===false) return false;        // 开关关闭 → 保持现状（隐藏）
+  const h=lastHistEntry();
+  if(!h) return false;                         // 无历史 / 首次安装 → 隐藏
+  const album=albumFromHist(h);
+  if(!album||!nStr(album.title,"")&&!nInt(album.id,0)) return false;
+  const idx=nInt(h.chapterIndex,1);
+  const pos=nInt(h.position,0);
+  // 只挂「当前曲目」与播放条文案——注意 DETAIL 保持不变（详情页仍是空的，不能假装已加载专辑）
+  S.cur={album:album, chapterIdx:idx};
+  updatePlayerBar(album, idx);
+  // 进度区显示上次位置（不加载音频，因此只写文案与滑块百分比，不写 p-dur——
+  // 时长只有 audio 元数据才知道，启动时不发请求、也不读流，故保持 0:00 未知态）
+  $("p-cur").textContent=fmtTime(pos);
+  const dur=nInt(h.duration,0);
+  $("p-dur").textContent=dur>0?fmtTime(dur):"0:00";
+  if(dur>0) $("p-seek").value=Math.max(0,Math.min(1000,Math.floor(pos/dur*1000)));
+  else $("p-seek").value=0;
+  // 上次倍速在此应用：只写 rate 属性，不设 src、不 load、不 play（不出声、不拉流）
+  try{
+    const a=$("audio"), rt=+s.rate;
+    if(a && isFinite(rt) && rt>0){ a.playbackRate=rt; a.defaultPlaybackRate=rt; }
+  }catch(e){}
+  setToggleIcon(false);                        // 未播放 → 空心三角
+  $("player").classList.remove("hidden");
+  // 播放条可见时刻（毫秒，performance.now）——验收 E1「启动 2 秒内可见」的测量点
+  window.__v111BarShownAt=Math.round(performance.now());
+  // 星标与详情定位按常规路径刷新（syncMiniFav 已在 updatePlayerBar 内调用）
+  try{ updateDetailLocateBtn(); }catch(e){}
+  try{ publishPlayState(); }catch(e){}
+  return true;
+}
+// 续播入口：点播放键。把「详情页尚未加载」这一状态明确处理掉——
+//   playChapter 内部已有「详情不匹配则先 openDetail/openMsrcDetail」的逻辑，
+//   这里只需保证 S.cur 不被重置、并把上次位置原样传进去（v1.1.1-fix P2-4 通道）。
+function resumeFromBar(){
+  if(!S.cur||!S.cur.album) return false;
+  const h=histOf(albumKeyOf(S.cur.album));
+  const pos=h?nInt(h.position,0):0;
+  window.__v111LastResume=pos; window.__v111LastIdx=nInt(S.cur.chapterIdx,1);
+  playChapter(S.cur.album, nInt(S.cur.chapterIdx,1), pos);
+  return true;
+}
+
+/* ===================== 启动 ===================== */
+/* ===================== v1.1.13 M1：账号与同步引擎（pull-merge-push 三段式） =====================
+ * 契约 sync-contract v1.0.0。渲染进程不持有 token（本地服务进程经 /cloud/* 代理注入），
+ * 业务数据（收藏/历史/设置）在 localStorage，outbox 落 tpc_sync_outbox：
+ *  - 同步顺序：pull（全量快照合并）→ 更新 last_seq → push（outbox 压缩后幂等提交）
+ *  - 合并规则：收藏=并集 + 墓碑优先 + 字段 LWW；进度=整条 LWW（陈旧回填以服务端为准）；
+ *              设置=按 key 独立 LWW（playback_speed / theme）
+ *  - 离线/失败：不阻塞本地使用，outbox 保留待补推，60s 定时 + visibilitychange 补同步
+ *  - 本端无此音源的云端数据：照常落本地（L1 展示降级，卡片标注「本机无此音源」）
+ *  - bili 特例：本地 B 站收藏 key 恒为 "bili:0"（bvid 存 path），云端 book_key 用 bvid 派生
+ *    （bili:<bvid>）；pull 回写保持本地格式（已知限制见契约 §8）
+ */
+const SYNC_KEYS={outbox:"tpc_sync_outbox", lastSeq:"tpc_sync_last_seq", lastAt:"tpc_sync_last_at", marks:"tpc_sync_marks", device:"tpc_device_id"};
+// 架构师方案 §9-B：单次 push 上限 100 条（云端免费版单次运行 3 秒 / 内存 256M；
+// 契约允许 ≤500，客户端调小不违约）。积压超过 100 条时拆成多片，每片带各自 client_op_id，
+// 服务端 7 天幂等去重保证不会重复计入。
+const SYNC_PUSH_CHUNK=100;
+// 架构师方案 §9-C：push 只在 outbox 非空时触发（每次空 push 都在烧资源点）。
+// 这里的统计既供自检，也是「空 outbox 零 push」的取证口径。
+const SYNC_STATS={pushCalls:0,pushOps:0,pullCalls:0,lastPushAt:0,emptyPush:0};
+const CloudSync=(function(){
+  let accountState={logged_in:false,user:null,mode:"mock"};
+  let syncBusy=false, syncTimer=null;
+  const lastProgPush={}; // 进度上报节流：key → 上次入队时间
+
+  function deviceId(){ let d=lsGet(SYNC_KEYS.device,null); if(!d){ d="pc-"+Math.random().toString(36).slice(2,10)+Date.now().toString(36); lsSet(SYNC_KEYS.device,d); } return d; }
+  function outbox(){ const v=lsGet(SYNC_KEYS.outbox,[]); return Array.isArray(v)?v:[]; }
+  function setOutbox(o){ lsSet(SYNC_KEYS.outbox,o); }
+  function marks(){ return lsGet(SYNC_KEYS.marks,{})||{}; }
+  function setMark(k,v){ const m=marks(); m[k]={at:Date.now(),v:v}; lsSet(SYNC_KEYS.marks,m); }
+  function loggedIn(){ return !!accountState.logged_in; }
+
+  // 路径一律使用契约 v1.0.0 §2 原文（不经本地代理重命名）；方法也按契约：
+  //   GET  /auth/v1/config · POST /auth/v1/code · POST /auth/v1/login · POST /auth/v1/refresh
+  //   POST /auth/v1/logout · GET /account/v1/me · POST /sync/v1/pull · POST /sync/v1/push
+  //   GET  /export/v1/daily
+  async function api(path,body,method){
+    const verb=method||"POST";
+    const opt={method:verb,headers:{"X-Device-Id":deviceId()}};
+    if(verb!=="GET"&&verb!=="HEAD"){ opt.headers["Content-Type"]="application/json"; opt.body=JSON.stringify(body||{}); }
+    if(path==="/sync/v1/push"){ /* 计数在 flushOutbox 内做，避免重复 */ }
+    const r=await fetch("/cloud"+path,opt);
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    const j=await r.json().catch(()=>null);
+    if(!j||j.code!==0){ const e=new Error((j&&j.message)||"请求失败"); if(j) e.code=j.code; throw e; }
+    return j.data||{};
+  }
+
+  // —— 本地条目 → 云端 album（book_key 由服务端拼接，客户端只交结构化 album，不自拼 key）
+  function albumOfEntry(entry){
+    const k=String(entry&&entry.key!=null?entry.key:"");
+    const src=(entry&&entry.source&&entry.source!=="tingyou")?entry.source:(/^\d+$/.test(k)?"tingyou":k.split(":")[0]);
+    const a={source:src};
+    if(src==="bili"){ a.bvid=nStr(entry.path||entry.detailPath||"",""); a.book_id=0; }
+    else a.book_id=k.indexOf(":")>=0?k.split(":")[1]:k;
+    return a;
+  }
+  // —— 云端 book_key → 本地 key（tingyou:123→"123"；bili:BVxx→"bili:0"+path；其余原样）
+  function localKeyOf(bk){
+    const i=String(bk).indexOf(":"); if(i<0) return String(bk);
+    const src=String(bk).slice(0,i);
+    if(src==="tingyou") return String(bk).slice(i+1);
+    if(src==="bili") return "bili:0";
+    return String(bk);
+  }
+  function pathOf(bk){ const i=String(bk).indexOf(":"); return i>=0&&String(bk).slice(0,i)==="bili"?String(bk).slice(5):""; }
+  function srcOf(bk){ const i=String(bk).indexOf(":"); return i>=0?String(bk).slice(0,i):"tingyou"; }
+
+  // ==================== outbox ====================
+  function scheduleSync(delay){ if(syncTimer) clearTimeout(syncTimer); syncTimer=setTimeout(()=>{ syncTimer=null; syncNow().catch(()=>{}); },delay||5000); }
+  function enqueue(entity,op,payload,lk){
+    if(!loggedIn()) return;
+    const ob=outbox();
+    ob.push({client_op_id:"op-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8),
+      entity:entity,op:op,payload:payload,lk:String(lk||""),client_at:Date.now()});
+    setOutbox(ob.slice(-500));
+    scheduleSync(5000);
+  }
+  function outboxHas(entity,lk){ return outbox().some(o=>o.entity===entity&&String(o.lk||"")===String(lk)); }
+
+  // 业务挂钩：收藏变更（nowFav=false 表示取消收藏/删除 → 墓碑）
+  function onFavChanged(album,key,nowFav){
+    if(nowFav){
+      const f=favs(); const e=f.find(x=>String(fixLegacyKey(x,"id"))===String(key));
+      const entry=e||{key:key,id:nInt(album&&album.id,0),title:nStr(album&&album.title,""),author:nStr(album&&album.author,""),cover_url:nStr(album&&album.cover_url,""),source:nStr(album&&album.source,""),path:nStr((album&&(album.detailPath||album.path))||"","")};
+      enqueue("favorite","upsert",{album:albumOfEntry(entry),title:entry.title,author:entry.author,cover_url:entry.cover_url,added_at:Date.now()},key);
+    }else enqueue("favorite","delete",{album:albumOfEntry({key:key,source:nStr(album&&album.source,""),path:nStr((album&&(album.detailPath||album.path))||"","")})},key);
+  }
+  function onFavDeleted(removed){
+    const key=String(removed&&removed.key!=null?removed.key:"");
+    enqueue("favorite","delete",{album:albumOfEntry(removed)},key);
+  }
+  // 业务挂钩：播放进度（30s 节流；同一本书）
+  function onHistSaved(entry){
+    if(!loggedIn()) return;
+    const k=String(entry.key);
+    const t=Date.now();
+    if(lastProgPush[k] && t-lastProgPush[k]<30000) return;
+    lastProgPush[k]=t;
+    enqueue("progress","upsert",{
+      album:albumOfEntry(entry),title:nStr(entry.title,""),cover_url:nStr(entry.cover_url,""),
+      chapter_idx:Math.max(0,nInt(entry.chapterIndex,1)-1),
+      position_ms:Math.round((nInt(entry.position,0))*1000),
+      duration_ms:Math.round((nInt(entry.duration,0))*1000),
+      updated_at:nInt(entry.updatedAt,t)},k);
+  }
+  // 业务挂钩：设置变更（playback_speed / theme）
+  // 契约 §3.2 值域：playback_speed ∈ [0.5,4]、theme ∈ {dark,light,auto}。
+  // 非法值既不上报也不落 mark —— 服务端会以 20002 拒绝，本端提前收敛可避免无意义请求。
+  const SETTING_RULES={playback_speed:{type:"number",min:0.5,max:4},theme:{type:"enum",values:["dark","light","auto"]}};
+  function normalizeSetting(k,v){
+    const r=SETTING_RULES[k]; if(!r) return null;
+    if(r.type==="number"){ const n=Number(v); if(!isFinite(n)||n<r.min||n>r.max) return null; return n; }
+    const s=String(v); return r.values.indexOf(s)>=0?s:null;
+  }
+  function onSettingChanged(k,v){
+    const nv=normalizeSetting(k,v);
+    if(nv===null){ console.warn("[sync] 设置值不合法，已忽略本地同步：",k,v); return; }
+    setMark(k,nv);
+    enqueue("setting","upsert",{key:k,value:nv,updated_at:marks()[k].at},k);
+  }
+
+  // ==================== pull 合并 ====================
+  function mergePull(data){
+    // 收藏：并集 + 墓碑优先 + 字段 LWW（按 last_client_at 升序应用，保证 bili:0 类本地同键取最新）
+    if(Array.isArray(data.favorites)){
+      const list=data.favorites.slice().sort((a,b)=>(a.last_client_at||0)-(b.last_client_at||0));
+      let f=favs();
+      list.forEach(rec=>{
+        const lk=localKeyOf(rec.book_key);
+        if(rec.deleted){ f=f.filter(x=>String(fixLegacyKey(x,"id"))!==lk); return; }
+        const src=rec.source||srcOf(rec.book_key);
+        const cur=f.find(x=>String(fixLegacyKey(x,"id"))===lk);
+        if(!cur){
+          f.unshift({key:lk,id:nInt(rec.book_key.split(":")[1],0),title:nStr(rec.title,""),author:nStr(rec.author,""),
+            cover_url:nStr(rec.cover_url,""),source:src==="tingyou"?"":src,path:pathOf(rec.book_key)});
+        }else if((rec.last_client_at||0)>(cur._syncAt||0)&&!outboxHas("favorite",lk)){
+          cur.title=nStr(rec.title,cur.title); cur.author=nStr(rec.author,cur.author); cur.cover_url=nStr(rec.cover_url,cur.cover_url);
+        }
+      });
+      lsSet(NEW_KEYS.favs,f.slice(0,300));
+      try{ renderFavs(); }catch(e){}
+      try{ syncMiniFav(); }catch(e){}
+    }
+    // 进度：整条 LWW（正在播放的书不被远端覆盖，防止打断播放）
+    if(Array.isArray(data.progress)){
+      const h=histMap();
+      data.progress.forEach(rec=>{
+        const lk=localKeyOf(rec.book_key);
+        if(rec.deleted){ delete h[lk]; return; }
+        if(S.cur&&albumKeyOf(S.cur.album)===lk) return;
+        const cur=h[lk];
+        if(cur&&(cur.updatedAt||0)>=(rec.updated_at||0)) return;
+        const src=rec.source||srcOf(rec.book_key);
+        const base=cur||{key:lk,albumId:nInt(rec.book_key.split(":")[1],0),source:src==="tingyou"?"":src,path:pathOf(rec.book_key),
+          title:nStr(rec.title,""),cover_url:nStr(rec.cover_url,""),chapterTitle:""};
+        base.chapterIndex=(nInt(rec.chapter_idx,0))+1;
+        base.position=(nInt(rec.position_ms,0))/1000;
+        base.duration=(nInt(rec.duration_ms,0))/1000;
+        base.updatedAt=nInt(rec.updated_at,Date.now());
+        h[lk]=base;
+      });
+      lsSet(NEW_KEYS.hist,h);
+      try{ renderHist(); }catch(e){}
+    }
+    // 设置：按 key 独立 LWW（云端的 updated_at vs 本地变更 mark.at）
+    if(Array.isArray(data.settings)){
+      const m=marks();
+      data.settings.forEach(rec=>{
+        if(rec.key==="playback_speed"){
+          const local=m.playback_speed;
+          if(!local||(rec.updated_at||0)>local.at){
+            const r=Math.round((parseFloat(rec.value)||1)*100)/100;
+            if(r>=0.5&&r<=4){ const st=getSettings(); st.rate=r; saveSettings(st); setMark("playback_speed",r); try{ applyRate(r); }catch(e){} }
+          }
+        }else if(rec.key==="theme"){
+          const local=m.theme;
+          if(!local||(rec.updated_at||0)>local.at){
+            const v=rec.value==="light"?"light":(rec.value==="auto"?"auto":"dark");
+            const st=getSettings(); st.theme=v; saveSettings(st);
+            try{ applyTheme(v==="light"?"light":"dark"); applyThemeUI(v); }catch(e){}
+            setMark("theme",v);
+          }
+        }
+      });
+    }
+  }
+  // push 返回 rejected_stale 时的服务端记录回填（进度以服务端为准）
+  function applyServerRecord(rec){
+    if(!rec||rec.entity!=="progress"&&!rec.book_key) return;
+    const lk=localKeyOf(rec.book_key);
+    const h=histMap(); const cur=h[lk];
+    const base=cur||{key:lk,albumId:nInt(rec.book_key.split(":")[1],0),source:srcOf(rec.book_key)==="tingyou"?"":srcOf(rec.book_key),path:pathOf(rec.book_key),title:nStr(rec.title,""),cover_url:nStr(rec.cover_url,""),chapterTitle:""};
+    base.chapterIndex=(nInt(rec.chapter_idx,0))+1; base.position=(nInt(rec.position_ms,0))/1000;
+    base.duration=(nInt(rec.duration_ms,0))/1000; base.updatedAt=nInt(rec.updated_at,Date.now());
+    h[lk]=base; lsSet(NEW_KEYS.hist,h);
+    try{ renderHist(); }catch(e){}
+  }
+
+  // ==================== push（outbox 压缩 + 100 分片 + 幂等提交） ====================
+  // 契约 §9-C 硬要求：outbox 为空时**不得发起任何 push 请求**（每次空 push 都在烧云端资源点）。
+  // 契约 §2 服务端上限 500，客户端按 SYNC_PUSH_CHUNK=100 分片，避免超出免费版 3 秒运行窗口。
+  async function flushOutbox(){
+    const ob=outbox();
+    if(!ob.length){ return { skipped:true }; }          // ← 零 push（取证点）
+    // 同 (entity, 本地key) 只留最新一条（后到覆盖先到）
+    const seen=new Map();
+    ob.forEach(o=>{ seen.set(o.entity+"|"+String(o.lk||""),o); });
+    const picked=[...seen.values()];
+    const confirmed=new Set();   // 已被云端确认（applied/duplicate/stale_ignored/rejected_stale/rejected）
+    let lastSeq=null;
+    for(let i=0;i<picked.length;i+=SYNC_PUSH_CHUNK){
+      const chunk=picked.slice(i,i+SYNC_PUSH_CHUNK);
+      const ops=chunk.map(o=>({client_op_id:o.client_op_id,entity:o.entity,op:o.op,client_at:o.client_at,payload:o.payload}));
+      SYNC_STATS.pushCalls++; SYNC_STATS.pushOps+=ops.length; SYNC_STATS.lastPushAt=Date.now();
+      let d;
+      try{ d=await api("/sync/v1/push",{ops:ops}); }
+      catch(e){
+        // 该分片失败：这一片的 op 全部保留待重试（已成功的上一片不回滚，服务端幂等可重放）
+        console.warn("[sync] push 分片失败（保留待重试）：",String(e&&e.message||e));
+        continue;
+      }
+      if(d&&d.server_seq!=null) lastSeq=Math.max(nInt(lastSeq,0),nInt(d.server_seq,0));
+      const byId={}; (d.results||[]).forEach(r=>{ byId[r.client_op_id]=r; });
+      chunk.forEach(o=>{
+        const r=byId[o.client_op_id];
+        if(!r) return;
+        if(r.status==="rejected_stale"&&r.server_record){ try{ applyServerRecord(r.server_record); }catch(e){} }
+        else if(r.status==="rejected"){ console.warn("[sync] op 被云端拒绝（"+(r.error||"?")+"），已丢弃：",o.entity,o.lk,r.detail||""); }
+        confirmed.add(o.client_op_id);
+      });
+    }
+    // push 使服务端 change_log 前进，seq 必须写回（取 max 防回退），否则下次 pull 会重拉快照
+    if(lastSeq!==null) lsSet(SYNC_KEYS.lastSeq,Math.max(nInt(lsGet(SYNC_KEYS.lastSeq,0),0),lastSeq));
+    // 只移除已确认的（未返回的/分片失败的保留重试）
+    setOutbox(ob.filter(o=>!confirmed.has(o.client_op_id)));
+  }
+
+  // ==================== 三段式主流程 ====================
+  async function syncNow(){
+    if(!loggedIn()) return {ok:false,reason:"not_logged_in"};
+    if(syncBusy) return {ok:false,reason:"busy"};
+    syncBusy=true; setStatus("同步中…");
+    try{
+      SYNC_STATS.pullCalls++;
+      const data=await api("/sync/v1/pull",{since_seq:nInt(lsGet(SYNC_KEYS.lastSeq,0),0)});
+      mergePull(data);
+      lsSet(SYNC_KEYS.lastSeq,nInt(data.server_seq,0));
+      await flushOutbox();
+      lsSet(SYNC_KEYS.lastAt,Date.now());
+      setStatus("已同步"); renderLastSync();
+      return {ok:true};
+    }catch(e){
+      const msg=String(e&&e.message||e);
+      setStatus(/离线|网络|Failed to fetch|HTTP|timeout/i.test(msg)?"离线（稍后自动重试）":"同步失败（稍后自动重试）");
+      return {ok:false,error:msg};
+    }finally{ syncBusy=false; }
+  }
+
+  // ==================== 账号 ====================
+  async function refreshAccount(){
+    try{
+      const r=await fetch("/cloud/v1/account",{headers:{"X-Device-Id":deviceId()}});
+      const j=await r.json();
+      if(j&&j.code===0&&j.data){ accountState=j.data; }
+    }catch(e){}
+    renderAccountUI();
+    return accountState;
+  }
+  // 契约端点 /account/v1/me（GET，鉴权=是）：登录态下取服务端权威的账号/设备信息
+  async function fetchMe(){
+    if(!loggedIn()) return null;
+    try{ return await api("/account/v1/me",null,"GET"); }catch(e){ return null; }
+  }
+  async function login(email,code){
+    const d=await api("/auth/v1/login",{email:email,code:code,device_name:"PC（Electron）",platform:"pc-electron"});
+    accountState={logged_in:true,user:d.user||null,mode:d.mode||"mock"};
+    renderAccountUI();
+    syncNow().catch(()=>{});
+    return d;
+  }
+  async function logout(){
+    try{ await api("/auth/v1/logout",{}); }catch(e){}
+    accountState={logged_in:false,user:null,mode:accountState.mode};
+    renderAccountUI();
+  }
+  // 契约 §2：POST /auth/v1/code
+  async function requestCode(email){ return api("/auth/v1/code",{email:email},"POST"); }
+
+  function setStatus(t){ const e=$("sync-status"); if(e) e.textContent=t; }
+  function renderLastSync(){
+    const at=nInt(lsGet(SYNC_KEYS.lastAt,0),0);
+    const e=$("acct-last-sync"); if(e) e.textContent=at?new Date(at).toLocaleString():"—";
+  }
+  function renderAccountUI(){
+    const lo=$("acct-loggedout"),li=$("acct-loggedin");
+    if(!lo||!li) return;
+    const on=loggedIn();
+    lo.hidden=on; li.hidden=!on;
+    if(on){
+      const es=$("acct-email-show"); if(es) es.textContent=(accountState.user&&accountState.user.email)||"—";
+      renderLastSync();
+    }
+  }
+  // ==================== v1.1.14 需求3：服务器地址设置项 ====================
+  // 取值优先级由服务端权威裁决（设置项非空 → 设置项；为空 → 环境变量 TINGYOU_SYNC_URL；
+  // 两者都空 → 不连云）。前端只负责展示当前生效来源、保存校验与测试连接。
+  let cloudCfg={setting_url:"",env_url:"",source:"none",mode:"mock",base_url:null,config_error:null};
+  function syncCfgNote(msg,isErr){
+    const r=$("sync-url-result"); if(!r) return;
+    r.classList.remove("hidden");
+    r.style.color=isErr?"var(--err)":"var(--sub)";
+    r.textContent=msg;
+  }
+  function currentCfgText(){
+    if(cloudCfg.config_error) return "地址配置无效：" + cloudCfg.config_error;
+    if(cloudCfg.source==="setting") return "当前生效：设置里的服务器地址 " + (cloudCfg.base_url||"—");
+    if(cloudCfg.source==="env") return "当前生效：环境变量 TINGYOU_SYNC_URL " + (cloudCfg.base_url||"—");
+    return "当前生效：未配置服务器地址，仅本机使用（不连云）";
+  }
+  async function refreshSyncCfg(){
+    try{
+      const r=await fetch("/cloud/v1/sync-config",{headers:{"X-Device-Id":deviceId()}});
+      const j=await r.json().catch(()=>null);
+      if(j&&j.code===0&&j.data){ cloudCfg=j.data; }
+    }catch(e){ /* 服务端不可达时保留上次值，不影响本机使用 */ }
+    const u=$("set-sync-url"); if(u) u.value=cloudCfg.setting_url||"";
+    syncCfgNote(currentCfgText(),!!cloudCfg.config_error);
+    return cloudCfg;
+  }
+  // 地址变更后同步客户端重新初始化：旧地址的 outbox / 增量水位 / 标记全部作废，
+  // 服务端同时清掉旧 token（见 server.js clearSyncClientState）。本地书库数据不动。
+  function resetClientStateForNewRemote(){
+    lsSet(SYNC_KEYS.outbox,[]);
+    lsSet(SYNC_KEYS.lastSeq,0);
+    lsSet(SYNC_KEYS.marks,{});
+    accountState={logged_in:false,user:null,mode:cloudCfg.mode||accountState.mode};
+    setStatus("未同步"); renderAccountUI();
+  }
+  async function saveSyncUrl(){
+    const u=$("set-sync-url"); const raw=String((u&&u.value)||"").trim();
+    if(raw && !/^https?:\/\//i.test(raw)){
+      syncCfgNote("保存失败：服务器地址必须以 http:// 或 https:// 开头",true);
+      toast("服务器地址必须以 http:// 或 https:// 开头");
+      return {ok:false,code:40001};
+    }
+    let j;
+    try{
+      const r=await fetch("/cloud/v1/sync-config",{method:"POST",
+        headers:{"Content-Type":"application/json","X-Device-Id":deviceId()},body:JSON.stringify({base_url:raw})});
+      j=await r.json().catch(()=>null);
+    }catch(e){
+      const m="保存失败："+String(e&&e.message||e); syncCfgNote(m,true); toast(m);
+      return {ok:false};
+    }
+    if(!j||j.code!==0){
+      const m="保存失败："+((j&&j.message)||"服务端未返回结果"); syncCfgNote(m,true); toast(m);
+      return {ok:false,code:j&&j.code};
+    }
+    const changed=!!(j.data&&j.data.changed);
+    if(changed) resetClientStateForNewRemote();
+    await refreshSyncCfg();
+    syncCfgNote(changed?"已保存，地址已切换（旧连接与登录态已清空，请重新登录）":"已保存（生效地址未变化）",false);
+    toast(changed?"服务器地址已更新":"服务器地址已保存");
+    if(changed) await refreshAccount();
+    return {ok:true,changed:changed,data:j.data};
+  }
+  async function testSyncUrl(){
+    const u=$("set-sync-url"); const raw=String((u&&u.value)||"").trim();
+    if(!raw){ syncCfgNote("请先填写服务器地址；留空表示不连接云端服务",true); toast("请先填写服务器地址"); return {ok:false,code:40001}; }
+    syncCfgNote("正在测试连接…",false);
+    let j;
+    try{
+      const r=await fetch("/cloud/v1/sync-test",{method:"POST",
+        headers:{"Content-Type":"application/json","X-Device-Id":deviceId()},body:JSON.stringify({base_url:raw})});
+      j=await r.json().catch(()=>null);
+    }catch(e){
+      const m="连接失败："+String(e&&e.message||e); syncCfgNote(m,true); toast(m); return {ok:false};
+    }
+    if(j&&j.code===0){ syncCfgNote("连接成功",false); toast("连接成功"); return {ok:true,data:j.data||null}; }
+    const m="连接失败："+((j&&j.message)||"服务端未返回结果"); syncCfgNote(m,true); toast("连接失败");
+    return {ok:false,code:j&&j.code,message:m};
+  }
+
+  function bindUI(){
+    const send=$("acct-send");
+    if(send) send.onclick=async()=>{
+      const email=String(($("acct-email")||{}).value||"").trim();
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ toast("请输入正确的邮箱地址"); return; }
+      try{
+        const d=await requestCode(email);
+        const hint=$("acct-hint"); if(hint) hint.textContent=((d&&d.dev_hint)?("【联调模式】"+d.dev_hint+"；"):"")+"验证码已发送（"+nInt(d&&d.expire_in,600)+" 秒内有效，60 秒内勿重复获取）";
+      }catch(e){ const hint=$("acct-hint"); if(hint) hint.textContent=String(e&&e.message||"发送失败"); }
+    };
+    const lg=$("acct-login");
+    if(lg) lg.onclick=async()=>{
+      const email=String(($("acct-email")||{}).value||"").trim();
+      const code=String(($("acct-code")||{}).value||"").trim();
+      try{ await login(email,code); toast("登录成功，已开始同步"); }
+      catch(e){ toast("登录失败："+(e&&e.message)); }
+    };
+    // v1.1.14 需求3：服务器地址保存 / 测试连接
+    const su=$("set-sync-url-save"); if(su) su.onclick=()=>{ saveSyncUrl().catch(()=>{}); };
+    const stt=$("set-sync-url-test"); if(stt) stt.onclick=()=>{ testSyncUrl().catch(()=>{}); };
+    const si=$("set-sync-url"); if(si) si.onkeydown=(ev)=>{ if(ev.key==="Enter"){ saveSyncUrl().catch(()=>{}); } };
+    const out=$("acct-logout"); if(out) out.onclick=async()=>{ await logout(); toast("已退出登录（本机数据保留）"); };
+    const sy=$("acct-sync"); if(sy) sy.onclick=()=>{ syncNow().then(r=>{ if(r&&r.ok===false) toast("同步失败：本机数据不受影响，稍后自动重试"); }); };
+  }
+
+  async function init(){
+    bindUI();
+    await refreshSyncCfg();
+    await refreshAccount();
+    if(loggedIn()) syncNow().catch(()=>{});
+    // 离线恢复兜底：60s 定时 + 页面可见性变化时补同步（AC-PC-07）
+    setInterval(()=>{ if(loggedIn()) syncNow().catch(()=>{}); },60000);
+    document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&loggedIn()) syncNow().catch(()=>{}); });
+  }
+
+  // §9-C 取证口径：stats 暴露 push 调用次数/条数，空 outbox 时 pushCalls 不应增长
+  function stats(){ return Object.assign({outbox:outbox().length},SYNC_STATS); }
+  function resetStats(){ SYNC_STATS.pushCalls=0; SYNC_STATS.pushOps=0; SYNC_STATS.pullCalls=0; SYNC_STATS.lastPushAt=0; SYNC_STATS.emptyPush=0; }
+
+  return {init:init,login:login,logout:logout,requestCode:requestCode,syncNow:syncNow,enqueue:enqueue,
+    mergePull:mergePull,flushOutbox:flushOutbox,refreshAccount:refreshAccount,fetchMe:fetchMe,
+    onFavChanged:onFavChanged,onFavDeleted:onFavDeleted,onHistSaved:onHistSaved,onSettingChanged:onSettingChanged,
+    albumOfEntry:albumOfEntry,localKeyOf:localKeyOf,outbox:outbox,deviceId:deviceId,
+    stats:stats,resetStats:resetStats,normalizeSetting:normalizeSetting,PUSH_CHUNK:SYNC_PUSH_CHUNK,
+    account:()=>accountState,loggedIn:loggedIn,
+    refreshSyncCfg:refreshSyncCfg,saveSyncUrl:saveSyncUrl,testSyncUrl:testSyncUrl,cfg:()=>cloudCfg};
+})();
+window.__cloudSync=CloudSync;
+
+(function init(){
+  migrateSchema();
+  const s=getSettings();
+  applyTheme(s.theme==="light"?"light":"dark");
+  userRate=isFinite(s.rate)?s.rate:1;
+  audio.volume=isFinite(s.vol)?s.vol:1;
+  updateVolUI();
+  // v1.1.3-fix：lastSrc 指向已下线音源（听吧等）时回退到听友FM，避免启动后无选中源
+  const AVAIL_SRCS=Array.from(document.querySelectorAll("#src-pills button")).map(b=>b.dataset.src);
+  if(AVAIL_SRCS.indexOf(s.lastSrc||"tingyou")<0) s.lastSrc="tingyou";
+  S.qSrc=s.lastSrc||"tingyou";
+  // v1.1.13 需求1：书库与搜索两处药丸同时恢复上次选中的音源（上次选的源下次打开即生效）
+  syncSrcPills();
+  if(s.rate){
+    ["p-speed"].forEach(id=>{ const el=$(id); if(!el) return;
+      if(!Array.from(el.options).some(o=>o.value===String(s.rate))){ const o=document.createElement("option"); o.value=String(s.rate); o.textContent=String(s.rate).replace(/\.?0+$/,"")+"x"; el.appendChild(o); }
+      el.value=String(s.rate);
+    });
+  }
+  refreshFilters();
+  // v1.1.1-fix P1-1：初始化与默认视图对齐——经 switchView 切到书库（视图可见性+侧边栏高亮+数据加载一致）
+  initPlayerReserve(); // v1.1.8 返修 P1-1：建立播放条高度监听（--player-h）
+  switchView('library');
+  // v1.1.7 需求2：启动即初始化迷你条星标（无播放时 disabled 置灰）
+  syncMiniFav();
+  // v1.1.11 返修：把「使用系统代理」开关同步给本地服务（服务端启动时默认已探测，
+  // 这里只在用户显式关过时下发 0，保证「关闭 = 完全直连」）
+  if(s.useSystemProxy===false) syncProxySetting(false);
+  // v1.1.11 需求1：启动时恢复上次播放条（只读本地历史，不发任何上游请求、不出声）
+  try{ window.__v111StartBar = restoreLastPlayBar(); }catch(e){ console.warn('[v1.1.11] 恢复播放条失败: '+(e&&e.message)); }
+  // v1.1.13 M1：账号与同步——启动即初始化（已登录则自动 pull-merge-push；失败不阻塞本机使用）
+  try{ CloudSync.init(); }catch(e){ console.warn('[sync] 初始化失败: '+(e&&e.message)); }
+  // v1.1.1：监听主进程托盘指令（上一章/下一章/播放暂停）
+  if(window.tray && window.tray.onCmd){
+    window.tray.onCmd((cmd)=>{ applyPlayCmd({c:cmd}); });
+  }
+  // 暴露给测试
+  window.__v110={
+    settings:getSettings, saveSettings, saveSettingsRaw:saveSettings,
+    migrateSchema, S, lsGet, lsSet, favs, histMap, histOf,
+    applyTheme, switchView,
+    scrollChListToPlaying,
+    openInAppPlayerPage, renderDetailBody, DETAIL:()=>DETAIL,
+    libHistGet, libHistAdd, libHistClear, libHistRender, showLibHist, hideLibHist, LIB_HIST_KEY, LIB_HIST_MAX,
+    MSOURCES_PROXY:["tingyou","bili","yitingshu"],
+    UI_SRC_KEYS, renderSettings,
+    // v1.1.13 需求1/2/3：按音源分类页、设置整合、主题入口（验收用）
+    setLibSrc:setLibSrc, syncSrcPills:syncSrcPills, loadLib:loadLib, paintLibSrcUI:paintLibSrcUI,
+    renderLibCats:renderLibCats, resolveAutoTheme:resolveAutoTheme, applyThemeUI:applyThemeUI,
+    libCats:()=>S.ytsCats, libYtsCat:()=>S.ytsCat,
+    toast:(m)=>toast(m),
+    openBiliDetail:openBiliDetail,
+    biliItemToCard:biliItemToCard, biliChaptersOf:biliChaptersOf,
+    locateToPlayingChapter:locateToPlayingChapter, updateDetailLocateBtn:updateDetailLocateBtn, removeFavAt:removeFavAt, getSettings:getSettings,
+    // v1.1.7：星标收藏相关（需求2 验收用）
+    syncMiniFav:syncMiniFav, toggleFav:toggleFav, isFavKey:isFavKey, albumKeyOf:albumKeyOf, updatePlayerBar:updatePlayerBar,
+    // v1.1.11 需求1：启动播放条（验收用）
+    restoreLastPlayBar:restoreLastPlayBar, resumeFromBar:resumeFromBar, lastHistEntry:lastHistEntry, albumFromHist:albumFromHist,
+    get startBarShown(){ return !!window.__v111StartBar; },
+    // v1.1.11 需求2：网络诊断 + 失败提示（验收用）
+    runNetDiag:runNetDiag, renderDiag:renderDiag, toastFail:toastFail, failParts:failParts,
+    // v1.1.11 返修：系统代理开关（验收用）
+    syncProxySetting:syncProxySetting,
+    get useSystemProxy(){ return getSettings().useSystemProxy!==false; },
+    isTimeoutFamily:isTimeoutFamily, failAdvice:failAdvice, showDetailFail:showDetailFail,
+    openDetail:openDetail, openMsrcDetail:openMsrcDetail, playChapter:playChapter,
+    SCHEMA_KEY, CURRENT_SCHEMA, OLD_KEYS, NEW_KEYS,
+  };
+  console.log("[v1.1.1] 启动完成：schema="+lsGet(SCHEMA_KEY,"?")+", theme="+s.theme+", rate="+userRate+", vol="+audio.volume);
+})();
+</script>
+</body>
+</html>
