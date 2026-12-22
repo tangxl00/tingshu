@@ -87,16 +87,13 @@ jobs:
           >> sfx_config.txt echo SilentMode=2
           >> sfx_config.txt echo TempMode
           >> sfx_config.txt echo ;!@InstallEnd@!
-          set SFX=
-          if exist "C:\Program Files\7-Zip\7zS.sfx" set SFX=C:\Program Files\7-Zip\7zS.sfx
-          if not defined SFX if exist "C:\Program Files\7-Zip\7z.sfx" set SFX=C:\Program Files\7-Zip\7z.sfx
-          if not defined SFX if exist "C:\Program Files\7-Zip\7zCon.sfx" set SFX=C:\Program Files\7-Zip\7zCon.sfx
-          if not defined SFX (
-            curl -fsSL -o 7z-extra.7z https://github.com/ip7z/7zip/releases/download/26.06/7z2606-extra.7z
-            "C:\Program Files\7-Zip\7z.exe" e -y -o. 7z-extra.7z 7zS.sfx
-            if exist 7zS.sfx set SFX=%CD%\7zS.sfx
-          )
-          if not defined SFX exit /b 1
+          rem 7z.sfx=GUI 解压模块（忽略 SilentMode/ExecuteFile），绝不可用；
+          rem 7zS.sfx=安装器模块才执行静默+ExecuteFile。新版 7-Zip extra 已移除 SFX，
+          rem 从 7-Zip 9.20 extra 取 7zS.sfx，配置协议与新版一致。
+          curl -fsSL -o 7z920-extra.7z https://www.7-zip.org/a/7z920_extra.7z
+          "C:\Program Files\7-Zip\7z.exe" e -y -o. 7z920-extra.7z 7zS.sfx
+          if not exist 7zS.sfx exit /b 1
+          set SFX=%CD%\7zS.sfx
           echo SFX=%SFX%
           copy /b "%SFX%"+sfx_config.txt+payload.7z TingYou-2.6.2-x64.exe
           dir TingYou-2.6.2-x64.exe
