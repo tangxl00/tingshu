@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -17,8 +18,6 @@ import 'recommendation_service.dart';
 import 'source_manage_screen.dart';
 import 'source_registry.dart';
 import 'source_router.dart';
-import 'storage.dart';
-import 'widgets.dart';
 import 'storage.dart';
 import 'widgets.dart';
 
@@ -62,25 +61,28 @@ class _FocusChaptersIntent extends Intent {
 
 class _DesktopShellState extends State<DesktopShell> {
   int _tab = 1;
+  AppAlbum? _detailAlbum;
   final FocusNode _searchFocus = FocusNode();
 
-  void _openPlayer() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const PlayerScreen(),
-        fullscreenDialog: true,
-      ),
-    );
+  /// 打开内嵌专辑详情双栏（主区），底部播放条常驻。
+  void _openAlbum(AppAlbum album) {
+    setState(() => _detailAlbum = album);
   }
 
-  void _openAlbum(AppAlbum album) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => DesktopAlbumPage(album: album),
-        fullscreenDialog: true,
-      ),
-    );
+  /// 「章节」/ Ctrl+L：聚焦当前播放专辑的章节主区；无播放则回发现页。
+  void _openPlayer() {
+    final album = _detailAlbum ?? context.read<PlaybackManager>().currentAlbum;
+    if (album != null) {
+      setState(() => _detailAlbum = album);
+    } else {
+      setState(() {
+        _detailAlbum = null;
+        _tab = 1;
+      });
+    }
   }
+
+  void _closeDetail() => setState(() => _detailAlbum = null);
 
   @override
   void dispose() {
@@ -119,7 +121,10 @@ class _DesktopShellState extends State<DesktopShell> {
           ),
           _FocusSearchIntent: CallbackAction<_FocusSearchIntent>(
             onInvoke: (_) {
-              setState(() => _tab = 1);
+              setState(() {
+                _detailAlbum = null;
+                _tab = 1;
+              });
               _searchFocus.requestFocus();
             },
           ),
@@ -148,21 +153,27 @@ class _DesktopShellState extends State<DesktopShell> {
                               onSearch: (kw) => _doSearch(kw),
                             ),
                             Expanded(
-                              child: IndexedStack(
-                                index: _tab,
-                                children: [
-                                  DesktopShelfPage(
-                                    onOpenAlbum: _openAlbum,
-                                    onOpenPlayer: _openPlayer,
-                                  ),
-                                  DesktopDiscoverPage(
-                                    searchFocus: _searchFocus,
-                                    onOpenAlbum: _openAlbum,
-                                  ),
-                                  DesktopHotPage(onOpenAlbum: _openAlbum),
-                                  DesktopMinePage(onOpenShelf: () => setState(() => _tab = 0)),
-                                ],
-                              ),
+                              child: _detailAlbum != null
+                                  ? DesktopAlbumPage(
+                                      album: _detailAlbum!,
+                                      onBack: _closeDetail,
+                                    )
+                                  : IndexedStack(
+                                      index: _tab,
+                                      children: [
+                                        DesktopShelfPage(
+                                          onOpenAlbum: _openAlbum,
+                                          onOpenPlayer: _openPlayer,
+                                        ),
+                                        DesktopDiscoverPage(
+                                          searchFocus: _searchFocus,
+                                          onOpenAlbum: _openAlbum,
+                                        ),
+                                        DesktopHotPage(onOpenAlbum: _openAlbum),
+                                        DesktopMinePage(
+                                            onOpenShelf: () => setState(() => _tab = 0)),
+                                      ],
+                                    ),
                             ),
                           ],
                         ),
@@ -181,7 +192,10 @@ class _DesktopShellState extends State<DesktopShell> {
 
   /// Ctrl+F / 顶栏搜索 → 切到发现页并带入关键词。
   void _doSearch(String keyword) {
-    setState(() => _tab = 1);
+    setState(() {
+      _detailAlbum = null;
+      _tab = 1;
+    });
     // 通过 ValueNotifier 广播给发现页（IndexedStack 内页面常驻）。
     DesktopSearchBus.keyword.value = keyword;
   }
@@ -190,6 +204,85 @@ class _DesktopShellState extends State<DesktopShell> {
 /// 顶栏搜索 → 发现页的轻量广播（避免重建 IndexedStack 子树）。
 class DesktopSearchBus {
   static final ValueNotifier<String> keyword = ValueNotifier<String>('');
+}
+
+/// 顶栏音源下拉 → 发现页的轻量广播。
+class DesktopSourceBus {
+  static final ValueNotifier<String> source =
+      ValueNotifier<String>(SourceRegistry.bili);
+}
+
+/// 桌面封面：铺满容器；无 URL / 加载失败时按书名生成渐变色块 + 首字。
+class DesktopCover extends StatelessWidget {
+  const DesktopCover({
+    super.key,
+    required this.url,
+    required this.title,
+    this.radius = 8,
+    this.fit = BoxFit.cover,
+  });
+
+  final String? url;
+  final String title;
+  final double radius;
+  final BoxFit fit;
+
+  static const _palette = <List<Color>>[
+    [Color(0xFF5B7FE0), Color(0xFF8EA9F5)],
+    [Color(0xFF2F9E8F), Color(0xFF6FD0C3)],
+    [Color(0xFFD98A3D), Color(0xFFF3C188)],
+    [Color(0xFF8B5FC4), Color(0xFFC3A0EC)],
+    [Color(0xFFD65780), Color(0xFFF0A0BC)],
+    [Color(0xFF3E7CB1), Color(0xFF7FB6E0)],
+  ];
+
+  Widget _fallback(BuildContext context) {
+    final t = title.trim();
+    final hash = t.isEmpty ? 0 : t.hashCode & 0x7fffffff;
+    final pair = _palette[hash % _palette.length];
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: pair,
+        ),
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      alignment: Alignment.center,
+      child: t.isEmpty
+          ? const Icon(Icons.auto_stories, color: Colors.white, size: 28)
+          : Text(
+              t.substring(0, 1).toUpperCase(),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 30,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = url;
+    if (value == null ||
+        value.isEmpty ||
+        (!value.startsWith('http://') && !value.startsWith('https://'))) {
+      return _fallback(context);
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: CachedNetworkImage(
+        imageUrl: value,
+        width: double.infinity,
+        height: double.infinity,
+        fit: fit,
+        placeholder: (_, __) => _fallback(context),
+        errorWidget: (_, __, ___) => _fallback(context),
+      ),
+    );
+  }
 }
 
 /// 深色左导航：品牌 + 4 tab + 快捷区 + 底部版本。
@@ -347,6 +440,37 @@ class _DesktopTopBarState extends State<_DesktopTopBar> {
             ),
           ),
           const Spacer(),
+          PopupMenuButton<String>(
+            key: const ValueKey('desktop_top_source'),
+            onSelected: (s) => DesktopSourceBus.source.value = s,
+            itemBuilder: (_) => SourceRegistry.discoverSources
+                .map((s) => PopupMenuItem<String>(
+                      value: s,
+                      child: Text(SourceRegistry.displayName(s)),
+                    ))
+                .toList(),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                border: Border.all(color: Theme.of(context).dividerColor),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ValueListenableBuilder<String>(
+                    valueListenable: DesktopSourceBus.source,
+                    builder: (_, src, __) => Text(
+                      SourceRegistry.displayName(src),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  const Icon(Icons.arrow_drop_down, size: 16),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
           IconButton(
             key: const ValueKey('desktop_top_refresh'),
             tooltip: '刷新',
@@ -416,7 +540,9 @@ class DesktopAlbumGrid extends StatelessWidget {
               child: Stack(
                 alignment: Alignment.topLeft,
                 children: [
-                  Center(child: CoverImage(url: album.coverUrl, size: 118, radius: 0)),
+                  Positioned.fill(
+                    child: DesktopCover(url: album.coverUrl, title: album.title, radius: 0),
+                  ),
                   if (ranks)
                     Container(
                       margin: const EdgeInsets.all(6),
@@ -474,7 +600,7 @@ class DesktopDiscoverPage extends StatefulWidget {
 }
 
 class _DesktopDiscoverPageState extends State<DesktopDiscoverPage> {
-  String _source = SourceRegistry.bili;
+  String _source = DesktopSourceBus.source.value;
   String _categoryId = 'hot';
   List<AppAlbum> _albums = [];
   bool _loading = false;
@@ -488,13 +614,28 @@ class _DesktopDiscoverPageState extends State<DesktopDiscoverPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
     DesktopSearchBus.keyword.addListener(_onKeyword);
     DesktopRefreshBus.refresh.addListener(_onRefresh);
+    DesktopSourceBus.source.addListener(_onSource);
   }
 
   @override
   void dispose() {
     DesktopSearchBus.keyword.removeListener(_onKeyword);
     DesktopRefreshBus.refresh.removeListener(_onRefresh);
+    DesktopSourceBus.source.removeListener(_onSource);
     super.dispose();
+  }
+
+  void _onSource() {
+    final src = DesktopSourceBus.source.value;
+    if (src == _source) return;
+    final cats = DiscoverCatalog.categories(src);
+    setState(() {
+      _source = src;
+      _searchMode = false;
+      DesktopSearchBus.keyword.value = '';
+      _categoryId = cats.isNotEmpty ? cats.first.id : 'recommend';
+    });
+    _load();
   }
 
   void _onKeyword() {
@@ -542,42 +683,17 @@ class _DesktopDiscoverPageState extends State<DesktopDiscoverPage> {
     }
   }
 
-  void _switchSource(String source) {
-    if (source == _source) return;
-    final cats = DiscoverCatalog.categories(source);
-    setState(() {
-      _source = source;
-      _searchMode = false;
-      DesktopSearchBus.keyword.value = '';
-      _categoryId = cats.isNotEmpty ? cats.first.id : 'recommend';
-    });
-    _load();
-  }
-
   @override
   Widget build(BuildContext context) {
     final groups = DiscoverCatalog.groups(_source);
     return Column(
       children: [
-        // 音源下拉居中 + 分组胶囊
+        // 分组胶囊（音源下拉已上移到顶栏）
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              PopupMenuButton<String>(
-                key: const ValueKey('desktop_source_menu'),
-                onSelected: _switchSource,
-                itemBuilder: (_) => SourceRegistry.discoverSources
-                    .map((s) => PopupMenuItem<String>(
-                          value: s,
-                          child: Text(SourceRegistry.displayName(s)),
-                        ))
-                    .toList(),
-                child: _capsule(SourceRegistry.displayName(_source), Colors.blue, true),
-              ),
               for (final g in groups) ...[
-                const SizedBox(width: 10),
                 PopupMenuButton<String>(
                   onSelected: (id) {
                     setState(() => _categoryId = id);
@@ -591,6 +707,7 @@ class _DesktopDiscoverPageState extends State<DesktopDiscoverPage> {
                       .toList(),
                   child: _capsule(g.name, Colors.teal, false),
                 ),
+                const SizedBox(width: 10),
               ],
             ],
           ),
@@ -749,11 +866,16 @@ class _DesktopHotPageState extends State<DesktopHotPage> {
   }
 }
 
-/// 桌面专辑详情 / 播放器：左封面 + 控制 + 进度 + 工具，右章节常驻双栏。
+/// 桌面专辑详情 / 播放器：主区内嵌双栏，左封面 + 控制 + 进度 + 工具，右章节常驻。
 class DesktopAlbumPage extends StatefulWidget {
-  const DesktopAlbumPage({super.key, required this.album});
+  const DesktopAlbumPage({
+    super.key,
+    required this.album,
+    required this.onBack,
+  });
 
   final AppAlbum album;
+  final VoidCallback onBack;
 
   @override
   State<DesktopAlbumPage> createState() => _DesktopAlbumPageState();
@@ -804,142 +926,292 @@ class _DesktopAlbumPageState extends State<DesktopAlbumPage> {
   @override
   Widget build(BuildContext context) {
     final pm = context.watch<PlaybackManager>();
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.album.title),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ),
-      body: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: 320,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    CoverImage(url: widget.album.coverUrl, size: 240, radius: 12),
-                    const SizedBox(height: 16),
-                    Text(widget.album.title,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 6),
-                    Text(
-                      [widget.album.author,
-                        if (widget.album.chapterCount != null) '${widget.album.chapterCount} 集',
-                        SourceRegistry.displayName(widget.album.source)]
-                          .whereType<String>()
-                          .join(' · '),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: 360,
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: '返回',
+                        onPressed: widget.onBack,
+                        icon: const Icon(Icons.arrow_back),
+                      ),
+                      const Text('专辑详情',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  AspectRatio(
+                    aspectRatio: 1,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: DesktopCover(
+                        url: widget.album.coverUrl,
+                        title: widget.album.title,
+                        radius: 12,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(widget.album.title,
                       textAlign: TextAlign.center,
-                      style: TextStyle(
-                          fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: 18),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        IconButton(
-                          tooltip: '上一章',
-                          onPressed: pm.previousChapter,
-                          icon: const Icon(Icons.skip_previous, size: 26),
-                        ),
-                        IconButton(
-                          tooltip: pm.isPlaying ? '暂停' : '播放',
-                          onPressed: pm.togglePlayPause,
-                          icon: Icon(
-                              pm.isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill,
-                              size: 44),
-                        ),
-                        IconButton(
-                          tooltip: '下一章',
-                          onPressed: pm.nextChapter,
-                          icon: const Icon(Icons.skip_next, size: 26),
-                        ),
-                      ],
-                    ),
-                    if (pm.hasMedia) ...[
-                      const SizedBox(height: 8),
-                      Slider(
-                        value: pm.durationMs > 0
-                            ? (pm.positionMs.clamp(0, pm.durationMs)).toDouble()
-                            : 0,
-                        max: pm.durationMs > 0 ? pm.durationMs.toDouble() : 1,
-                        onChanged: pm.durationMs > 0
-                            ? (v) => pm.seek(v.toInt())
-                            : null,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 6),
+                  Text(
+                    [widget.album.author,
+                      if (widget.album.chapterCount != null) '${widget.album.chapterCount} 集',
+                      SourceRegistry.displayName(widget.album.source)]
+                        .whereType<String>()
+                        .join(' · '),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      IconButton(
+                        tooltip: '上一章',
+                        onPressed: pm.previousChapter,
+                        icon: const Icon(Icons.skip_previous, size: 26),
+                      ),
+                      IconButton(
+                        tooltip: pm.isPlaying ? '暂停' : '播放',
+                        onPressed: pm.togglePlayPause,
+                        icon: Icon(
+                            pm.isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill,
+                            size: 44),
+                      ),
+                      IconButton(
+                        tooltip: '下一章',
+                        onPressed: pm.nextChapter,
+                        icon: const Icon(Icons.skip_next, size: 26),
                       ),
                     ],
+                  ),
+                  if (pm.hasMedia) ...[
+                    const SizedBox(height: 6),
+                    Slider(
+                      value: pm.durationMs > 0
+                          ? (pm.positionMs.clamp(0, pm.durationMs)).toDouble()
+                          : 0,
+                      max: pm.durationMs > 0 ? pm.durationMs.toDouble() : 1,
+                      onChanged: pm.durationMs > 0
+                          ? (v) => pm.seek(v.toInt())
+                          : null,
+                    ),
                   ],
-                ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      _detailSpeedChip(context, pm),
+                      _detailSleepChip(context, pm),
+                      _detailToolChip('片头片尾', () => _showClipSheet(context, pm)),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
-          const VerticalDivider(width: 1),
-          Expanded(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
-                  child: Row(
-                    children: [
-                      const Text('章节',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                      const SizedBox(width: 8),
-                      Text('${_chapters.length} 集',
-                          style: TextStyle(
-                              fontSize: 11,
-                              color: Theme.of(context).colorScheme.onSurfaceVariant)),
-                    ],
-                  ),
+        ),
+        const VerticalDivider(width: 1),
+        Expanded(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+                child: Row(
+                  children: [
+                    const Text('章节',
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                    const SizedBox(width: 8),
+                    Text('${_chapters.length} 集',
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                  ],
                 ),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(_error!,
-                        style: const TextStyle(color: Colors.red, fontSize: 12)),
-                  ),
-                Expanded(
-                  child: _loading
-                      ? const Center(child: CircularProgressIndicator())
-                      : ListView.builder(
-                          itemCount: _chapters.length,
-                          itemBuilder: (context, i) {
-                            final c = _chapters[i];
-                            final isCurrent = pm.hasMedia &&
-                                pm.currentAlbum?.key == widget.album.key &&
-                                pm.currentChapterIdx == i;
-                            return ListTile(
-                              leading: CircleAvatar(
-                                radius: 14,
-                                backgroundColor: isCurrent
-                                    ? Theme.of(context).colorScheme.primary
-                                    : Theme.of(context).colorScheme.surfaceContainerHighest,
-                                child: Text('${i + 1}',
-                                    style: TextStyle(
-                                        fontSize: 11,
-                                        color: isCurrent
-                                            ? Theme.of(context).colorScheme.onPrimary
-                                            : null)),
-                              ),
-                              title: Text(c.title,
-                                  maxLines: 1, overflow: TextOverflow.ellipsis),
-                              trailing: c.durationSec == null
-                                  ? null
-                                  : Text(_fmtDuration(c.durationSec!)),
-                              selected: isCurrent,
-                              onTap: () => _play(i),
-                            );
-                          },
-                        ),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(_error!,
+                      style: const TextStyle(color: Colors.red, fontSize: 12)),
+                ),
+              Expanded(
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : ListView.builder(
+                        itemCount: _chapters.length,
+                        itemBuilder: (context, i) {
+                          final c = _chapters[i];
+                          final isCurrent = pm.hasMedia &&
+                              pm.currentAlbum?.key == widget.album.key &&
+                              pm.currentChapterIdx == i;
+                          return ListTile(
+                            leading: CircleAvatar(
+                              radius: 14,
+                              backgroundColor: isCurrent
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Theme.of(context).colorScheme.surfaceContainerHighest,
+                              child: Text('${i + 1}',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      color: isCurrent
+                                          ? Theme.of(context).colorScheme.onPrimary
+                                          : null)),
+                            ),
+                            title: Text(c.title,
+                                maxLines: 1, overflow: TextOverflow.ellipsis),
+                            trailing: c.durationSec == null
+                                ? null
+                                : Text(_fmtDuration(c.durationSec!)),
+                            selected: isCurrent,
+                            onTap: () => _play(i),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _detailToolChip(String label, VoidCallback onTap) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Text(label, style: const TextStyle(fontSize: 12)),
+      ),
+    );
+  }
+
+  Widget _detailSpeedChip(BuildContext context, PlaybackManager pm) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: () => showModalBottomSheet(
+        context: context,
+        builder: (sheetContext) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              children: [0.75, 1.0, 1.25, 1.5, 2.0, 3.0].map((sp) {
+                return ChoiceChip(
+                  label: Text('${sp.toString()}x'),
+                  selected: (pm.speed - sp).abs() < 0.01,
+                  onSelected: (_) {
+                    pm.setSpeed(sp);
+                    Navigator.of(sheetContext).pop();
+                  },
+                );
+              }).toList(),
+            ),
+          ),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Text('倍速 ${pm.speed.toStringAsFixed(1)}x',
+            style: const TextStyle(fontSize: 12)),
+      ),
+    );
+  }
+
+  Widget _detailSleepChip(BuildContext context, PlaybackManager pm) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: () => showModalBottomSheet(
+        context: context,
+        builder: (sheetContext) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(title: Text('睡眠定时')),
+              for (final entry in <SleepMode, String>{
+                SleepMode.off: '关闭',
+                SleepMode.chapterEnd: '本章结束',
+                SleepMode.minutes15: '15 分钟',
+                SleepMode.minutes30: '30 分钟',
+                SleepMode.minutes45: '45 分钟',
+                SleepMode.minutes60: '60 分钟',
+              }.entries)
+                ListTile(
+                  title: Text(entry.value),
+                  trailing: pm.sleepConfig.mode == entry.key
+                      ? const Icon(Icons.check)
+                      : null,
+                  onTap: () {
+                    pm.applySleepTimer(SleepConfig(mode: entry.key));
+                    Navigator.of(sheetContext).pop();
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Text('定时', style: TextStyle(fontSize: 12)),
+      ),
+    );
+  }
+
+  void _showClipSheet(BuildContext context, PlaybackManager pm) {
+    var intro = pm.skipIntro.toDouble();
+    var outro = pm.skipOutro.toDouble();
+    showModalBottomSheet(
+      context: context,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (builderContext, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('片头跳过：${intro.toInt()} 秒'),
+                Slider(
+                  value: intro,
+                  max: 300,
+                  divisions: 30,
+                  onChanged: (v) => setSheetState(() => intro = v),
+                ),
+                Text('片尾跳过：${outro.toInt()} 秒'),
+                Slider(
+                  value: outro,
+                  max: 300,
+                  divisions: 30,
+                  onChanged: (v) => setSheetState(() => outro = v),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: () {
+                    pm.setIntroSkip(intro.toInt());
+                    pm.setOutroSkip(outro.toInt());
+                    Navigator.of(sheetContext).pop();
+                  },
+                  child: const Text('保存'),
                 ),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -1029,7 +1301,11 @@ class _DesktopShelfPageState extends State<DesktopShelfPage> {
         final f = store.favorites[i];
         final history = store.historyFor(f.key);
         return ListTile(
-          leading: CoverImage(url: f.coverUrl, size: 50),
+          leading: SizedBox(
+            width: 64,
+            height: 64,
+            child: DesktopCover(url: f.coverUrl, title: f.title, radius: 7),
+          ),
           title: Text(f.title, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(
             history == null ? '未开始' : history.chapterProgressText,
@@ -1058,7 +1334,11 @@ class _DesktopShelfPageState extends State<DesktopShelfPage> {
         final h = store.histories[i];
         final album = h.toAlbum();
         return ListTile(
-          leading: CoverImage(url: h.coverUrl, size: 50),
+          leading: SizedBox(
+            width: 64,
+            height: 64,
+            child: DesktopCover(url: h.coverUrl, title: h.albumTitle, radius: 7),
+          ),
           title: Text(h.albumTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(h.chapterProgressText,
               maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -1332,9 +1612,30 @@ class DesktopPlayerBar extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 4,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
+            ),
+            child: Slider(
+              key: const ValueKey('desktop_progress'),
+              value: pos,
+              max: maxMs,
+              onChanged: pm.durationMs > 0 ? (v) => pm.seek(v.toInt()) : null,
+            ),
+          ),
           Row(
             children: [
-              CoverImage(url: pm.coverUrl, size: 44, radius: 7),
+              SizedBox(
+                width: 56,
+                height: 56,
+                child: DesktopCover(
+                  url: pm.coverUrl,
+                  title: pm.currentAlbumTitle,
+                  radius: 7,
+                ),
+              ),
               const SizedBox(width: 10),
               SizedBox(
                 width: 190,
@@ -1399,19 +1700,6 @@ class DesktopPlayerBar extends StatelessWidget {
               const SizedBox(width: 4),
               const _VolumeButton(),
             ],
-          ),
-          SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 4,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
-            ),
-            child: Slider(
-              key: const ValueKey('desktop_progress'),
-              value: pos,
-              max: maxMs,
-              onChanged: pm.durationMs > 0 ? (v) => pm.seek(v.toInt()) : null,
-            ),
           ),
         ],
       ),
