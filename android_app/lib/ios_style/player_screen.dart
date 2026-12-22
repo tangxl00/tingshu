@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -81,13 +82,25 @@ class PlayerScreen extends StatelessWidget {
                 const Text('加载中…', style: TextStyle(fontSize: 12)),
               ],
               const SizedBox(height: 12),
-              Slider(
-                key: const ValueKey('player_progress'),
-                value: pos,
-                max: maxMs,
-                onChanged: pm.durationMs > 0
-                    ? (v) => pm.seek(v.toInt())
-                    : null,
+              SliderTheme(
+                // 桌面细进度条 4px + 圆点手柄；移动端保持 Material 默认外观。
+                data: Platform.isWindows
+                    ? SliderTheme.of(context).copyWith(
+                        trackHeight: 4,
+                        thumbShape: const RoundSliderThumbShape(
+                            enabledThumbRadius: 5),
+                        overlayShape: const RoundSliderOverlayShape(
+                            overlayRadius: 10),
+                      )
+                    : SliderTheme.of(context),
+                child: Slider(
+                  key: const ValueKey('player_progress'),
+                  value: pos,
+                  max: maxMs,
+                  onChanged: pm.durationMs > 0
+                      ? (v) => pm.seek(v.toInt())
+                      : null,
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -112,15 +125,18 @@ class PlayerScreen extends StatelessWidget {
                     onPressed: pm.previousChapter,
                     icon: const Icon(Icons.skip_previous, size: 30),
                   ),
-                  IconButton(
-                    key: const ValueKey('player_seek_back_15'),
-                    tooltip: '后退15秒',
-                    onPressed: () => pm.seekRelative(-15000),
-                    icon: const Stack(alignment: Alignment.center, children: [
-                      Icon(Icons.replay, size: 30),
-                      Text('15', style: TextStyle(fontSize: 9, height: 1.1)),
-                    ]),
-                  ),
+                  // Windows：去掉前后 15 秒按钮（改由 ←/→ 快捷键承担），
+                  // 移动端保留原 5 键布局。
+                  if (!Platform.isWindows)
+                    IconButton(
+                      key: const ValueKey('player_seek_back_15'),
+                      tooltip: '后退15秒',
+                      onPressed: () => pm.seekRelative(-15000),
+                      icon: const Stack(alignment: Alignment.center, children: [
+                        Icon(Icons.replay, size: 30),
+                        Text('15', style: TextStyle(fontSize: 9, height: 1.1)),
+                      ]),
+                    ),
                   IconButton(
                     key: const ValueKey('player_play_pause'),
                     tooltip: pm.isPlaying ? '暂停' : '播放',
@@ -130,15 +146,16 @@ class PlayerScreen extends StatelessWidget {
                       size: 64,
                     ),
                   ),
-                  IconButton(
-                    key: const ValueKey('player_seek_forward_15'),
-                    tooltip: '前进15秒',
-                    onPressed: () => pm.seekRelative(15000),
-                    icon: const Stack(alignment: Alignment.center, children: [
-                      Icon(Icons.forward, size: 30),
-                      Text('15', style: TextStyle(fontSize: 9, height: 1.1)),
-                    ]),
-                  ),
+                  if (!Platform.isWindows)
+                    IconButton(
+                      key: const ValueKey('player_seek_forward_15'),
+                      tooltip: '前进15秒',
+                      onPressed: () => pm.seekRelative(15000),
+                      icon: const Stack(alignment: Alignment.center, children: [
+                        Icon(Icons.forward, size: 30),
+                        Text('15', style: TextStyle(fontSize: 9, height: 1.1)),
+                      ]),
+                    ),
                   IconButton(
                     key: const ValueKey('player_next_chapter'),
                     tooltip: '下一章',

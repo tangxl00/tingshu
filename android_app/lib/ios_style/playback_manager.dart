@@ -146,6 +146,11 @@ class PlaybackManager extends ChangeNotifier {
 
   bool get hasMedia => _currentAlbum != null;
 
+  /// 桌面音量滑条入口：仅转发到 media_kit Player，不改播放逻辑。
+  Future<void> setVolume(double value) async {
+    await _player.setVolume(value.clamp(0.0, 1.0).toDouble());
+  }
+
   int get skipIntro => _currentAlbum == null
       ? 0
       : _store.skipIntro(_currentAlbum!.key);

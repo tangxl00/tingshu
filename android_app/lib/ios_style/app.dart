@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import '../services/source_config.dart';
 import '../services/usage_tracker.dart';
 import '../services/wuyu_gateway.dart';
 import 'audio_handler.dart';
+import 'desktop_shell.dart';
 import 'discover_screen.dart';
 import 'hot_screen.dart';
 import 'mine_screen.dart';
@@ -29,7 +31,10 @@ import 'widgets.dart';
 Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
-  await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+  // Windows 无屏幕方向概念；跳过以免在桌面运行期抛异常。
+  if (!Platform.isWindows) {
+    await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+  }
 
   // v2.2.2：启动即加载持久化的音源配置（主域/fallback/白名单），使首批音源
   // 请求就用上换域后的新端点；随后 autoCheckOnLaunch 拉取云函数新配置覆盖。
@@ -71,24 +76,27 @@ Future<void> bootstrap() async {
     BiliClient.instance.initLocal(),
   ]);
 
-  try {
-    final handler = await AudioService.init(
-      builder: () => IosAudioHandler(PlaybackManager.instance),
-      config: const AudioServiceConfig(
-        androidNotificationChannelId: 'dev.pages.tingyou.channel.audio',
-        androidNotificationChannelName: '听书',
-        androidNotificationChannelDescription: '播放有声小说',
-        androidNotificationIcon: 'mipmap/ic_launcher',
-        androidNotificationOngoing: false,
-        androidStopForegroundOnPause: false,
-        androidNotificationClickStartsActivity: true,
-      ),
-    ).timeout(const Duration(seconds: 6));
-    PlaybackManager.instance.addListener(() {
-      if (handler is IosAudioHandler) handler.sync();
-    });
-  } catch (e) {
-    debugPrint('[bootstrap] audio service failed: $e');
+  // Windows：audio_service 不支持桌面，跳过初始化（media_kit 直接播放不受影响）。
+  if (!Platform.isWindows) {
+    try {
+      final handler = await AudioService.init(
+        builder: () => IosAudioHandler(PlaybackManager.instance),
+        config: const AudioServiceConfig(
+          androidNotificationChannelId: 'dev.pages.tingyou.channel.audio',
+          androidNotificationChannelName: '听书',
+          androidNotificationChannelDescription: '播放有声小说',
+          androidNotificationIcon: 'mipmap/ic_launcher',
+          androidNotificationOngoing: false,
+          androidStopForegroundOnPause: false,
+          androidNotificationClickStartsActivity: true,
+        ),
+      ).timeout(const Duration(seconds: 6));
+      PlaybackManager.instance.addListener(() {
+        if (handler is IosAudioHandler) handler.sync();
+      });
+    } catch (e) {
+      debugPrint('[bootstrap] audio service failed: $e');
+    }
   }
 
   // v2.0.10：刷新桌面/锁屏快捷入口（失败静默降级）
@@ -147,8 +155,10 @@ class TingYouApp extends StatelessWidget {
               brightness: Brightness.dark,
             ),
             themeMode: themeMode,
-            // 开屏动态封面 3s，期间 bootstrap 已并行做更新检测 / 恢复播放 / 预热音源。
-            home: const LaunchSplash(child: HomeShell()),
+            // Windows 走桌面两区外壳；移动端保持原 HomeShell，行为不变。
+            home: LaunchSplash(
+              child: Platform.isWindows ? const DesktopShell() : const HomeShell(),
+            ),
           );
         },
       ),
