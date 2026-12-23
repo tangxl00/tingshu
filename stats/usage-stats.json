@@ -86,17 +86,17 @@
       "sourcePlays": {
         "qingting": 1,
         "bili": 6,
-        "tingyou": 1
+        "tingyou": 6
       },
       "playFailures": {
         "PAID": 1
       },
-      "networkFailures": 2,
+      "networkFailures": 3,
       "networkFailureSources": {
-        "github": 2
+        "github": 3
       },
       "networkFailureReasons": {
-        "http_403": 2
+        "http_403": 3
       },
       "devices": [
         "285379677f34fd8b"
@@ -119,8 +119,8 @@
     "2.5.8": 2,
     "2.5.9": 2,
     "2.6.0": 5,
-    "2.6.2": 6
+    "2.6.2": 7
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-23T01:17:55.951Z"
+  "updatedAt": "2026-12-23T01:31:54.346Z"
 }
