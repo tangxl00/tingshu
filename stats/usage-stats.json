@@ -86,7 +86,7 @@
       "sourcePlays": {
         "qingting": 1,
         "bili": 6,
-        "tingyou": 7,
+        "tingyou": 8,
         "ytysxs": 1
       },
       "playFailures": {
@@ -121,8 +121,8 @@
     "2.5.8": 2,
     "2.5.9": 2,
     "2.6.0": 5,
-    "2.6.2": 8
+    "2.6.2": 9
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-23T01:45:02.295Z"
+  "updatedAt": "2026-12-23T02:05:25.562Z"
 }
