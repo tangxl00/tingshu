@@ -93,12 +93,12 @@
         "PAID": 1,
         "NETWORK": 1
       },
-      "networkFailures": 4,
+      "networkFailures": 6,
       "networkFailureSources": {
-        "github": 4
+        "github": 6
       },
       "networkFailureReasons": {
-        "http_403": 4
+        "http_403": 6
       },
       "devices": [
         "285379677f34fd8b"
@@ -121,8 +121,8 @@
     "2.5.8": 2,
     "2.5.9": 2,
     "2.6.0": 5,
-    "2.6.2": 10
+    "2.6.2": 11
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-23T05:43:02.807Z"
+  "updatedAt": "2026-12-23T05:43:11.156Z"
 }
