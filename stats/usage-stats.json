@@ -86,10 +86,12 @@
       "sourcePlays": {
         "qingting": 1,
         "bili": 6,
-        "tingyou": 6
+        "tingyou": 7,
+        "ytysxs": 1
       },
       "playFailures": {
-        "PAID": 1
+        "PAID": 1,
+        "NETWORK": 1
       },
       "networkFailures": 3,
       "networkFailureSources": {
@@ -119,8 +121,8 @@
     "2.5.8": 2,
     "2.5.9": 2,
     "2.6.0": 5,
-    "2.6.2": 7
+    "2.6.2": 8
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-23T01:31:54.346Z"
+  "updatedAt": "2026-12-23T01:45:02.295Z"
 }
