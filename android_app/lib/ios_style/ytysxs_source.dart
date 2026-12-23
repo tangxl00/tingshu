@@ -582,7 +582,8 @@ class YtysxsSource {
     return validateAudioUrl(tracks[chapterIdx].audio);
   }
 
-  /// 音频直链白名单自检（纯函数）：仅 https + host 为 ytysxs.top 或其子域。
+  /// 音频直链白名单自检（纯函数）：仅 https + ytysxs.top 域或其子域，
+  /// 另精确放行喜马 COS 音频域（悦听部分老书章节混排到此域）。
   static String validateAudioUrl(String url) {
     final u = Uri.tryParse(url);
     if (url.isEmpty || u == null ||
@@ -590,7 +591,9 @@ class YtysxsSource {
       throw YtysxsException('音频地址无效');
     }
     final host = u.host.toLowerCase();
-    if (host != 'mp3.ytysxs.top' && !host.endsWith('.ytysxs.top')) {
+    // 精确放行单一 host，不放宽 *.xmcdn.com。
+    const xmcdnAudioHost = 'aod.cos.tx.xmcdn.com';
+    if (host != 'mp3.ytysxs.top' && !host.endsWith('.ytysxs.top') && host != xmcdnAudioHost) {
       throw YtysxsException('音频地址不在悦听白名单内，已拦截');
     }
     return url;

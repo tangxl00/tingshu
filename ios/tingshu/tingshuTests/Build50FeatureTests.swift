@@ -107,10 +107,17 @@ final class Build50FeatureTests: XCTestCase {
         XCTAssertFalse(YtysxsAdapter.isAntibot("<html><a href='/1.html'>书</a></html>"))
         XCTAssertEqual(try? YtysxsAdapter.validateAudioUrl("https://mp3.ytysxs.top/2024/50/001.mp3"),
                        "https://mp3.ytysxs.top/2024/50/001.mp3")
+        // 悦听部分老书章节混排到喜马 COS 域（实测 bid=6827 有 66/100 集），须精确放行。
+        XCTAssertEqual(try? YtysxsAdapter.validateAudioUrl("https://aod.cos.tx.xmcdn.com/storages/aa.m4a"),
+                       "https://aod.cos.tx.xmcdn.com/storages/aa.m4a")
         XCTAssertThrowsError(try YtysxsAdapter.validateAudioUrl("http://mp3.ytysxs.top/a.mp3"),
                              "非 https 直链须拦截")
         XCTAssertThrowsError(try YtysxsAdapter.validateAudioUrl("https://evil.com/a.mp3"),
                              "非白名单域须拦截")
+        XCTAssertThrowsError(try YtysxsAdapter.validateAudioUrl("https://audio.xmcdn.com/a.m4a"),
+                             "非精确放行的 xmcdn 子域须拦截（不得放宽 *.xmcdn.com）")
+        XCTAssertThrowsError(try YtysxsAdapter.validateAudioUrl("https://aod.cos.tx.xmcdn.com.evil.com/a.m4a"),
+                             "仿冒域须拦截")
         let tracks = YtysxsAdapter.parseTracksJson("[{\"title\":\"第1集\",\"audio\":\"https://mp3.ytysxs.top/a.mp3\"},"
                                                 + "{\"title\":\"无音频\",\"audio\":\"\"}]")
         XCTAssertEqual(tracks.count, 1, "缺音频的条目须跳过")
@@ -148,6 +155,27 @@ final class Build50FeatureTests: XCTestCase {
         let android = try Self.loadSource("../../android_app/lib/ios_style/discover_screen.dart")
         XCTAssertTrue(android.contains("SourceRegistry.discoverSources"),
                       "Android 发现页下拉须遍历音源清单（受音源管理开关控制）")
+    }
+
+    /// 悦听混排音频域放行守卫（双端同步）：部分老书章节 audio 落在喜马 COS 域
+    /// aod.cos.tx.xmcdn.com，应用层 validateAudioUrl 必须精确放行该 host；
+    /// 不得放宽为 *.xmcdn.com（其它喜马子域仍须拦截）。
+    func testYtysxsXmcdnAudioHostAllowedOnBothPlatforms() throws {
+        let ios = Self.codeOnly(try Self.loadSource("tingshu/Services/YtysxsAdapter.swift"))
+        XCTAssertTrue(ios.contains("AUDIO_HOST_XMCDN = \"aod.cos.tx.xmcdn.com\""),
+                      "iOS 须精确定义喜马 COS 音频 host 常量")
+        XCTAssertTrue(ios.contains("host == AUDIO_HOST_XMCDN"),
+                      "iOS validateAudioUrl 须放行 AUDIO_HOST_XMCDN")
+        XCTAssertFalse(ios.contains("hasSuffix(\".xmcdn.com\")"),
+                       "iOS 不得放宽整域 *.xmcdn.com")
+
+        let android = Self.codeOnly(try Self.loadSource("../../android_app/lib/ios_style/ytysxs_source.dart"))
+        XCTAssertTrue(android.contains("xmcdnAudioHost = 'aod.cos.tx.xmcdn.com'"),
+                      "Android 须精确定义喜马 COS 音频 host 常量")
+        XCTAssertTrue(android.contains("host != xmcdnAudioHost"),
+                      "Android validateAudioUrl 须放行该 host")
+        XCTAssertFalse(android.contains("endsWith('.xmcdn.com')"),
+                       "Android 不得放宽整域 *.xmcdn.com")
     }
 
     // MARK: - 工具

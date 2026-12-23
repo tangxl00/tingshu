@@ -23,6 +23,9 @@ actor YtysxsAdapter: Sendable {
     static let SRC = "ytysxs"
     static let BASE = "https://www.ytysxs.com"
     static let AUDIO_HOST = "mp3.ytysxs.top"
+    // 部分老书章节音频混排到喜马 COS 域（实测 bid=6827 有 66/100 集走此域）。
+    // 精确放行单一 host，不放宽 *.xmcdn.com，避免任意喜马子域被当作悦听音频。
+    static let AUDIO_HOST_XMCDN = "aod.cos.tx.xmcdn.com"
 
     /// 悦听专用重试预算：站点偶发 SSL EOF / 502，全局 3 次尝试会把单次拖到 ~47s。
     /// 这里只重试 1 次（共 2 次），退避 0.5s；超时在 fetchHtml 用 8s 覆盖全局 15s。
@@ -400,7 +403,8 @@ actor YtysxsAdapter: Sendable {
         return try Self.validateAudioUrl(tracks[chapterIdx].audio)
     }
 
-    /// 音频直链白名单自检（纯函数）：仅 https 且 host 为 ytysxs.top 或其子域。
+    /// 音频直链白名单自检（纯函数）：仅 https + ytysxs.top 域或其子域，
+    /// 另精确放行喜马 COS 音频域 AUDIO_HOST_XMCDN（悦听部分老书章节混排到此域）。
     static func validateAudioUrl(_ url: String) throws -> String {
         guard !url.isEmpty,
               let u = URL(string: url),
@@ -408,7 +412,7 @@ actor YtysxsAdapter: Sendable {
               let host = u.host()?.lowercased() else {
             throw URLError(.badURL)
         }
-        guard host == AUDIO_HOST || host.hasSuffix(".ytysxs.top") else {
+        guard host == AUDIO_HOST || host.hasSuffix(".ytysxs.top") || host == AUDIO_HOST_XMCDN else {
             throw URLError(.badURL) // 音频地址不在悦听白名单内，已拦截
         }
         return url
