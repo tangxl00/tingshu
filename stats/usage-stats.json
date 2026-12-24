@@ -105,6 +105,20 @@
         "e0ffc88d4c807884",
         "f05caebbbcadb85c"
       ]
+    },
+    "2026-12-24": {
+      "sourcePlays": {},
+      "playFailures": {},
+      "networkFailures": 2,
+      "networkFailureSources": {
+        "github": 2
+      },
+      "networkFailureReasons": {
+        "http_403": 2
+      },
+      "devices": [
+        "285379677f34fd8b"
+      ]
     }
   },
   "versions": {
@@ -124,8 +138,8 @@
     "2.5.9": 2,
     "2.6.0": 5,
     "2.6.2": 12,
-    "2.6.3": 2
+    "2.6.3": 3
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-23T13:08:58.929Z"
+  "updatedAt": "2026-12-24T02:35:59.018Z"
 }
