@@ -132,16 +132,9 @@ Flutter · Android · 永久免费 · 开源
 
 ## 下载
 
-前往 [Releases](../../releases) 下载 APK，安装即可（Android 7.0+，已签名、包名 `dev.pages.tingyou`，安装包彼此可覆盖升级）。
+[下载 v2.7.1 正式版 APK](https://github.com/tangxl00/tingshu/releases/download/v2.7.1/tingyou-android-release.apk) 适用于 ARM64 设备，正式包名为 dev.pages.tingyou。可在「我的 → 检查更新」查看说明和选择下载源。
 
-| 安装包 | 体积 | 适用设备 |
-| --- | --- | --- |
-| `tingyou-v1.2.2-arm64-v8a.apk` | ~28 MB | **绝大多数手机都选它**（2017 年后的主流安卓机基本都是 arm64） |
-| `tingyou-v1.2.2-armeabi-v7a.apk` | ~25 MB | 较老的 32 位手机 / 低端设备（armv7） |
-| `tingyou-v1.2.2-x86_64.apk` | ~30 MB | x86_64 模拟器 / 平板 / 部分盒子 |
-| `tingyou-v1.2.2-universal.apk` | ~77 MB | 不确定 CPU 架构时选它，一个包兼容所有架构（体积最大） |
-
-> 怎么确认架构：设置 → 我的设备 → 处理器型号；或用 CPU-Z / AIDA64 查看 ABI 一栏。
+> 安卓 v2.6.3 与 v2.7.1 签名不同，无法覆盖安装。卸载旧版可能清除收藏、收听进度和下载。需要保留这些数据时，请勿卸载旧版。
 
 ## 从源码构建
 
