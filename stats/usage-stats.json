@@ -125,12 +125,12 @@
         "ytysxs": 1
       },
       "playFailures": {},
-      "networkFailures": 5,
+      "networkFailures": 6,
       "networkFailureSources": {
-        "github": 5
+        "github": 6
       },
       "networkFailureReasons": {
-        "http_403": 5
+        "http_403": 6
       },
       "devices": [
         "285379677f34fd8b"
@@ -155,8 +155,8 @@
     "2.6.0": 5,
     "2.6.2": 12,
     "2.6.3": 4,
-    "2.7.0": 2
+    "2.7.0": 3
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-25T09:11:48.893Z"
+  "updatedAt": "2026-12-25T09:54:14.800Z"
 }
