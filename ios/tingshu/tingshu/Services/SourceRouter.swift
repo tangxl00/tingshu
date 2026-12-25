@@ -156,20 +156,20 @@ actor SourceRouter {
             let programs = try await QingtingAdapter.chapters(albumId: albumId)
             return programs.enumerated().map { idx, p in
                 Chapter(chapterId: p.programId, index: idx,
-                        title: p.title, durationSec: p.duration)
+                        title: p.title, durationSec: p.duration, isPaid: QingtingAdapter.isPaid(p))
             }
         case SourceRegistry.WUYU_QINGTING:
             let programs = try await QingtingAdapter.chapters(albumId: albumId)
             return programs.enumerated().map { idx, p in
                 Chapter(chapterId: p.programId, index: idx,
-                        title: p.title, durationSec: p.duration)
+                        title: p.title, durationSec: p.duration, isPaid: QingtingAdapter.isPaid(p))
             }
         case SourceRegistry.XIMALAYA:
             // v2.2.4：chapterId = trackId，index 0 基；付费在播放时按授权状态提示。
             let tracks = try await XimalayaAdapter.chapters(albumId: albumId)
             return tracks.enumerated().map { idx, t in
                 Chapter(chapterId: t.trackId, index: idx,
-                        title: t.title, durationSec: t.duration)
+                        title: t.title, durationSec: t.duration, isPaid: XimalayaAdapter.isPaid(t))
             }
         case SourceRegistry.CHILDREN:
             let rows = try await ChildrenAdapter.chapters(albumId: albumId)

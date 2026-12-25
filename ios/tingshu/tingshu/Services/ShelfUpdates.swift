@@ -66,7 +66,7 @@ final class ShelfUpdates {
 
             // 没有可信基线时只记录总数。目录和音频各自串行，慢下载不阻塞追更。
             guard prior > 0, list.count > prior else { continue }
-            let fresh = Array(list.dropFirst(prior).prefix(maxNewChapters))
+            let fresh = Array(list.dropFirst(prior).lazy.filter { !$0.isPaid }.prefix(maxNewChapters))
             let previous = downloads
             downloads = Task(priority: .utility) {
                 await previous?.value

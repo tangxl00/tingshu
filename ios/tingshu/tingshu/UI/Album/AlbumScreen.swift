@@ -34,9 +34,15 @@ struct AlbumScreen: View {
 
     /// UI 增强：章节展示顺序。倒序仅作用于本页 ForEach，playChapter 仍传原 chapters，
     /// 保证播放队列下标与 chapterIdx 口径不变（abts 同为纯展示层顺序切换）。
-    private var displayedChapters: [Chapter] {
+    private struct DirectoryRow: Identifiable {
+        let position: Int
+        let chapter: Chapter
+        var id: Int64 { chapter.chapterId }
+    }
+
+    private var displayedChapters: [DirectoryRow] {
         let range = ChapterRanges.bounds(total: chapters.count, group: selectedGroup)
-        let selected = Array(chapters[range])
+        let selected = range.map { DirectoryRow(position: $0, chapter: chapters[$0]) }
         return chaptersReversed ? Array(selected.reversed()) : selected
     }
 
@@ -156,7 +162,8 @@ struct AlbumScreen: View {
                         }
                         .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
                     }
-                    ForEach(displayedChapters) { ch in
+                    ForEach(displayedChapters) { row in
+                        let ch = row.chapter
                         Button {
                             startPlayback(ch)
                         } label: {
@@ -167,8 +174,9 @@ struct AlbumScreen: View {
                                         .frame(width: 5, height: 5)
                                         .frame(width: 28, alignment: .trailing)
                                 } else {
-                                    Text("\(ch.index).").font(.caption).foregroundStyle(.secondary)
-                                        .frame(width: 28, alignment: .trailing)
+                                    Text("\(row.position + 1).").font(.caption).foregroundStyle(.secondary)
+                                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                                        .frame(minWidth: 28, alignment: .trailing)
                                 }
                                 Text(ch.title).lineLimit(1)
                                 if isActivelyPlaying(ch) {

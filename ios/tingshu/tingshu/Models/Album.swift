@@ -27,6 +27,7 @@ struct Chapter: Identifiable, Hashable, Sendable {
     let index: Int
     let title: String
     let durationSec: Int?
+    var isPaid: Bool = false
 
     var id: Int64 { chapterId }
 }

@@ -30,6 +30,9 @@ struct ChapterRangeBar: View {
     var reversed = false
     let select: (Int) -> Void
 
+    // 与外层章节列表的整数滚动标识隔离，避免定位到分段按钮。
+    private struct RangeID: Hashable { let group: Int }
+
     private var groups: [Int] {
         let values = 0..<ChapterRanges.count(total)
         return reversed ? Array(values.reversed()) : Array(values)
@@ -55,12 +58,16 @@ struct ChapterRangeBar: View {
                         }
                         .buttonStyle(.borderless)
                         .accessibilityAddTraits(active ? .isSelected : [])
-                        .id(group)
+                        .id(RangeID(group: group))
                     }
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
             .onChange(of: selected, initial: true) { _, group in
-                proxy.scrollTo(group, anchor: .center)
+                proxy.scrollTo(RangeID(group: group), anchor: .center)
+            }
+            .onChange(of: reversed) { _, _ in
+                proxy.scrollTo(RangeID(group: selected), anchor: .center)
             }
         }
     }

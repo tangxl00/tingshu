@@ -53,7 +53,9 @@ final class ListeningUpgradeTests: XCTestCase {
         let books = (1...6).map { id in
             FavoriteModel(src: "bili", albumId: Int64(id), title: "测试", chapterCount: id == 2 ? nil : 2).toAlbum()
         }
-        let list = (0..<10).map { Chapter(chapterId: Int64(200 + $0), index: $0, title: "章节", durationSec: nil) }
+        let list = (0..<10).map { n in
+            Chapter(chapterId: Int64(200 + n), index: n, title: "章节", durationSec: nil, isPaid: n == 3)
+        }
         let key = books[0].listeningKey
         defaults.set(false, forKey: "auto_updates")
         defaults.set(true, forKey: "wifi_only")
@@ -74,7 +76,7 @@ final class ListeningUpgradeTests: XCTestCase {
         }
         await run()
         XCTAssertEqual(loaded, [1, 2, 4, 5, 6])
-        XCTAssertEqual(cached, [1: [2, 3, 4, 5, 6], 6: [2, 3, 4, 5, 6]])
+        XCTAssertEqual(cached, [1: [2, 4, 5, 6, 7], 6: [2, 4, 5, 6, 7]])
         XCTAssertEqual(defaults.integer(forKey: "new_" + key), 9)
         XCTAssertEqual(defaults.integer(forKey: "total_" + books[1].listeningKey), 10)
         XCTAssertNil(defaults.object(forKey: "new_" + books[1].listeningKey))

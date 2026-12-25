@@ -31,6 +31,7 @@ struct PlayerScreen: View {
                     Text("章节").font(.footnote)
                 }.frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
             }
+            .accessibilityIdentifier("player_chapters")
             Button { activeSheet = .editions } label: {
                 VStack(spacing: 3) {
                     Image(systemName: "arrow.left.arrow.right").font(.title2)

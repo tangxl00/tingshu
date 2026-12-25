@@ -63,6 +63,8 @@ final class AlbumChapterUITests: XCTestCase {
     /// 倒序只能作用于展示，playChapter 必须传原 chapters——防止改序后 chapterIdx 错位。
     func testReversedOrderDoesNotTouchPlayQueue() throws {
         let src = try Self.albumSource()
+        XCTAssertTrue(src.contains("row.position + 1"), "按原队列位置显示从 1 开始的章号")
+        XCTAssertTrue(src.contains("startArrayPosition: position"), "分段和倒序不得改变播放下标")
         XCTAssertTrue(src.contains("ForEach(displayedChapters)"), "展示必须用 displayedChapters")
         XCTAssertTrue(src.contains("startPlayback(ch)"), "点击必须仍按原章对象播放")
         XCTAssertTrue(src.contains("chaptersReversed ? Array(selected.reversed()) : selected"),

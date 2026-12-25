@@ -88,6 +88,15 @@ final class BiliPlaybackUITests: XCTestCase {
         let settings = app.buttons["player_settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
         if !settings.isHittable { app.swipeUp() }
+        XCTAssertTrue(app.buttons["player_next_chapter"].exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '还需'")).firstMatch.exists)
+        app.buttons["player_chapters"].tap()
+        let directory = app.navigationBars["章节列表"]
+        XCTAssertTrue(directory.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.searchFields.firstMatch.exists)
+        XCTAssertFalse(app.textFields["输入章号或章节名"].exists)
+        directory.buttons["完成"].tap()
+        XCTAssertTrue(directory.waitForNonExistence(timeout: 5))
         settings.tap()
         XCTAssertTrue(app.navigationBars["播放器设置"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.switches["续听自动回退"].exists)
