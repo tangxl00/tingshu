@@ -29,7 +29,7 @@ concurrency:
 jobs:
   build:
     name: Build & Package (macOS)
-    runs-on: macos-15
+    runs-on: ${{ github.ref == 'refs/heads/feature/listening-upgrade' && 'macos-26' || 'macos-15' }}
     timeout-minutes: 40
 
     env:
@@ -45,20 +45,26 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/Homebrew
-          key: brew-xcodegen-${{ runner.os }}-v1
-          restore-keys: brew-xcodegen-${{ runner.os }}-
+          key: brew-xcodegen-${{ runner.os }}-${{ github.ref == 'refs/heads/feature/listening-upgrade' && '26' || '15' }}-v1
+          restore-keys: brew-xcodegen-${{ runner.os }}-${{ github.ref == 'refs/heads/feature/listening-upgrade' && '26' || '15' }}-
 
       - name: Cache Xcode DerivedData (Release build)
         uses: actions/cache@v4
         with:
           path: build
-          key: ios-deriveddata-build-${{ runner.os }}-${{ hashFiles('ios/tingshu/project.yml', 'ios/tingshu/**/*.swift', 'ios/tingshu/**/*.plist') }}
-          restore-keys: ios-deriveddata-build-${{ runner.os }}-
+          key: ios-deriveddata-build-${{ runner.os }}-${{ github.ref == 'refs/heads/feature/listening-upgrade' && '26' || '15' }}-${{ hashFiles('ios/tingshu/project.yml', 'ios/tingshu/**/*.swift', 'ios/tingshu/**/*.plist') }}
+          restore-keys: ios-deriveddata-build-${{ runner.os }}-${{ github.ref == 'refs/heads/feature/listening-upgrade' && '26' || '15' }}-
 
-      - name: Select newest Xcode
+      - name: Verify Apple Silicon and select Xcode
         run: |
+          echo "Runner: $(sw_vers -productVersion) $(uname -m)"
+          test "$(uname -m)" = arm64
           ls -d /Applications/Xcode*.app || true
-          XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          if [[ "$GITHUB_REF" == refs/heads/feature/listening-upgrade && -d /Applications/Xcode_26.3.app ]]; then
+            XC=/Applications/Xcode_26.3.app
+          else
+            XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          fi
           echo "Using $XC"
           sudo xcode-select -s "$XC"
           xcodebuild -version
@@ -212,7 +218,7 @@ jobs:
 
   test:
     name: Test (macOS)
-    runs-on: macos-15
+    runs-on: ${{ github.ref == 'refs/heads/feature/listening-upgrade' && 'macos-26' || 'macos-15' }}
     timeout-minutes: 40
     # 模拟器测试偶发 flaky，不再作为发布门禁：本 job 失败不影响 workflow 成功，
     # release 仅 needs build。失败仍会在 Actions UI 与 test 日志中可见。
@@ -233,20 +239,26 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/Homebrew
-          key: brew-xcodegen-${{ runner.os }}-v1
-          restore-keys: brew-xcodegen-${{ runner.os }}-
+          key: brew-xcodegen-${{ runner.os }}-${{ github.ref == 'refs/heads/feature/listening-upgrade' && '26' || '15' }}-v1
+          restore-keys: brew-xcodegen-${{ runner.os }}-${{ github.ref == 'refs/heads/feature/listening-upgrade' && '26' || '15' }}-
 
       - name: Cache Xcode DerivedData (Debug test)
         uses: actions/cache@v4
         with:
           path: build
-          key: ios-deriveddata-test-${{ runner.os }}-${{ hashFiles('ios/tingshu/project.yml', 'ios/tingshu/**/*.swift', 'ios/tingshu/**/*.plist') }}
-          restore-keys: ios-deriveddata-test-${{ runner.os }}-
+          key: ios-deriveddata-test-${{ runner.os }}-${{ github.ref == 'refs/heads/feature/listening-upgrade' && '26' || '15' }}-${{ hashFiles('ios/tingshu/project.yml', 'ios/tingshu/**/*.swift', 'ios/tingshu/**/*.plist') }}
+          restore-keys: ios-deriveddata-test-${{ runner.os }}-${{ github.ref == 'refs/heads/feature/listening-upgrade' && '26' || '15' }}-
 
-      - name: Select newest Xcode
+      - name: Verify Apple Silicon and select Xcode
         run: |
+          echo "Runner: $(sw_vers -productVersion) $(uname -m)"
+          test "$(uname -m)" = arm64
           ls -d /Applications/Xcode*.app || true
-          XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          if [[ "$GITHUB_REF" == refs/heads/feature/listening-upgrade && -d /Applications/Xcode_26.3.app ]]; then
+            XC=/Applications/Xcode_26.3.app
+          else
+            XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          fi
           echo "Using $XC"
           sudo xcode-select -s "$XC"
           xcodebuild -version
