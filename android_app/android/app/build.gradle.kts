@@ -30,8 +30,14 @@ android {
         jvmTarget = JavaVersion.VERSION_17.toString()
     }
 
+    val preview = providers.gradleProperty("tingshuPreview").orNull == "true"
     defaultConfig {
         applicationId = "dev.pages.tingyou"
+        if (preview) {
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+        }
+        manifestPlaceholders["appLabel"] = if (preview) "听书预览" else "听书"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

@@ -13,6 +13,7 @@ class AppAlbum {
   final String? intro;
   final int? chapterCount;
   final int? playCount;
+  final int? updatedAt;
   final int? status;
   final bool? available;
   final String source;
@@ -27,6 +28,7 @@ class AppAlbum {
     this.intro,
     this.chapterCount,
     this.playCount,
+    this.updatedAt,
     this.status,
     this.available,
     required this.source,
@@ -42,6 +44,7 @@ class AppAlbum {
     String? intro,
     int? chapterCount,
     int? playCount,
+    int? updatedAt,
     int? status,
     bool? available,
     String? source,
@@ -56,6 +59,7 @@ class AppAlbum {
       intro: intro ?? this.intro,
       chapterCount: chapterCount ?? this.chapterCount,
       playCount: playCount ?? this.playCount,
+      updatedAt: updatedAt??this.updatedAt,
       status: status ?? this.status,
       available: available ?? this.available,
       source: source ?? this.source,
@@ -72,6 +76,7 @@ class AppAlbum {
         'intro': intro,
         'chapterCount': chapterCount,
         'playCount': playCount,
+        'updatedAt': updatedAt,
         'status': status,
         'available': available,
         'source': source,
@@ -87,6 +92,7 @@ class AppAlbum {
         intro: m['intro'] as String?,
         chapterCount: m['chapterCount'] as int?,
         playCount: m['playCount'] as int?,
+        updatedAt: m['updatedAt'] as int?,
         status: m['status'] as int?,
         available: m['available'] as bool?,
         source: '${m['source'] ?? ''}',
@@ -222,6 +228,10 @@ class HistoryRecord {
   final String albumTitle;
   final String? coverUrl;
   final int chapterIdx;
+  final int? chapterId;
+  final int? ordinal;
+  final int? total;
+  final int? completedCount;
   final String chapterTitle;
   final int positionMs;
   final int durationMs;
@@ -234,6 +244,7 @@ class HistoryRecord {
     required this.albumTitle,
     this.coverUrl,
     required this.chapterIdx,
+    this.chapterId, this.ordinal, this.total, this.completedCount,
     required this.chapterTitle,
     required this.positionMs,
     required this.durationMs,
@@ -257,14 +268,28 @@ class HistoryRecord {
     return p < 0 ? 0 : (p > 100 ? 100 : p);
   }
 
-  /// 精确进度文案：第 N 章 MM:SS（章号为音源原生 1 基，positionMs 为章内位置）。
+  // 旧版只保存了源内编号（部分源从 0 开始），匹配时同时验证标题。
+  int locate(List<AppChapter> chapters) {
+    int found=-1;
+    for (var n=0;n<chapters.length;n++){
+      final c=chapters[n];
+      if(chapterId!=null ? c.chapterId!=chapterId : c.index!=chapterIdx) continue;
+      if(chapterTitle.trim().isNotEmpty && c.title.trim()!=chapterTitle.trim()) continue;
+      if(found!=-1) return -1;
+      found=n;
+    }
+    return found;
+  }
+  String get progressLabel => (total??0)>0 && completedCount!=null
+    ? '已听完 $completedCount/$total 章' : '本章 $percent%';
+
   String get chapterProgressText {
     final sec = positionMs > 0 ? positionMs ~/ 1000 : 0;
     final m = sec ~/ 60;
     final s = sec % 60;
     final mm = m.toString().padLeft(2, '0');
     final ss = s.toString().padLeft(2, '0');
-    return '第$chapterIdx章 $mm:$ss';
+    return ordinal==null ? '$chapterTitle $mm:$ss' : '第$ordinal章 $mm:$ss';
   }
 
   Map<String, dynamic> toJson() => {
@@ -273,6 +298,7 @@ class HistoryRecord {
         'albumTitle': albumTitle,
         'coverUrl': coverUrl,
         'chapterIdx': chapterIdx,
+        'chapterId': chapterId, 'ordinal': ordinal, 'total': total, 'completedCount': completedCount,
         'chapterTitle': chapterTitle,
         'positionMs': positionMs,
         'durationMs': durationMs,
@@ -285,6 +311,7 @@ class HistoryRecord {
         albumId: int.tryParse('${m['albumId'] ?? 0}') ?? 0,
         albumTitle: '${m['albumTitle'] ?? ''}',
         coverUrl: m['coverUrl'] as String?,
+        chapterId:m['chapterId'] as int?, ordinal:m['ordinal'] as int?, total:m['total'] as int?, completedCount:m['completedCount'] as int?,
         chapterIdx: int.tryParse('${m['chapterIdx'] ?? 0}') ?? 0,
         chapterTitle: '${m['chapterTitle'] ?? ''}',
         positionMs: int.tryParse('${m['positionMs'] ?? 0}') ?? 0,

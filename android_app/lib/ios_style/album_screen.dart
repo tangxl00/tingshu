@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'models.dart';
+import 'chapter_picker.dart';
+import 'listening_tools.dart';
 import 'recommendation_service.dart';
 import 'source_registry.dart';
 import 'source_router.dart';
@@ -24,10 +26,11 @@ class _AlbumScreenState extends State<AlbumScreen> {
   bool _loading = true;
   String? _error;
   bool _reversed = false;
-  bool _didPosition = false;
+  bool expanded = false;
+  HistoryRecord? _cached;
   int? _resumeArrayPosition;
   int _resumeMs = 0;
-  final GlobalKey _resumeChapterKey = GlobalKey();
+  int revision = 0;
 
   @override
   void initState() {
@@ -36,6 +39,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
   }
 
   Future<void> _load({bool forceRefresh = false}) async {
+    final request = ++revision;
     final router = context.read<SourceRouter>();
     if (forceRefresh && mounted) {
       setState(() {
@@ -44,43 +48,32 @@ class _AlbumScreenState extends State<AlbumScreen> {
       });
     }
     try {
-      final chapters = await router.chapters(widget.album, forceRefresh: forceRefresh);
-      if (!mounted) return;
-      final history = context.read<LocalStore>().historyFor(widget.album.key);
-      var pos = 0;
-      if (history != null) {
-        for (var i = 0; i < chapters.length; i++) {
-          if (chapters[i].index == history.chapterIdx) {
-            pos = i;
-            _resumeMs = history.positionMs;
-            break;
-          }
-        }
-        _resumeArrayPosition = pos;
-      }
+      final chapters = await router.chapters(
+        widget.album,
+        forceRefresh: forceRefresh,
+      );
+      if (!mounted || request != revision) return;
       setState(() {
+        _cached = null;
+        if (chapters.isNotEmpty) {
+          final store = context.read<LocalStore>();
+          if (store.number('new_${widget.album.key}') > 0)
+            store.setOption('new_${widget.album.key}', 0);
+          if (store.isFavorite(widget.album.key))
+            store.setOption('total_${widget.album.key}', chapters.length);
+        }
+        _resumeArrayPosition = null;
         _chapters = chapters;
         _loading = false;
       });
-      if (_resumeArrayPosition != null && _resumeArrayPosition! > 0) {
-        _didPosition = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          final ctx = _resumeChapterKey.currentContext;
-          if (ctx != null && mounted) {
-            Scrollable.ensureVisible(
-              ctx,
-              duration: const Duration(milliseconds: 250),
-              alignment: 0.25,
-            );
-          }
-        });
-      }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || request != revision) return;
       setState(() {
         // v2.2.5：不向用户透出英文 cancelled/DioException 原文。
         final text = e.toString();
-        _error = text.contains('CancelledError') || text.toLowerCase().contains('cancel')
+        _error =
+            text.contains('CancelledError') ||
+                text.toLowerCase().contains('cancel')
             ? '章节加载中断，请重新进入重试'
             : '章节加载失败：$e';
         _loading = false;
@@ -88,301 +81,371 @@ class _AlbumScreenState extends State<AlbumScreen> {
     }
   }
 
-  int? get _listenedBeforePosition {
-    final pm = context.watch<PlaybackManager>();
-    if (pm.currentAlbum?.key == widget.album.key &&
-        pm.currentChapterIdx >= 0 &&
-        pm.currentChapterIdx < pm.currentChapters.length) {
-      return pm.currentChapterIdx;
-    }
-    return _resumeArrayPosition;
-  }
-
-  List<AppChapter> get _displayed =>
-      _reversed ? _chapters.reversed.toList() : _chapters;
-
-  bool _isCurrent(AppChapter chapter) {
-    final pm = context.watch<PlaybackManager>();
-    if (pm.currentAlbum?.key == widget.album.key &&
-        pm.currentChapterIdx >= 0 &&
-        pm.currentChapterIdx < pm.currentChapters.length &&
-        pm.currentChapters[pm.currentChapterIdx].chapterId == chapter.chapterId) {
-      return true;
-    }
-    if (_resumeArrayPosition != null &&
-        _chapters.indexOf(chapter) == _resumeArrayPosition) {
-      return true;
-    }
-    return false;
-  }
-
-  bool _isListened(AppChapter chapter) {
-    final pos = _listenedBeforePosition;
-    if (pos == null || pos <= 0) return false;
-    final idx = _chapters.indexOf(chapter);
-    return idx >= 0 && idx < pos;
-  }
-
-  bool _isActivelyPlaying(AppChapter chapter) {
-    final pm = context.watch<PlaybackManager>();
-    return pm.isPlaying &&
+  Future<void> _play(int n) async {
+    final pm = context.read<PlaybackManager>();
+    final store = context.read<LocalStore>();
+    final h = store.historyFor(widget.album.key);
+    final same =
         pm.currentAlbum?.key == widget.album.key &&
-        pm.currentChapterIdx >= 0 &&
-        pm.currentChapterIdx < pm.currentChapters.length &&
-        pm.currentChapters[pm.currentChapterIdx].chapterId == chapter.chapterId;
-  }
-
-  Future<void> _playChapter(AppChapter chapter) async {
-    final resumeMs = _resumeArrayPosition != null &&
-            _chapters.indexOf(chapter) == _resumeArrayPosition
-        ? _resumeMs
-        : 0;
-    // playQueue.start 是章节列表的 0 基数组下标；chapter.index 是音源原生章号
-    // （听友FM/B站/易听书均为 1 基），直接传会整体偏移一章。
-    final start = _chapters.indexOf(chapter);
-    await context.read<PlaybackManager>().playQueue(
-          album: widget.album,
-          chapters: _chapters,
-          start: start < 0 ? 0 : start,
-          startPosMs: resumeMs,
-        );
+        pm.current?.chapterId == _chapters[n].chapterId;
+    if (same) {
+      if (!pm.isPlaying) await pm.resume();
+    } else {
+      final pos = h != null && h.locate(_chapters) == n
+          ? store.resume(
+              h.positionMs,
+              DateTime.now().millisecondsSinceEpoch - h.updatedAt,
+            )
+          : 0;
+      await pm.playQueue(
+        album: widget.album,
+        chapters: _chapters,
+        start: n,
+        startPosMs: pos,
+      );
+    }
+    if (mounted)
+      Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => const PlayerScreen()));
   }
 
   @override
   Widget build(BuildContext context) {
-    final listened = _listenedBeforePosition ?? 0;
     final store = context.watch<LocalStore>();
+    final history = store.historyFor(widget.album.key);
+    if (!identical(_cached, history)) {
+      _cached = history;
+      final n = history?.locate(_chapters) ?? -1;
+      _resumeArrayPosition = n >= 0 ? n : null;
+      _resumeMs = history?.positionMs ?? 0;
+    }
+    final done = store.finished(widget.album.key);
+    final listened = done.length;
+    final active = context.select<PlaybackManager, int?>(
+      (pm) => pm.currentAlbum?.key == widget.album.key
+          ? pm.current?.chapterId
+          : null,
+    );
     // v2.0.10：相关推荐（本地收藏 + 历史，按作者/播音/音源匹配）
     final related = RecommendationService.related(
       album: RecommendationService(
-        src: widget.album.source, albumId: widget.album.albumId,
-        title: widget.album.title, author: widget.album.author,
-        teller: widget.album.teller, playCount: widget.album.playCount),
+        src: widget.album.source,
+        albumId: widget.album.albumId,
+        title: widget.album.title,
+        author: widget.album.author,
+        teller: widget.album.teller,
+        playCount: widget.album.playCount,
+      ),
       candidates: [
         for (final f in store.favorites)
-          RecommendationService(src: f.source, albumId: f.albumId,
-              title: f.title, author: f.author, teller: f.teller),
+          RecommendationService(
+            src: f.source,
+            albumId: f.albumId,
+            title: f.title,
+            author: f.author,
+            teller: f.teller,
+          ),
         for (final h in store.histories)
-          RecommendationService(src: h.source, albumId: h.albumId,
-              title: h.albumTitle),
+          RecommendationService(
+            src: h.source,
+            albumId: h.albumId,
+            title: h.albumTitle,
+          ),
       ],
     );
     return Scaffold(
-      appBar: AppBar(title: Text(widget.album.title)),
+      appBar: AppBar(
+        title: Text(widget.album.title),
+        actions: [
+          IconButton(
+            tooltip: '加入播放队列',
+            icon: const Icon(Icons.playlist_add),
+            onPressed: () {
+              store.enqueue(widget.album);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('已加入播放队列，听完本书后自动接续')),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: '收藏',
+            icon: Icon(
+              store.isFavorite(widget.album.key)
+                  ? Icons.favorite
+                  : Icons.favorite_outline,
+            ),
+            onPressed: () {
+              if (store.isFavorite(widget.album.key)) {
+                store.removeFavorite(widget.album.key);
+              } else {
+                store.addFavorite(widget.album);
+              }
+            },
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: () => _load(forceRefresh: true),
-        child: ListView(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverList.list(
               children: [
-                CoverImage(url: widget.album.coverUrl, size: 90),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        widget.album.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      if (widget.album.author != null) ...[
-                        const SizedBox(height: 4),
-                        Text(widget.album.author!,
-                            style: Theme.of(context).textTheme.bodySmall),
-                      ],
-                      if (widget.album.teller != null) ...[
-                        const SizedBox(height: 2),
-                        Text('播音：${widget.album.teller}',
-                            style: Theme.of(context).textTheme.bodySmall),
-                      ],
-                      const SizedBox(height: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          SourceRegistry.displayName(widget.album.source),
-                          style: Theme.of(context).textTheme.labelSmall,
+                      CoverImage(url: widget.album.coverUrl, size: 90),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.album.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            if (widget.album.author != null) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                widget.album.author!,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                            if (widget.album.teller != null) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                '播音：${widget.album.teller}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                            const SizedBox(height: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                SourceRegistry.displayName(widget.album.source),
+                                style: Theme.of(context).textTheme.labelSmall,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
-              ],
-            ),
-          ),
-          if (_resumeArrayPosition != null &&
-              _resumeArrayPosition! < _chapters.length)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: FilledButton.tonalIcon(
-                key: const ValueKey('album_resume_button'),
-                onPressed: () async {
-                  await _playChapter(_chapters[_resumeArrayPosition!]);
-                  if (!mounted) return;
-                  await Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const PlayerScreen(),
+                if (_resumeArrayPosition != null &&
+                    _resumeArrayPosition! < _chapters.length)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
                     ),
-                  );
-                },
-                icon: const Icon(Icons.play_circle_fill),
-                label: Text(
-                  '继续收听：${_chapters[_resumeArrayPosition!].title} · 已播 ${_resumePercent()}%',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-          if (widget.album.intro != null && widget.album.intro!.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: Text(
-                widget.album.intro!,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-              ),
-            ),
-          const Divider(height: 1),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Row(
-              children: [
-                Text(
-                  '目录（${_chapters.length} 章）',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                const SizedBox(width: 8),
-                if (listened > 0)
-                  Text(
-                    '已听 ${listened.clamp(0, _chapters.length).toInt()}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(context).colorScheme.primary,
+                    child: FilledButton.tonalIcon(
+                      key: const ValueKey('album_resume_button'),
+                      onPressed: () => _play(_resumeArrayPosition!),
+                      icon: const Icon(Icons.play_circle_fill),
+                      label: Text(
+                        '继续收听：${_chapters[_resumeArrayPosition!].title} · 本章 ${formatMs(_resumeMs)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
-                const Spacer(),
-                TextButton.icon(
-                  key: const ValueKey('album_chapter_order_toggle'),
-                  onPressed: () => setState(() => _reversed = !_reversed),
-                  icon: Icon(_reversed ? Icons.arrow_downward : Icons.arrow_upward,
-                      size: 16),
-                  label: Text(_reversed ? '倒序' : '正序'),
+                if (history != null &&
+                    _resumeArrayPosition == null &&
+                    !_loading &&
+                    _error == null)
+                  const ListTile(
+                    leading: Icon(Icons.info_outline),
+                    title: Text('原章节已变更，请从目录重新选择'),
+                  ),
+                if (_error != null || (!_loading && _chapters.isEmpty))
+                  TextButton.icon(
+                    icon: const Icon(Icons.swap_horiz),
+                    label: const Text('查找其他音源'),
+                    onPressed: () => switchEdition(
+                      context,
+                      widget.album,
+                      AppChapter(
+                        chapterId: 0,
+                        index: 0,
+                        title: history?.chapterTitle ?? '',
+                      ),
+                      (history?.ordinal ?? 1) - 1,
+                      history?.positionMs ?? 0,
+                    ),
+                  ),
+                if (widget.album.intro?.isNotEmpty == true)
+                  ListTile(
+                    onTap: () => setState(() => expanded = !expanded),
+                    title: Text(
+                      widget.album.intro!,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                      maxLines: expanded ? null : 3,
+                      overflow: expanded ? null : TextOverflow.ellipsis,
+                    ),
+                    trailing: Icon(
+                      expanded ? Icons.expand_less : Icons.expand_more,
+                    ),
+                  ),
+                const Divider(),
+                ListTile(
+                  title: Text('目录 · ${_chapters.length} 章'),
+                  subtitle: Text('已听完 $listened 章'),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: '查找章节',
+                        icon: const Icon(Icons.search),
+                        onPressed: _chapters.isEmpty
+                            ? null
+                            : () async {
+                                final n = await pickChapter(
+                                  context,
+                                  widget.album.key,
+                                  _chapters,
+                                  _resumeArrayPosition ?? 0,
+                                );
+                                if (n != null && mounted) await _play(n);
+                              },
+                      ),
+                      TextButton(
+                        key: const ValueKey('album_chapter_order_toggle'),
+                        onPressed: () => setState(() => _reversed = !_reversed),
+                        child: Text(_reversed ? '倒序' : '正序'),
+                      ),
+                    ],
+                  ),
                 ),
+                if (_loading)
+                  const Padding(
+                    padding: EdgeInsets.all(40),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
               ],
             ),
-          ),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(40),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (_error != null)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(_error!,
-                  style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                      fontSize: 12)),
-            )
-          else
-            for (final chapter in _displayed)
-              ListTile(
-                key: _resumeArrayPosition != null &&
-                        _chapters.indexOf(chapter) == _resumeArrayPosition
-                    ? _resumeChapterKey
-                    : ValueKey('album_chapter_row_${chapter.index}'),
-                dense: true,
-                selected: _isCurrent(chapter),
-                leading: SizedBox(
-                  width: 30,
-                  child: chapterTitleHasOwnIndex(chapter.title)
-                      ? const Icon(Icons.circle, size: 5)
-                      : Text('${chapter.index}.',
-                          style: Theme.of(context).textTheme.bodySmall),
-                ),
-                title: Text(
-                  chapter.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: _isListened(chapter) && !_isCurrent(chapter)
-                        ? Theme.of(context).colorScheme.onSurfaceVariant
+            if (!_loading && _error == null)
+              SliverList.builder(
+                itemCount: _chapters.length,
+                itemBuilder: (_, i) {
+                  final n = _reversed ? _chapters.length - 1 - i : i;
+                  final c = _chapters[n];
+                  final current = active == null
+                      ? n == _resumeArrayPosition
+                      : c.chapterId == active;
+                  final heard = done.contains('${c.chapterId}');
+                  return ListTile(
+                    key: ValueKey('album_chapter_row_${c.index}'),
+                    selected: current,
+                    leading: Text('${n + 1}'),
+                    title: Text(
+                      c.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: c.durationSec == null
+                        ? null
+                        : Text(formatDuration(c.durationSec!)),
+                    trailing: current
+                        ? const Icon(Icons.volume_up)
+                        : heard
+                        ? const Icon(Icons.check)
                         : null,
-                  ),
-                ),
-                subtitle: chapter.durationSec == null
-                    ? null
-                    : Text(formatDuration(chapter.durationSec!)),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_isActivelyPlaying(chapter))
-                      Icon(Icons.volume_up,
-                          size: 16, color: Theme.of(context).colorScheme.primary),
-                    if (_isListened(chapter) && !_isCurrent(chapter))
-                      Icon(Icons.check,
-                          key: ValueKey('album_chapter_done_${chapter.index}'),
-                          size: 16,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant),
-                  ],
-                ),
-                onTap: () async {
-                  await _playChapter(chapter);
-                  if (!mounted) return;
-                  await Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const PlayerScreen(),
-                    ),
+                    onTap: () => _play(n),
+                    onLongPress: () async {
+                      final range = await showModalBottomSheet<bool>(
+                        context: context,
+                        builder: (ctx) => SafeArea(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ListTile(
+                                title: Text(heard ? '本章标为未听' : '本章标为已听'),
+                                onTap: () => Navigator.pop(ctx, false),
+                              ),
+                              ListTile(
+                                title: Text('第 1 至 ${n + 1} 章标为已听'),
+                                onTap: () => Navigator.pop(ctx, true),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                      if (range != null)
+                        await store.mark(
+                          widget.album.key,
+                          range
+                              ? _chapters.take(n + 1).map((e) => e.chapterId)
+                              : [c.chapterId],
+                          range || !heard,
+                        );
+                    },
                   );
                 },
               ),
-          // v2.0.10：相关推荐（本地匹配，与 iOS 对等）
-          if (related.isNotEmpty) ...[
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text('相关推荐',
-                  style: TextStyle(fontWeight: FontWeight.w500)),
-            ),
-            for (final r in related)
-              ListTile(
-                leading: const Icon(Icons.book_outlined),
-                title: Text(r.title, maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-                subtitle: r.author == null
-                    ? null
-                    : Text(r.author!, maxLines: 1,
-                        overflow: TextOverflow.ellipsis),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => AlbumScreen(album: r.toAlbum()),
+            SliverList.list(
+              children: [
+                // v2.0.10：相关推荐（本地匹配，与 iOS 对等）
+                if (related.isNotEmpty) ...[
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: Text(
+                      '相关推荐',
+                      style: TextStyle(fontWeight: FontWeight.w500),
+                    ),
                   ),
-                ),
-              ),
+                  for (final r in related)
+                    ListTile(
+                      leading: const Icon(Icons.book_outlined),
+                      title: Text(
+                        r.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: r.author == null
+                          ? null
+                          : Text(
+                              r.author!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => AlbumScreen(album: r.toAlbum()),
+                        ),
+                      ),
+                    ),
+                ],
+              ],
+            ),
           ],
-        ],
         ),
       ),
     );
-  }
-
-  int _resumePercent() {
-    final pos = _resumeArrayPosition;
-    if (pos == null || pos >= _chapters.length) return 0;
-    final duration = _chapters[pos].durationSec;
-    if (duration == null || duration <= 0) return 0;
-    final p = (_resumeMs ~/ 1000 * 100) ~/ duration;
-    return p.clamp(0, 100).toInt();
   }
 }

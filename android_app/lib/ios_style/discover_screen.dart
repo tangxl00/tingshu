@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'album_screen.dart';
+import 'hot_screen.dart';
+import 'listening.dart';
+import 'listening_tools.dart';
 import 'discover_cache.dart';
 import 'models.dart';
 import 'recommendation_service.dart';
@@ -14,21 +17,24 @@ class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({super.key});
 
   @override
-  State<DiscoverScreen> createState() => _DiscoverScreenState();
+  State<DiscoverScreen> createState() => DiscoverScreenState();
 }
 
-class _DiscoverScreenState extends State<DiscoverScreen> {
+class DiscoverScreenState extends State<DiscoverScreen> {
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focus = FocusNode();
 
   /// v2.5.6：默认音源改 B站，分类落其「热门推荐」（hot）。
   String _source = SourceRegistry.bili;
   String _categoryId = 'hot';
+
   /// v2.4.7 · 三段式：一级分段 id（榜单/评书/小说…）。
   String _groupId = 'recommend';
+
   /// v2.5.6 · 胶囊文案跟随所选二级分类：key = 段 id（悦听分类用 'ytysxs-category'），
   /// value = 用户手动选中的二级分类名。未选中显示段名，选中后显示分类名；切源清空。
   final Map<String, String> _manualLabels = <String, String>{};
+
   /// v2.5.0 · 四色胶囊：音源蓝，分段依次青/紫/橙（超出循环）。
   static const List<Color> _capsuleColors = <Color>[
     Colors.teal,
@@ -68,15 +74,27 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   List<AppAlbum> _albums = [];
   bool _loading = false;
   bool _hasMore = false;
+
   /// 发现页增强：独立页码计数器。喜马每页 10 条、听友每页 20 条，
   /// 旧的 _albums.length ~/ 20 公式对喜马会重复请求同一页。
   int _currentPage = 1;
   String? _error;
 
+  int request = 0;
+  String keyword = '';
+  String? sourceFilter, tellerFilter;
+  bool finishedOnly = false;
+  String order = '相关度';
+  void focusSearch() {
+    _exitSearch();
+    _focus.requestFocus();
+  }
+
   bool _searchMode = false;
   List<AppAlbum> _results = [];
   List<String> _failedSources = [];
   bool _searching = false;
+
   /// v2.1.2：首屏失败自动重试标记——每轮用户触发的加载只自动重发一次。
   bool _autoRetried = false;
 
@@ -138,15 +156,16 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   int _loadGeneration = 0;
 
   Future<void> _load({bool refresh = true, bool autoRetry = false}) async {
+    if (!refresh && _loading) return;
     final gen = ++_loadGeneration;
     final cacheKey = _cacheKey;
     // v2.5.7：不再用 _loading 吞掉切源触发的刷新——首屏可并发，靠 gen 丢弃旧结果。
     // 翻页仍禁止与首屏并发（被吞掉可再次上滑，不影响正确性）。
-    if (!refresh && _loading) return;
     if (refresh) {
       // v2.4.2：仅 24h 内新鲜缓存做「打开秒显」，过期留给失败兜底。
       // v2.5.4：内存命中同步返回，避免切源时等磁盘读取。
-      final fresh = DiscoverCache.instance.peekFresh(cacheKey) ??
+      final fresh =
+          DiscoverCache.instance.peekFresh(cacheKey) ??
           await DiscoverCache.instance.loadFresh(cacheKey);
       if (!mounted || gen != _loadGeneration) return;
       setState(() {
@@ -217,6 +236,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   void _switchSource(String source) {
     if (source == _source) return;
+    request++;
     // v2.5.8：每次切到 B站音源换一组热门大IP混排
     if (source == SourceRegistry.bili) BiliHotIps.rotate();
     final groups = DiscoverCatalog.groups(source);
@@ -228,7 +248,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     // v2.5.5：悦听默认落「推荐」热度榜（hot 伪分类）。
     final isYtysxs = source == SourceRegistry.ytysxs;
     final selectedCategoryId = isYtysxs ? 'hot' : newCategoryId;
-    final cached = DiscoverCache.instance.peekFresh('$source|$selectedCategoryId');
+    final cached = DiscoverCache.instance.peekFresh(
+      '$source|$selectedCategoryId',
+    );
     setState(() {
       _source = source;
       // v2.5.6：切源清空手动选中的分类文案，胶囊回到段名默认态
@@ -287,7 +309,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     final groups = DiscoverCatalog.groups(_source);
     DiscoverGroup? group;
     for (final g in groups) {
-      if (g.id == groupId) { group = g; break; }
+      if (g.id == groupId) {
+        group = g;
+        break;
+      }
     }
     if (group == null || group.categories.isEmpty) return;
     final firstCategoryId = group.categories.first.id;
@@ -298,48 +323,61 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     _load();
   }
 
-  Future<void> _search({bool initial = true}) async {
-    final keyword = _controller.text.trim();
-    if (keyword.isEmpty) return;
+  Future<void> _search({bool retry = false}) async {
+    final word = retry ? keyword : _controller.text.trim();
+    if (word.isEmpty) return;
+    final op = ++request;
     final store = context.read<LocalStore>();
-    if (initial) {
-      await store.addSearchHistory(keyword);
-      setState(() {
-        _searchMode = true;
-        _searching = true;
-        _results = [];
-        _failedSources = [];
-      });
-    }
-    final enabled = SourceRegistry.visible(store.enabledSearchSources());
-    if (enabled.isEmpty) {
+    final router = context.read<SourceRouter>();
+    final targets = SourceRegistry.visible(store.enabledSearchSources())
+        .where(
+          (s) =>
+              !retry || _failedSources.contains(SourceRegistry.displayName(s)),
+        )
+        .toList();
+    final previous = retry ? [..._results] : <AppAlbum>[];
+    _focus.unfocus();
+    setState(() {
+      keyword = word;
+      _searchMode = true;
+      _searching = true;
+      _results = previous;
+      _failedSources = [];
+      if (!retry) {
+        sourceFilter = null;
+        tellerFilter = null;
+        finishedOnly = false;
+        order = '相关度';
+      }
+    });
+    if (!retry) await store.addSearchHistory(word);
+    if (!mounted || op != request) return;
+    if (targets.isEmpty) {
       setState(() {
         _searching = false;
         _failedSources = ['没有可用音源'];
       });
       return;
     }
-    final router = context.read<SourceRouter>();
+    void update(AggregateOutcome partial) {
+      if (!mounted || op != request) return;
+      setState(() {
+        _results = [...previous, ...partial.albums];
+        _failedSources = partial.failedSources;
+      });
+    }
+
     final outcome = await router.aggregateSearch(
-      keyword,
-      enabled,
-      onPartial: (partial) {
-        if (!mounted) return;
-        setState(() {
-          _results = partial.albums;
-          _failedSources = partial.failedSources;
-        });
-      },
+      word,
+      targets,
+      onPartial: update,
     );
-    if (!mounted) return;
-    setState(() {
-      _results = outcome.albums;
-      _failedSources = outcome.failedSources;
-      _searching = false;
-    });
+    update(outcome);
+    if (mounted && op == request) setState(() => _searching = false);
   }
 
   void _exitSearch() {
+    request++;
     _controller.clear();
     _focus.unfocus();
     setState(() {
@@ -350,11 +388,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   void _openAlbum(AppAlbum album) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => AlbumScreen(album: album),
-      ),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => AlbumScreen(album: album)));
   }
 
   @override
@@ -362,19 +398,28 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     final store = context.watch<LocalStore>();
     final browseSources = _browseSources;
     if (!browseSources.contains(_source)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _switchSource(browseSources.first));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _switchSource(browseSources.first),
+      );
     }
     // v2.4.8 · 三段式：groups 供一级分段下拉；二级分类取各段自身的 categories。
     final groups = DiscoverCatalog.groups(_source);
-    final showHistory = _focus.hasFocus &&
-        _controller.text.trim().isEmpty &&
-        !_searchMode;
+    final showHistory =
+        _focus.hasFocus && _controller.text.trim().isEmpty && !_searchMode;
 
     return Scaffold(
       appBar: AppBar(
-        // v2.0.1：顶部留白减半（toolbarHeight 56→28）
-        toolbarHeight: 28,
-        title: const Text(''),
+        title: const Text('发现'),
+        actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const HotScreen()),
+            ),
+            icon: const Icon(Icons.local_fire_department_outlined),
+            label: const Text('热播榜'),
+          ),
+        ],
         backgroundColor: Theme.of(context).colorScheme.surface,
       ),
       body: Column(
@@ -403,6 +448,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                         border: InputBorder.none,
                         contentPadding: EdgeInsets.symmetric(horizontal: 10),
                       ),
+                      onChanged: (v) {
+                        setState(() {
+                          if (v.trim() != keyword) {
+                            request++;
+                            _searchMode = false;
+                            _searching = false;
+                          }
+                        });
+                      },
                       onSubmitted: (_) => _search(),
                     ),
                   ),
@@ -426,7 +480,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               child: Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -437,10 +494,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                             PopupMenuButton<String>(
                               onSelected: _switchSource,
                               itemBuilder: (_) => browseSources
-                                  .map((s) => PopupMenuItem<String>(
-                                        value: s,
-                                        child: Text(SourceRegistry.displayName(s)),
-                                      ))
+                                  .map(
+                                    (s) => PopupMenuItem<String>(
+                                      value: s,
+                                      child: Text(
+                                        SourceRegistry.displayName(s),
+                                      ),
+                                    ),
+                                  )
                                   .toList(),
                               child: _capsuleChild(
                                 SourceRegistry.displayName(_source),
@@ -456,11 +517,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                 itemBuilder: (_) => [
                                   PopupMenuItem<String>(
                                     value: 'hot',
-                                    child: Row(children: [
-                                      const Text('热门推荐'),
-                                      if (_categoryId == 'hot')
-                                        const Icon(Icons.check, size: 16),
-                                    ]),
+                                    child: Row(
+                                      children: [
+                                        const Text('热门推荐'),
+                                        if (_categoryId == 'hot')
+                                          const Icon(Icons.check, size: 16),
+                                      ],
+                                    ),
                                   ),
                                 ],
                                 child: _capsuleChild(
@@ -475,43 +538,60 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                               PopupMenuButton<String>(
                                 onSelected: (categoryId) {
                                   final group = groups.firstWhere(
-                                    (g) => g.categories.any((c) => c.id == categoryId),
+                                    (g) => g.categories.any(
+                                      (c) => c.id == categoryId,
+                                    ),
                                     orElse: () => groups.first,
                                   );
                                   // v2.5.6：记录所选分类名，分类胶囊文案随之显示
                                   final selectedName = group.categories
-                                      .firstWhere((c) => c.id == categoryId).name;
+                                      .firstWhere((c) => c.id == categoryId)
+                                      .name;
                                   setState(() {
                                     _groupId = group.id;
                                     _categoryId = categoryId;
                                     // v2.5.7：互斥——只保留当前选中标签，其他胶囊恢复默认
                                     _manualLabels.clear();
-                                    _manualLabels['ytysxs-category'] = selectedName;
+                                    _manualLabels['ytysxs-category'] =
+                                        selectedName;
                                   });
                                   _load();
                                 },
                                 itemBuilder: (_) {
                                   final items = <PopupMenuEntry<String>>[];
                                   for (final g in groups) {
-                                    items.add(PopupMenuItem<String>(
-                                      enabled: false,
-                                      child: Text(
-                                        '${g.name} ▾',
-                                        style: const TextStyle(fontWeight: FontWeight.w600),
-                                      ),
-                                    ));
-                                    for (final c in g.categories) {
-                                      items.add(PopupMenuItem<String>(
-                                        value: c.id,
-                                        child: Padding(
-                                          padding: const EdgeInsets.only(left: 12),
-                                          child: Row(children: [
-                                            Text(c.name),
-                                            if (c.id == _categoryId)
-                                              const Icon(Icons.check, size: 16),
-                                          ]),
+                                    items.add(
+                                      PopupMenuItem<String>(
+                                        enabled: false,
+                                        child: Text(
+                                          '${g.name} ▾',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
-                                      ));
+                                      ),
+                                    );
+                                    for (final c in g.categories) {
+                                      items.add(
+                                        PopupMenuItem<String>(
+                                          value: c.id,
+                                          child: Padding(
+                                            padding: const EdgeInsets.only(
+                                              left: 12,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                Text(c.name),
+                                                if (c.id == _categoryId)
+                                                  const Icon(
+                                                    Icons.check,
+                                                    size: 16,
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      );
                                     }
                                   }
                                   return items;
@@ -522,46 +602,53 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                   selected: _categoryId != 'hot',
                                 ),
                               ),
-                            ] else ...groups.asMap().entries.expand((entry) {
-                              final i = entry.key;
-                              final g = entry.value;
-                              final groupId = g.id;
-                              final groupCategories = g.categories;
-                              final color = _capsuleColors[i % _capsuleColors.length];
-                              return <Widget>[
-                                const SizedBox(width: 10),
-                                PopupMenuButton<String>(
-                                  onSelected: (categoryId) {
-                                    // v2.5.6：记录该段所选分类名，胶囊文案随之显示
-                                    final selectedName = groupCategories
-                                        .firstWhere((c) => c.id == categoryId).name;
-                                    setState(() {
-                                      _groupId = groupId;
-                                      _categoryId = categoryId;
-                                      // v2.5.7：互斥——只保留当前选中标签，其他胶囊恢复默认段名
-                                      _manualLabels.clear();
-                                      _manualLabels[groupId] = selectedName;
-                                    });
-                                    _load();
-                                  },
-                                  itemBuilder: (_) => groupCategories.map((c) {
-                                    return PopupMenuItem<String>(
-                                      value: c.id,
-                                      child: Row(children: [
-                                        Text(c.name),
-                                        if (c.id == _categoryId)
-                                          const Icon(Icons.check, size: 16),
-                                      ]),
-                                    );
-                                  }).toList(),
-                                  child: _capsuleChild(
-                                    _manualLabels[groupId] ?? g.name,
-                                    color,
-                                    selected: g.id == _groupId,
+                            ] else
+                              ...groups.asMap().entries.expand((entry) {
+                                final i = entry.key;
+                                final g = entry.value;
+                                final groupId = g.id;
+                                final groupCategories = g.categories;
+                                final color =
+                                    _capsuleColors[i % _capsuleColors.length];
+                                return <Widget>[
+                                  const SizedBox(width: 10),
+                                  PopupMenuButton<String>(
+                                    onSelected: (categoryId) {
+                                      // v2.5.6：记录该段所选分类名，胶囊文案随之显示
+                                      final selectedName = groupCategories
+                                          .firstWhere((c) => c.id == categoryId)
+                                          .name;
+                                      setState(() {
+                                        _groupId = groupId;
+                                        _categoryId = categoryId;
+                                        // v2.5.7：互斥——只保留当前选中标签，其他胶囊恢复默认段名
+                                        _manualLabels.clear();
+                                        _manualLabels[groupId] = selectedName;
+                                      });
+                                      _load();
+                                    },
+                                    itemBuilder: (_) => groupCategories.map((
+                                      c,
+                                    ) {
+                                      return PopupMenuItem<String>(
+                                        value: c.id,
+                                        child: Row(
+                                          children: [
+                                            Text(c.name),
+                                            if (c.id == _categoryId)
+                                              const Icon(Icons.check, size: 16),
+                                          ],
+                                        ),
+                                      );
+                                    }).toList(),
+                                    child: _capsuleChild(
+                                      _manualLabels[groupId] ?? g.name,
+                                      color,
+                                      selected: g.id == _groupId,
+                                    ),
                                   ),
-                                ),
-                              ];
-                            }),
+                                ];
+                              }),
                           ],
                         ),
                       ],
@@ -640,33 +727,166 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   Widget _searchResults() {
-    if (_searching && _results.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+    final sources = _results.map((b) => b.source).toSet();
+    final tellers = _results
+        .map((b) => b.teller ?? '')
+        .where((s) => s.isNotEmpty)
+        .toSet();
+    final groups = editions(
+      _results.where(
+        (b) =>
+            (!finishedOnly || b.status == 0) &&
+            (sourceFilter == null || sourceFilter == b.source) &&
+            (tellerFilter == null || tellerFilter == b.teller),
+      ),
+    );
+    int score(AppAlbum b) {
+      final stamp = b.updatedAt ?? 0;
+      return switch (order) {
+        '热度' => b.playCount ?? 0,
+        '集数' => b.chapterCount ?? 0,
+        '更新时间' => stamp < 100000000000 ? stamp * 1000 : stamp,
+        _ =>
+          b.title == keyword
+              ? 4
+              : b.title.contains(keyword)
+              ? 3
+              : b.author == keyword
+              ? 2
+              : b.teller == keyword
+              ? 1
+              : 0,
+      };
     }
-    if (_results.isEmpty) {
-      return EmptyView(
-        icon: Icons.search_off,
-        title: '没有找到「${_controller.text}」相关的有声书',
-        message: _failedSources.isEmpty
-            ? null
-            : '以下音源本次搜索不可用：${_failedSources.join('、')}',
-      );
+
+    int compare(AppAlbum a, AppAlbum b) => score(b).compareTo(score(a));
+    for (final group in groups) {
+      group.sort(compare);
     }
-    return ListView.builder(
-      itemCount: _results.length + (_failedSources.isEmpty ? 0 : 1),
-      itemBuilder: (context, index) {
-        if (index == 0 && _failedSources.isNotEmpty) {
-          return Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(
-              '以下音源本次搜索不可用：${_failedSources.join('、')}',
-              style: const TextStyle(fontSize: 12, color: Colors.orange),
+    groups.sort((x, y) => compare(x.first, y.first));
+    final store = context.read<LocalStore>();
+    return Column(
+      children: [
+        if (_searching) const LinearProgressIndicator(),
+        if (_failedSources.isNotEmpty)
+          ListTile(
+            title: Text(
+              '暂不可用：${_failedSources.join("、")}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
-          );
-        }
-        final album = _results[index - (_failedSources.isEmpty ? 0 : 1)];
-        return _albumRow(album, index);
-      },
+            trailing: TextButton(
+              onPressed: _searching ? null : () => _search(retry: true),
+              child: const Text('重试失败源'),
+            ),
+          ),
+        if (_results.isNotEmpty)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                PopupMenuButton<String>(
+                  onSelected: (v) =>
+                      setState(() => sourceFilter = v.isEmpty ? null : v),
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: '', child: Text('全部音源')),
+                    for (final s in sources)
+                      PopupMenuItem(
+                        value: s,
+                        child: Text(SourceRegistry.displayName(s)),
+                      ),
+                  ],
+                  child: Chip(
+                    label: Text(
+                      sourceFilter == null
+                          ? '全部音源 ▾'
+                          : SourceRegistry.displayName(sourceFilter!),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (tellers.isNotEmpty)
+                  PopupMenuButton<String>(
+                    onSelected: (v) =>
+                        setState(() => tellerFilter = v.isEmpty ? null : v),
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: '', child: Text('全部主播')),
+                      for (final t in tellers)
+                        PopupMenuItem(value: t, child: Text(t)),
+                    ],
+                    child: Chip(label: Text(tellerFilter ?? '全部主播 ▾')),
+                  ),
+                const SizedBox(width: 8),
+                FilterChip(
+                  label: const Text('仅完结'),
+                  selected: finishedOnly,
+                  onSelected: (v) => setState(() => finishedOnly = v),
+                ),
+                const SizedBox(width: 8),
+                PopupMenuButton<String>(
+                  onSelected: (v) => setState(() => order = v),
+                  itemBuilder: (_) => [
+                    for (final s in ['相关度', '热度', '更新时间', '集数'])
+                      PopupMenuItem(value: s, child: Text(s)),
+                  ],
+                  child: Chip(label: Text('$order ▾')),
+                ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: groups.isEmpty
+              ? Center(
+                  child: Text(
+                    _searching
+                        ? '正在搜索…'
+                        : _results.isEmpty
+                        ? '暂无匹配结果'
+                        : '请调整筛选条件',
+                  ),
+                )
+              : ListView.builder(
+                  itemCount: groups.length,
+                  itemBuilder: (_, n) {
+                    final group = groups[n], book = group.first;
+                    if (group.length == 1) return _albumRow(book, n);
+                    return ExpansionTile(
+                      key: PageStorageKey((keyword, book.title, book.author)),
+                      leading: CoverImage(url: book.coverUrl, size: 54),
+                      title: Text(
+                        book.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text('${book.author} · ${group.length} 个版本'),
+                      children: [
+                        for (final b in group)
+                          ListTile(
+                            trailing: SampleButton(b),
+                            title: Text(
+                              b.teller?.isNotEmpty == true
+                                  ? b.teller!
+                                  : SourceRegistry.displayName(b.source),
+                            ),
+                            subtitle: Text(
+                              [
+                                SourceRegistry.displayName(b.source),
+                                if (b.chapterCount != null)
+                                  '${b.chapterCount} 集',
+                                if (b.status == 0) '已完结',
+                                if (store.isFavorite(b.key)) '已收藏',
+                                if (store.historyFor(b.key) != null) '听过',
+                              ].join(' · '),
+                            ),
+                            onTap: () => _openAlbum(b),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
 
@@ -701,35 +921,98 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       // v2.4.2：下拉刷新——用户可主动更新榜单。
       child: RefreshIndicator(
         onRefresh: () => _load(refresh: true),
-        child: ListView.builder(
-        itemCount: _albums.length + 1,
-        itemBuilder: (context, index) {
-          final adjusted = index;
-          if (adjusted == _albums.length) {
-            if (_loading) {
-              return const Padding(
-                padding: EdgeInsets.all(16),
-                child: Center(child: CircularProgressIndicator()),
-              );
-            }
-            return const SizedBox(height: 16);
-          }
-          return _albumRow(_albums[adjusted], adjusted);
-        },
-        ),
+        child: _categoryId == 'hot'
+            ? GridView.builder(
+                padding: const EdgeInsets.all(12),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: MediaQuery.sizeOf(context).width < 560
+                      ? 3
+                      : 5,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  mainAxisExtent:
+                      MediaQuery.sizeOf(context).width /
+                          (MediaQuery.sizeOf(context).width < 560 ? 3 : 5) +
+                      MediaQuery.textScalerOf(context).scale(36),
+                ),
+                itemCount: _albums.length,
+                itemBuilder: (c, n) {
+                  final b = _albums[n];
+                  return InkWell(
+                    onTap: () => _openAlbum(b),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (_, s) => Center(
+                              child: CoverImage(
+                                url: b.coverUrl,
+                                size: s.biggest.shortestSide,
+                                radius: 10,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          b.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              )
+            : ListView.builder(
+                itemCount: _albums.length + 1,
+                itemBuilder: (context, index) {
+                  final adjusted = index;
+                  if (adjusted == _albums.length) {
+                    if (_loading) {
+                      return const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Center(child: CircularProgressIndicator()),
+                      );
+                    }
+                    return const SizedBox(height: 16);
+                  }
+                  return _albumRow(_albums[adjusted], adjusted);
+                },
+              ),
       ),
     );
   }
 
   Widget _albumRow(AppAlbum album, int index) {
     return ListTile(
-      key: ValueKey(index == 0 && _searchMode
-          ? 'discover_search_row_0'
-          : 'discover_album_row_$index'),
-      leading: CoverImage(url: album.coverUrl, size: 64),
+      key: ValueKey(
+        index == 0 && _searchMode
+            ? 'discover_search_row_0'
+            : 'discover_album_row_$index',
+      ),
+      trailing: _searchMode ? SampleButton(album) : null,
+      leading: CoverImage(url: album.coverUrl, size: 56),
       title: Text(album.title, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Text(
         [
+          if (album.status == 0) '已完结',
+          if (_searchMode &&
+              context.read<LocalStore>().historyFor(album.key) != null)
+            '听过',
+          if (album.updatedAt != null)
+            DateTime.fromMillisecondsSinceEpoch(
+              (album.updatedAt! < 100000000000
+                      ? album.updatedAt! * 1000
+                      : album.updatedAt!)
+                  .clamp(0, 8640000000000000),
+            ).toString().split(' ').first,
+          if (_searchMode) SourceRegistry.displayName(album.source),
+          if (_searchMode && album.teller?.isNotEmpty == true) album.teller!,
+          if (_searchMode && context.read<LocalStore>().isFavorite(album.key))
+            '已收藏',
           if (album.author != null) album.author!,
           if (album.chapterCount != null) '${album.chapterCount}集',
           // v2.5.5：悦听热度榜显示站点浏览量。
@@ -738,7 +1021,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               album.playCount! > 0)
             '${album.playCount}次浏览',
         ].join(' · '),
-        maxLines: 1,
+        maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
       onTap: () => _openAlbum(album),

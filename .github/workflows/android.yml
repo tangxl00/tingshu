@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [main, "android/**", "feat/android-**"]
+    branches: [main, "android/**", "feat/android-**", "feature/listening-upgrade"]
     tags: ['v*']
     paths:
       - 'android_app/**'
@@ -55,7 +55,11 @@ jobs:
 
       # 可选：配置过签名密钥时用它构建，保证跨版本可覆盖安装。
       # 未配置则沿用 debug 签名，仅用于本地验证，不建议作为长期更新源。
+      - name: Run Flutter tests
+        run: flutter test --reporter expanded
+
       - name: Restore release signing
+        if: github.ref != 'refs/heads/feature/listening-upgrade'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
@@ -80,16 +84,43 @@ jobs:
         continue-on-error: true
         run: flutter analyze
 
+      - name: Build independent preview
+        if: github.ref == 'refs/heads/feature/listening-upgrade'
+        env:
+          ORG_GRADLE_PROJECT_tingshuPreview: 'true'
+        run: |
+          flutter build apk --release --dart-define=TINGSHU_PREVIEW=true
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          bt=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$bt/apksigner" verify --verbose "$apk"
+          "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/package.txt"
+          grep -F "package: name='dev.pages.tingyou.preview'" "$RUNNER_TEMP/package.txt"
+          grep -F "application-label:'听书预览'" "$RUNNER_TEMP/package.txt"
+          mkdir -p ../artifacts
+          cp "$apk" ../artifacts/tingshu-preview.apk
+          (cd ../artifacts && sha256sum tingshu-preview.apk > SHA256SUMS)
+
+      - name: Upload preview
+        if: github.ref == 'refs/heads/feature/listening-upgrade'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tingshu-preview
+          path: artifacts/
+          if-no-files-found: error
+
       - name: Build release APK
+        if: github.ref != 'refs/heads/feature/listening-upgrade'
         run: flutter build apk --release --split-per-abi
 
       - name: Prepare artifact
+        if: github.ref != 'refs/heads/feature/listening-upgrade'
         run: |
           mkdir -p ../artifacts
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../artifacts/tingyou-android-release.apk
           ls -lh ../artifacts/
 
       - name: Upload APK
+        if: github.ref != 'refs/heads/feature/listening-upgrade'
         uses: actions/upload-artifact@v4
         with:
           name: tingyou-android-apk

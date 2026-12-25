@@ -605,6 +605,9 @@ class _MineScreenState extends State<MineScreen> {
             child:
                 Text('常用', style: Theme.of(context).textTheme.labelLarge),
           ),
+          ListTile(leading:const Icon(Icons.home_outlined),title:const Text('启动页面'),trailing:DropdownButton<int>(value:store.startup,
+            items:[for(final e in ['首页','发现','书架','我的'].indexed)DropdownMenuItem(value:e.$1,child:Text(e.$2))],
+            onChanged:(n){if(n!=null)store.setOption('start_tab',n);})),
           ListTile(
             leading: const Icon(Icons.brightness_6),
             title: const Text('外观模式'),
@@ -657,7 +660,7 @@ class _MineScreenState extends State<MineScreen> {
             child:
                 Text('关于', style: Theme.of(context).textTheme.labelLarge),
           ),
-          ListTile(
+          if (!const bool.fromEnvironment('TINGSHU_PREVIEW')) ListTile(
             leading: Icon(Icons.system_update_alt_rounded,
                 color: Theme.of(context).colorScheme.primary),
             title: Row(

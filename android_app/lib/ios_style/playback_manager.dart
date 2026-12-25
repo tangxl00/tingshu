@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -7,11 +8,21 @@ import 'package:media_kit/media_kit.dart';
 import '../services/usage_tracker.dart';
 import 'audio_cache.dart';
 import 'models.dart';
+import 'listening.dart';
 import 'source_router.dart';
 import 'tingyou_api.dart';
 import 'storage.dart';
 
-enum SleepMode { off, chapterEnd, minutes15, minutes30, minutes45, minutes60 }
+enum SleepMode {
+  off,
+  chapterEnd,
+  twoChapters,
+  threeChapters,
+  minutes15,
+  minutes30,
+  minutes45,
+  minutes60,
+}
 
 class SleepConfig {
   final SleepMode mode;
@@ -39,13 +50,15 @@ class SleepConfig {
 class PlaybackManager extends ChangeNotifier {
   /// 播放中预缓存的后续章节数（用户要求：后 5 章）。
   static const int prefetchAheadCount = 5;
+
   /// v2.4.2：弱网自适应——连续失败 ≥2 次降到 2 章（对齐 iOS）。
   static const int weakNetworkFailureThreshold = 2;
   static const int weakNetworkPrefetchCount = 2;
   static int prefetchAheadCountFor(int consecutiveFailures) =>
       consecutiveFailures >= weakNetworkFailureThreshold
-          ? weakNetworkPrefetchCount
-          : prefetchAheadCount;
+      ? weakNetworkPrefetchCount
+      : prefetchAheadCount;
+
   /// v2.4.2：失败重试指数退避——0.5s * 2^(attempt-1)，上限 4s。
   static int retryDelayMs(int attempt) {
     final a = attempt < 1 ? 1 : attempt;
@@ -63,17 +76,13 @@ class PlaybackManager extends ChangeNotifier {
     final start = currentIndex + 1;
     if (start < 0 || start >= totalCount) return const [];
     final ahead = aheadCount ?? prefetchAheadCount;
-    final end = start + ahead < totalCount
-        ? start + ahead
-        : totalCount;
+    final end = start + ahead < totalCount ? start + ahead : totalCount;
     return [for (var i = start; i < end; i++) i];
   }
 
-  PlaybackManager._({
-    required SourceRouter router,
-    required LocalStore store,
-  })  : _router = router,
-        _store = store {
+  PlaybackManager._({required SourceRouter router, required LocalStore store})
+    : _router = router,
+      _store = store {
     _player.stream.position.listen(_onPosition);
     _player.stream.duration.listen(_onDuration);
     _player.stream.playing.listen(_onPlaying);
@@ -81,7 +90,9 @@ class PlaybackManager extends ChangeNotifier {
   }
 
   static final PlaybackManager instance = PlaybackManager._(
-    router: SourceRouter(importedBooks: () => LocalStore.instance.importedBooks),
+    router: SourceRouter(
+      importedBooks: () => LocalStore.instance.importedBooks,
+    ),
     store: LocalStore.instance,
   );
 
@@ -92,7 +103,6 @@ class PlaybackManager extends ChangeNotifier {
   AppAlbum? _currentAlbum;
   List<AppChapter> _currentChapters = const [];
   int _currentChapterIdx = -1;
-  ResolvedAudio? _resolved;
   int _alternativeIdx = 0;
 
   int _positionMs = 0;
@@ -105,9 +115,80 @@ class PlaybackManager extends ChangeNotifier {
   Timer? _sleepTimer;
   Timer? _fadeTimer;
   Timer? _prefetchTimer;
+
   /// v2.4.2：连续重试次数（指数退避用），成功起播后清零。
   int _retryAttempt = 0;
-  bool _sleepStopAtChapterEnd = false;
+  int chaptersLeft = 0;
+  bool _ending = false;
+  int? _pausedAt;
+  int _generation = 0;
+  Timer? _countdown;
+  DateTime? _deadline;
+  String get sleepLabel {
+    if (chaptersLeft > 0)
+      return chaptersLeft == 1 ? '本章结束' : '剩 $chaptersLeft 章';
+    if (_deadline == null) return '定时';
+    final secs = _deadline!.difference(DateTime.now()).inSeconds.clamp(0, 3600);
+    return '${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}';
+  }
+
+  int _resumeAt(int position, int? when) => _store.resume(
+    position,
+    when == null ? 0 : DateTime.now().millisecondsSinceEpoch - when,
+  );
+  Future<void> boost(bool held) =>
+      _player.setRate(held ? speed.clamp(2.0, 4.0).toDouble() : speed);
+  Future<bool> applyFilters() async {
+    final filters = [
+      if (_store.flag('normalize')) 'dynaudnorm=f=150:g=9',
+      if (_store.flag('skip_silence'))
+        'silenceremove=stop_periods=-1:stop_duration=1.2:stop_threshold=-50dB:stop_silence=0.3',
+    ];
+    try {
+      final native = _player.platform;
+      if (native is! NativePlayer) return false;
+      await native.setProperty(
+        'af',
+        filters.isEmpty ? '' : 'lavfi=[${filters.join(",")}]',
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> startBook(AppAlbum book) async {
+    final gen = _generation;
+    final history = _store.historyFor(book.key);
+    final list = await _router.chapters(book);
+    if (list.isEmpty || gen != _generation) return false;
+    final idx = history?.locate(list) ?? 0;
+    if (idx < 0 || list[idx].paid) return false;
+    await playQueue(
+      album: book,
+      chapters: list,
+      start: idx,
+      startPosMs: history == null
+          ? 0
+          : _resumeAt(history.positionMs, history.updatedAt),
+    );
+    if (_currentAlbum?.key != book.key || _playbackError != null) return false;
+    await _store.enqueue(book, remove: true);
+    return true;
+  }
+
+  Future<bool> openHistory(HistoryRecord h) async {
+    final list = await _router.chapters(h.toAlbum());
+    final index = h.locate(list);
+    if (index < 0) return false;
+    await playQueue(
+      album: h.toAlbum(),
+      chapters: list,
+      start: index,
+      startPosMs: _resumeAt(h.positionMs, h.updatedAt),
+    );
+    return true;
+  }
 
   /// v2.0.10：定时淡出——到期前 30 秒线性降音量到 0（与 iOS fadeVolume 对等）。
   static const int fadeOutSeconds = 30;
@@ -122,11 +203,12 @@ class PlaybackManager extends ChangeNotifier {
   bool _silentWrite = false;
 
   AppAlbum? get currentAlbum => _currentAlbum;
-  List<AppChapter> get currentChapters => List.unmodifiable(_currentChapters);
+  List<AppChapter> get currentChapters => _currentChapters;
   int get currentChapterIdx => _currentChapterIdx;
   String get currentAlbumTitle => _currentAlbum?.title ?? '';
   String get currentChapterTitle {
-    if (_currentChapterIdx < 0 || _currentChapterIdx >= _currentChapters.length) {
+    if (_currentChapterIdx < 0 ||
+        _currentChapterIdx >= _currentChapters.length) {
       return '';
     }
     return _currentChapters[_currentChapterIdx].title;
@@ -139,24 +221,21 @@ class PlaybackManager extends ChangeNotifier {
   bool get isChapterLoading => _isChapterLoading;
   String? get playbackError => _playbackError;
   SleepConfig get sleepConfig => _sleepConfig;
-  double get speed {
-    final value = _player.state.rate;
-    return value > 0 ? value : (_store.playbackSpeed);
-  }
+  double get speed => _store.speedFor(_currentAlbum?.key ?? '');
+  AppChapter? get current =>
+      _currentChapterIdx < 0 ? null : _currentChapters[_currentChapterIdx];
 
   bool get hasMedia => _currentAlbum != null;
 
   /// 桌面音量滑条入口：仅转发到 media_kit Player，不改播放逻辑。
   Future<void> setVolume(double value) async {
-    await _player.setVolume(value.clamp(0.0, 1.0).toDouble());
+    await _player.setVolume(value.clamp(0.0, 1.0).toDouble() * 100);
   }
 
-  int get skipIntro => _currentAlbum == null
-      ? 0
-      : _store.skipIntro(_currentAlbum!.key);
-  int get skipOutro => _currentAlbum == null
-      ? 0
-      : _store.skipOutro(_currentAlbum!.key);
+  int get skipIntro =>
+      _currentAlbum == null ? 0 : _store.skipIntro(_currentAlbum!.key);
+  int get skipOutro =>
+      _currentAlbum == null ? 0 : _store.skipOutro(_currentAlbum!.key);
 
   /// 启动恢复：读最新历史 → 重建队列 → 静默定位，不自动出声。
   Future<void> restoreLastSession() async {
@@ -165,13 +244,9 @@ class PlaybackManager extends ChangeNotifier {
     try {
       final chapters = await _router.chapters(latest.toAlbum());
       if (chapters.isEmpty) return;
-      var pos = 0;
-      for (var i = 0; i < chapters.length; i++) {
-        if (chapters[i].index == latest.chapterIdx) {
-          pos = i;
-          break;
-        }
-      }
+      final pos = latest.locate(chapters);
+      if (pos < 0 || hasMedia) return;
+      _pausedAt = latest.updatedAt;
       prepareQueue(
         album: latest.toAlbum(),
         chapters: chapters,
@@ -192,14 +267,14 @@ class PlaybackManager extends ChangeNotifier {
     bool silentWrite = false,
   }) {
     if (chapters.isEmpty) return;
+    _generation++;
     _currentAlbum = album;
-    _currentChapters = chapters;
+    _currentChapters = List.unmodifiable(chapters);
     _currentChapterIdx = start.clamp(0, chapters.length - 1).toInt();
     _positionMs = startPosMs;
     _durationMs = (chapters[_currentChapterIdx].durationSec ?? 0) * 1000;
     _playbackError = null;
     _silentWrite = silentWrite;
-    _resolved = null;
     _alternativeIdx = 0;
     notifyListeners();
   }
@@ -219,11 +294,13 @@ class PlaybackManager extends ChangeNotifier {
       silentWrite: silentWrite,
     );
     await _openCurrent(autoPlay: true, startPosMs: startPosMs);
+    await flushProgress();
   }
 
-  Future<void> playChapterAt(int index) async {
+  Future<void> playChapterAt(int index, {int? offset}) async {
     if (index < 0 || index >= _currentChapters.length) return;
-    final resumeMs = index == _currentChapterIdx ? _positionMs : 0;
+    final resumeMs = offset ?? (index == _currentChapterIdx ? _positionMs : 0);
+    _durationMs = (_currentChapters[index].durationSec ?? 0) * 1000;
     _currentChapterIdx = index;
     // seek 是异步的，_onPosition 可能尚未回传；先把位置对齐到本次起播点，
     // 否则下面 flushProgress 会把上一章的位置写成新章进度（对齐 iOS
@@ -246,36 +323,49 @@ class PlaybackManager extends ChangeNotifier {
     final album = _currentAlbum;
     if (album == null || _currentChapterIdx < 0) return;
     final chapter = _currentChapters[_currentChapterIdx];
+    _positionMs = startPosMs;
+    final generation = ++_generation;
     _isChapterLoading = true;
+    _silentWrite = false;
+    _pausedAt = null;
     _playbackError = null;
     notifyListeners();
 
     try {
+      if (_player.state.playing) await _player.pause();
+      if (generation != _generation) return;
       final cacheKey = AudioCache.keyFor(album.key, chapter.index);
       final cached = await AudioCache.instance.cachedFile(cacheKey);
+      if (generation != _generation) return;
       if (cached != null) {
         // 命中预缓存：直接播本地文件，无需重新解析签名直链。
-        _resolved = null;
         _alternativeIdx = 0;
         await _openResolved(
           ResolvedAudio(url: cached.path),
+          generation: generation,
           autoPlay: autoPlay,
           startPosMs: startPosMs,
           localFile: cached,
         );
       } else {
         final resolved = await _router.playUrl(album, chapter);
-        _resolved = resolved;
+        if (generation != _generation) return;
         _alternativeIdx = 0;
         await _openResolved(
           resolved,
+          generation: generation,
           autoPlay: autoPlay,
           startPosMs: startPosMs,
         );
       }
-      await _player.setRate(_store.playbackSpeed);
+      if (generation != _generation) return;
+      await _player.setRate(speed);
+      if (_store.flag('normalize') || _store.flag('skip_silence'))
+        await applyFilters();
+      _lastListeningTickMs = DateTime.now().millisecondsSinceEpoch;
       _schedulePrefetch();
     } catch (e) {
+      if (generation != _generation) return;
       _playbackError = '加载失败：${_describe(e)}';
       // v2.4.6：匿名播放失败计数（短码，不含原文）。
       UsageTracker.instance.recordPlayFailure('PLAYBACK');
@@ -286,15 +376,18 @@ class PlaybackManager extends ChangeNotifier {
 
   Future<void> _openResolved(
     ResolvedAudio resolved, {
+    required int generation,
     required bool autoPlay,
     int startPosMs = 0,
     File? localFile,
   }) async {
     if (localFile != null) {
       await _player.open(Media(localFile.path), play: autoPlay);
+      if (generation != _generation) return;
       if (startPosMs > 0) {
         await _player.seek(Duration(milliseconds: startPosMs));
       }
+      if (generation != _generation) return;
       _isPlaying = autoPlay;
       _isChapterLoading = false;
       _playbackError = null;
@@ -310,10 +403,12 @@ class PlaybackManager extends ChangeNotifier {
           Media(urls[i], httpHeaders: resolved.headers),
           play: autoPlay,
         );
+        if (generation != _generation) return;
         _alternativeIdx = i;
         if (startPosMs > 0) {
           await _player.seek(Duration(milliseconds: startPosMs));
         }
+        if (generation != _generation) return;
         _isPlaying = autoPlay;
         _isChapterLoading = false;
         _playbackError = null;
@@ -321,6 +416,7 @@ class PlaybackManager extends ChangeNotifier {
         notifyListeners();
         return;
       } catch (e) {
+        if (generation != _generation) return;
         lastError = e;
       }
     }
@@ -331,6 +427,7 @@ class PlaybackManager extends ChangeNotifier {
   /// 延迟 300ms 启动，避免与首章起播竞争带宽；失败静默，不影响播放。
   void _schedulePrefetch() {
     _prefetchTimer?.cancel();
+    final generation = _generation;
     _prefetchTimer = Timer(const Duration(milliseconds: 300), () async {
       final album = _currentAlbum;
       if (album == null) return;
@@ -344,6 +441,7 @@ class PlaybackManager extends ChangeNotifier {
         aheadCount: prefetchAheadCountFor(failureHint),
       );
       for (final idx in indices) {
+        if (generation != _generation) return;
         final chapter = _currentChapters[idx];
         final key = AudioCache.keyFor(album.key, chapter.index);
         if (await AudioCache.instance.cachedFile(key) != null) continue;
@@ -351,7 +449,9 @@ class PlaybackManager extends ChangeNotifier {
           final resolved = await _router.playUrl(album, chapter);
           await AudioCache.instance.prefetch(key: key, audio: resolved);
         } catch (e) {
-          debugPrint('[PlaybackManager] prefetch chapter ${chapter.index} failed: $e');
+          debugPrint(
+            '[PlaybackManager] prefetch chapter ${chapter.index} failed: $e',
+          );
         }
       }
     });
@@ -360,41 +460,25 @@ class PlaybackManager extends ChangeNotifier {
   Future<void> retryCurrentChapter() async {
     // v2.4.2：重试前指数退避，避免服务端抖动时的密集无效请求。
     await Future<void>.delayed(
-        Duration(milliseconds: retryDelayMs(_retryAttempt + 1)));
+      Duration(milliseconds: retryDelayMs(_retryAttempt + 1)),
+    );
     _retryAttempt++;
-    await _openCurrent(autoPlay: true, startPosMs: 0);
+    await _openCurrent(autoPlay: true, startPosMs: _positionMs);
   }
 
   Future<void> togglePlayPause() async {
     if (!hasMedia || _currentChapterIdx < 0) return;
-    // v2.0.5 修复「点暂停触发本章从头播放」：
-    // 原实现用 _resolved 是否为 null 判「未加载」，但缓存章节点 _openCurrent 命中
-    // 本地文件时 _resolved 恒为 null（见 _openCurrent 缓存分支），导致一次普通
-    // 暂停被误判为「需重新装载」→ _openCurrent(autoPlay:true) 重开本章。
-    // 真实「需重载」只在播放出错时发生；缓存命中不是错误。
-    if (_playbackError != null) {
-      await _openCurrent(autoPlay: true, startPosMs: _positionMs);
-      return;
-    }
-    // 以播放器真实状态为准（_isPlaying 可能因异步 seek/切章与底层不同步）。
-    final actuallyPlaying = _player.state.playing;
-    if (actuallyPlaying) {
-      await _player.pause();
-      _isPlaying = false;
-      // 暂停立即落盘，保住最后收听位置（对齐 iOS pause() 的 force 落历史）。
-      await flushProgress();
+    if (_isChapterLoading) return;
+    if (_player.state.playing) {
+      await pause();
     } else {
-      await _player.play();
-      _isPlaying = true;
-      // v2.4.6：匿名音源使用分布（起播记 source，不含章节/内容）。
-      final src = _currentAlbum?.source;
-      if (src != null && src.isNotEmpty) UsageTracker.instance.recordSourcePlay(src);
+      await resume();
     }
-    notifyListeners();
   }
 
   Future<void> pause() async {
     if (!_isPlaying) return;
+    _pausedAt = DateTime.now().millisecondsSinceEpoch;
     await _player.pause();
     _isPlaying = false;
     await flushProgress();
@@ -402,19 +486,30 @@ class PlaybackManager extends ChangeNotifier {
   }
 
   Future<void> resume() async {
-    if (_player.state.playing) return;
-    // v2.0.5：同 togglePlayPause——缓存章节 _resolved 恒为 null，不得据此重开。
-    if (_playbackError != null) {
-      await _openCurrent(autoPlay: true, startPosMs: _positionMs);
+    if (!hasMedia || _isChapterLoading || _player.state.playing) return;
+    final at = _resumeAt(_positionMs, _pausedAt);
+    _pausedAt = null;
+    if (_silentWrite || _playbackError != null) {
+      await _openCurrent(autoPlay: true, startPosMs: at);
       return;
     }
+    if (at != _positionMs) await seek(at);
     await _player.play();
     _isPlaying = true;
+    UsageTracker.instance.recordSourcePlay(_currentAlbum!.source);
     notifyListeners();
   }
 
   Future<void> seek(int positionMs) async {
-    if (positionMs < 0) return;
+    positionMs = positionMs
+        .clamp(0, _durationMs > 0 ? _durationMs : 0x7fffffff)
+        .toInt();
+    _pausedAt = null;
+    if (_silentWrite) {
+      _positionMs = positionMs;
+      notifyListeners();
+      return;
+    }
     _positionMs = positionMs;
     try {
       await _player.seek(Duration(milliseconds: positionMs));
@@ -445,7 +540,7 @@ class PlaybackManager extends ChangeNotifier {
   Future<void> setSpeed(double speed) async {
     final clamped = speed.clamp(0.5, 4.0).toDouble();
     await _player.setRate(clamped);
-    await _store.setPlaybackSpeed(clamped);
+    if (hasMedia) await _store.setOption('rate_${_currentAlbum!.key}', clamped);
     notifyListeners();
   }
 
@@ -454,10 +549,26 @@ class PlaybackManager extends ChangeNotifier {
     _sleepTimer = null;
     _fadeTimer?.cancel();
     _fadeTimer = null;
-    unawaited(_player.setVolume(1.0));
-    _sleepStopAtChapterEnd = config.mode == SleepMode.chapterEnd;
+    unawaited(_player.setVolume(100.0));
+    chaptersLeft = switch (config.mode) {
+      SleepMode.chapterEnd => 1,
+      SleepMode.twoChapters => 2,
+      SleepMode.threeChapters => 3,
+      _ => 0,
+    };
+    _countdown?.cancel();
+    _deadline = null;
     _sleepConfig = config;
+    if (config.mode != SleepMode.off && current != null) {
+      final h = snapshot();
+      unawaited(_store.setOption('sleep_start', jsonEncode(h)));
+    }
     if (config.minutes > 0) {
+      _deadline = DateTime.now().add(Duration(minutes: config.minutes));
+      _countdown = Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => notifyListeners(),
+      );
       _scheduleFade(Duration(minutes: config.minutes).inSeconds.toDouble());
       _sleepTimer = Timer(Duration(minutes: config.minutes), () {
         unawaited(_finishSleepTimer());
@@ -473,23 +584,28 @@ class PlaybackManager extends ChangeNotifier {
       const steps = 30;
       var i = 0;
       _fadeTimer = Timer.periodic(
-          Duration(milliseconds: (fadeOutSeconds * 1000 ~/ steps)), (t) {
-        i += 1;
-        unawaited(_player.setVolume(fadeVolume(
-            i * fadeOutSeconds / steps)));
-        if (i >= steps) {
-          t.cancel();
-          _fadeTimer = null;
-        }
-      });
+        Duration(milliseconds: (fadeOutSeconds * 1000 ~/ steps)),
+        (t) {
+          i += 1;
+          unawaited(
+            _player.setVolume(100 * fadeVolume(i * fadeOutSeconds / steps)),
+          );
+          if (i >= steps) {
+            t.cancel();
+            _fadeTimer = null;
+          }
+        },
+      );
     });
   }
 
   Future<void> _finishSleepTimer() async {
     _fadeTimer?.cancel();
     _fadeTimer = null;
-    await _player.setVolume(1.0);
     await pause();
+    await _player.setVolume(100.0);
+    _countdown?.cancel();
+    _deadline = null;
     _sleepConfig = const SleepConfig(mode: SleepMode.off);
     notifyListeners();
   }
@@ -521,10 +637,23 @@ class PlaybackManager extends ChangeNotifier {
     final album = _currentAlbum;
     if (album == null || _currentChapterIdx < 0) return;
     if (_currentChapterIdx >= _currentChapters.length) return;
-    if (_silentWrite) return;
-    final chapter = _currentChapters[_currentChapterIdx];
-    final now = DateTime.now().millisecondsSinceEpoch;
-    await _store.upsertHistory(HistoryRecord(
+    if (_silentWrite || _isChapterLoading || _playbackError != null) return;
+    _lastHistoryWriteMs = DateTime.now().millisecondsSinceEpoch;
+    await _store.upsertHistory(snapshot());
+  }
+
+  HistoryRecord snapshot() {
+    final album = _currentAlbum!;
+    final chapter = current!;
+    return HistoryRecord(
+      chapterId: chapter.chapterId,
+      ordinal: _currentChapterIdx + 1,
+      total: _currentChapters.length,
+      completedCount: _store
+          .finished(album.key)
+          .length
+          .clamp(0, _currentChapters.length)
+          .toInt(),
       source: album.source,
       albumId: album.albumId,
       albumTitle: album.title,
@@ -534,12 +663,12 @@ class PlaybackManager extends ChangeNotifier {
       positionMs: _positionMs,
       durationMs: _durationMs,
       detailPath: album.detailPath,
-      updatedAt: now,
-    ));
-    _lastHistoryWriteMs = now;
+      updatedAt: DateTime.now().millisecondsSinceEpoch,
+    );
   }
 
   void _onPosition(Duration position) {
+    if (_isChapterLoading || _silentWrite || _ending) return;
     final ms = position.inMilliseconds;
     _positionMs = ms;
 
@@ -551,8 +680,11 @@ class PlaybackManager extends ChangeNotifier {
           ? _durationMs
           : (_player.state.duration.inMilliseconds);
       final outro = skipOutro * 1000;
-      if (outro > 0 && duration > outro && ms > duration - outro && _isPlaying) {
-        unawaited(nextChapter());
+      if (outro > 0 &&
+          duration > outro &&
+          ms > duration - outro &&
+          _isPlaying) {
+        unawaited(_finishChapter());
       }
     }
 
@@ -584,14 +716,37 @@ class PlaybackManager extends ChangeNotifier {
   }
 
   void _onCompleted(bool completed) {
-    if (!completed) return;
-    unawaited(flushProgress());
-    if (_sleepStopAtChapterEnd) {
-      applySleepTimer(const SleepConfig(mode: SleepMode.off));
-      unawaited(pause());
-      return;
+    if (completed) unawaited(_finishChapter());
+  }
+
+  Future<void> _finishChapter() async {
+    if (_ending || _isChapterLoading || _silentWrite || current == null) return;
+    _ending = true;
+    final gen = _generation;
+    try {
+      await _store.mark(_currentAlbum!.key, [current!.chapterId], true);
+      if (gen != _generation) return;
+      await flushProgress();
+      if (gen != _generation) return;
+      final timedStop = chaptersLeft > 0 && --chaptersLeft == 0;
+      final last = _currentChapterIdx + 1 >= _currentChapters.length;
+      if (last && !timedStop && _store.queue.isNotEmpty) {
+        await pause();
+        try {
+          if (gen == _generation && await startBook(_store.queue.first)) return;
+        } catch (_) {}
+        if (gen != _generation) return;
+        _playbackError = '队列中的下一本暂时无法续听，请手动选择章节';
+      }
+      if (timedStop || last) {
+        applySleepTimer(const SleepConfig(mode: SleepMode.off));
+        await pause();
+        return;
+      }
+      await playChapterAt(_currentChapterIdx + 1);
+    } finally {
+      _ending = false;
     }
-    unawaited(nextChapter());
   }
 
   String _describe(Object error) {

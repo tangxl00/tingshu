@@ -15,7 +15,7 @@ import '../services/usage_tracker.dart';
 import '../services/wuyu_gateway.dart';
 import 'audio_handler.dart';
 import 'discover_screen.dart';
-import 'hot_screen.dart';
+import 'home_screen.dart';
 import 'mine_screen.dart';
 import 'playback_manager.dart';
 import 'player_screen.dart';
@@ -64,7 +64,7 @@ Future<void> bootstrap() async {
   // AutoUpdateChecker 内部，结果经 ValueNotifier 广播给徽标。
   // v2.2.5：只触发检测写「有更新」标记 + 我的页红点，不主动弹窗。
   // 用户需主动进「我的」→「检查更新」才看到更新面板。
-  unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch());
+  if (!const bool.fromEnvironment('TINGSHU_PREVIEW')) unawaited(AutoUpdateChecker.instance.autoCheckOnLaunch());
 
   await Future.wait([
     LocalStore.instance.load(),
@@ -85,7 +85,7 @@ Future<void> bootstrap() async {
       ),
     ).timeout(const Duration(seconds: 6));
     PlaybackManager.instance.addListener(() {
-      if (handler is IosAudioHandler) handler.sync();
+      handler.sync();
     });
   } catch (e) {
     debugPrint('[bootstrap] audio service failed: $e');
@@ -163,7 +163,12 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
-  int _tab = 1;
+  int _tab = LocalStore.instance.startup;
+  final discover=GlobalKey<DiscoverScreenState>();
+  void _find(){
+    setState(()=>_tab=1);
+    WidgetsBinding.instance.addPostFrameCallback((_){discover.currentState?.focusSearch();});
+  }
   /// v2.1.5：启动自动检测到更新 → 主动弹窗提示；「我的」Tab 红点。
   String _availableVersion = '';
 
@@ -208,7 +213,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     // 冷启动已由 bootstrap 无条件检测；这里覆盖「App 常驻后台、新版本发布后
     // 用户从后台切回」的场景。v2.2.5 只写标记不弹窗。
     if (state == AppLifecycleState.resumed) {
-      unawaited(AutoUpdateChecker.instance.autoCheckOnForeground());
+      if (!const bool.fromEnvironment('TINGSHU_PREVIEW')) unawaited(AutoUpdateChecker.instance.autoCheckOnForeground());
     }
   }
 
@@ -223,39 +228,33 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final pm = context.watch<PlaybackManager>();
+    final hasMedia = context.select<PlaybackManager,bool>((p)=>p.hasMedia);
     return Scaffold(
       body: IndexedStack(
         index: _tab,
         children: [
-          ShelfScreen(onOpenPlayer: _openPlayer),
-          const DiscoverScreen(),
-          const HotScreen(),
+          ListeningHome(onDiscover:_find,onPlayer:_openPlayer,onShelf:()=>setState(()=>_tab=2)),
+          DiscoverScreen(key:discover),
+          ShelfScreen(onOpenPlayer:_openPlayer),
           MineScreen(
-            onOpenShelf: () => setState(() => _tab = 0),
+            onOpenShelf: () => setState(() => _tab = 2),
           ),
         ],
       ),
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (pm.hasMedia) MiniPlayerBar(onTap: _openPlayer),
+          if (hasMedia) MiniPlayerBar(onTap: _openPlayer),
           NavigationBar(
             selectedIndex: _tab,
             onDestinationSelected: (i) => setState(() => _tab = i),
             destinations: [
-              NavigationDestination(
-                  icon: Icon(Icons.menu_book_outlined),
-                  selectedIcon: Icon(Icons.menu_book),
-                  label: '书架'),
+              const NavigationDestination(icon:Icon(Icons.home_outlined),selectedIcon:Icon(Icons.home),label:'首页'),
               NavigationDestination(
                   icon: Icon(Icons.explore_outlined),
                   selectedIcon: Icon(Icons.explore),
                   label: '发现'),
-              NavigationDestination(
-                  icon: Icon(Icons.local_fire_department_outlined),
-                  selectedIcon: Icon(Icons.local_fire_department),
-                  label: '热播'),
+              const NavigationDestination(icon:Icon(Icons.menu_book_outlined),selectedIcon:Icon(Icons.menu_book),label:'书架'),
               NavigationDestination(
                   icon: _hasUpdateBadge
                       ? const Badge(child: Icon(Icons.person_outline))

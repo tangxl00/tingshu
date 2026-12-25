@@ -177,6 +177,7 @@ class TingYouApi {
         playCount: (m['play_count'] ?? m['playCount']) == null
             ? null
             : asInt(m['play_count'] ?? m['playCount']),
+        updatedAt: int.tryParse('${m["updated_at"]??m["updatedAt"]}')??DateTime.tryParse('${m["updated_at"]??m["updatedAt"]}')?.millisecondsSinceEpoch,
         status: m['status'] == null ? null : asInt(m['status']),
         available: m['available'] as bool?,
         source: SourceRegistry.tingyou,

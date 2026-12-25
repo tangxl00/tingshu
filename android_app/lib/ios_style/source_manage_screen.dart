@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../core/app_meta.dart';
+
 import 'source_registry.dart';
 import 'source_router.dart';
 import 'storage.dart';
@@ -45,7 +45,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
 
   Future<void> _probeAll() async {
     final router = context.read<SourceRouter>();
-    final targets = SourceRegistry.searchSources;
+    final targets = SourceRegistry.visible(SourceRegistry.searchSources).where(context.read<LocalStore>().isSourceEnabled);
     if (!mounted) return;
     setState(() {
       for (final id in targets) {
@@ -111,8 +111,8 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
         );
       case ProbeState.ok:
         return Text(
-          '${_latency[id] ?? 0} ms',
-          style: const TextStyle(fontSize: 12, color: Colors.green),
+          '${(_latency[id]??0)>2500?"较慢":"正常"} · ${_latency[id] ?? 0} ms',
+          style: TextStyle(fontSize: 12, color: (_latency[id]??0)>2500?Colors.orange:Colors.green),
         );
       case ProbeState.unavailable:
         return const Text('不可用',
@@ -144,7 +144,7 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
           for (final row in _rows.where(
               (r) => SourceRegistry.visible([r.id]).contains(r.id)))
             ListTile(
-              title: Row(
+              title: Wrap(crossAxisAlignment:WrapCrossAlignment.center,spacing:6,
                 children: [
                   Text(row.name),
                   if (row.note != null) ...[
@@ -152,10 +152,13 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
                     Text('（${row.note}）',
                         style: Theme.of(context).textTheme.bodySmall),
                   ],
-                  const Spacer(),
+
                   _badge(row.id),
                 ],
               ),
+              subtitle:row.id==SourceRegistry.importSource?null:Text(switch(SourceRouter.lastSearchMs[row.id]){
+                null=>'本次尚未搜索',-1=>'上次搜索不可用',final ms=>'上次搜索 $ms ms'
+              }),
               trailing: Switch(
                 value: row.id == SourceRegistry.importSource
                     ? true

@@ -96,6 +96,7 @@ class AggregateOutcome {
 /// 多音源路由：search / detail / chapters / playUrl / discoverCategory
 /// 五条链路全部按 source 路由，与 iOS SourceRouter 一一对应。
 class SourceRouter {
+  static final lastSearchMs=<String,int>{};
   SourceRouter({
     TingYouApi? tingyou,
     BiliApi? bili,
@@ -230,13 +231,16 @@ class SourceRouter {
 
     await Future.wait(enabledSources.map((src) async {
       try {
+        final timer=Stopwatch()..start();
         final items = await search(src, keyword).timeout(const Duration(seconds: 20));
+        lastSearchMs[src]=timer.elapsedMilliseconds;
         for (final item in items) {
           merged.putIfAbsent(item.key, () => item);
         }
         emit();
       } catch (e) {
         debugPrint('[SourceRouter] search $src failed: $e');
+        lastSearchMs[src]=-1;
         failed.add(SourceRegistry.displayName(src));
         emit();
       }

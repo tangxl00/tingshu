@@ -6,8 +6,7 @@ import 'album_screen.dart';
 import 'import_organizer.dart';
 import 'models.dart';
 import 'playback_manager.dart';
-import 'source_registry.dart';
-import 'source_router.dart';
+
 import 'storage.dart';
 import 'widgets.dart';
 
@@ -22,7 +21,87 @@ class ShelfScreen extends StatefulWidget {
 
 class _ShelfScreenState extends State<ShelfScreen> {
   int _tab = 0;
-  int _layout = 0;
+  String? group;
+  int sort = 0;
+  int state = 0;
+  final selected = <String>{};
+  Future<void> _organize(LocalStore store) async {
+    var name = '';
+    final groups = store.favorites
+        .map((f) => store.group(f.key))
+        .where((g) => g.isNotEmpty)
+        .toSet();
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('管理 ${selected.length} 本书'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                maxLength: 16,
+                decoration: const InputDecoration(hintText: '新建分组'),
+                onChanged: (v) => name = v.trim(),
+              ),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final g in groups)
+                    ActionChip(
+                      label: Text(g),
+                      onPressed: () => Navigator.pop(ctx, 'g$g'),
+                    ),
+                ],
+              ),
+              ListTile(
+                title: const Text('移出分组'),
+                onTap: () => Navigator.pop(ctx, 'g'),
+              ),
+              ListTile(
+                title: const Text('置顶'),
+                onTap: () => Navigator.pop(ctx, 'pin'),
+              ),
+              ListTile(
+                title: const Text('取消置顶'),
+                onTap: () => Navigator.pop(ctx, 'unpin'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () {
+              if (name.isNotEmpty) Navigator.pop(ctx, 'g$name');
+            },
+            child: const Text('新建并移入'),
+          ),
+        ],
+      ),
+    );
+    if (choice == null) return;
+    for (final k in selected.toList()) {
+      if (choice.startsWith('g')) {
+        await store.setOption('group_$k', choice.substring(1));
+      } else {
+        await store.setOption('pin_$k', choice == 'pin');
+      }
+    }
+    if (mounted)
+      setState(() {
+        selected.clear();
+        group = null;
+      });
+  }
+
+  void _select(String key) => setState(() {
+    if (!selected.add(key)) selected.remove(key);
+  });
+
   final TextEditingController _importController = TextEditingController();
 
   @override
@@ -32,35 +111,25 @@ class _ShelfScreenState extends State<ShelfScreen> {
   }
 
   void _openAlbum(AppAlbum album) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => AlbumScreen(album: album)),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => AlbumScreen(album: album)));
   }
 
   Future<void> _resumeHistory(HistoryRecord history) async {
-    final router = context.read<SourceRouter>();
     try {
-      final chapters = await router.chapters(history.toAlbum());
-      if (chapters.isEmpty) return;
-      var pos = 0;
-      for (var i = 0; i < chapters.length; i++) {
-        if (chapters[i].index == history.chapterIdx) {
-          pos = i;
-          break;
-        }
+      final ok = await context.read<PlaybackManager>().openHistory(history);
+      if (!mounted) return;
+      if (ok) {
+        widget.onOpenPlayer();
+      } else {
+        _openAlbum(history.toAlbum());
       }
-      await context.read<PlaybackManager>().playQueue(
-            album: history.toAlbum(),
-            chapters: chapters,
-            start: pos,
-            startPosMs: history.positionMs,
-          );
-      widget.onOpenPlayer();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('恢复播放失败：$e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('恢复播放失败：$e')));
     }
   }
 
@@ -80,21 +149,18 @@ class _ShelfScreenState extends State<ShelfScreen> {
         ..sort((a, b) => naturalCompare(a.value, b.value));
       final title = suggestBookTitle(sorted.map((e) => e.value).toList());
       final links = sorted
-          .map((e) => (
-                uri: files[e.key].path!,
-                title: chapterTitle(e.value),
-              ))
+          .map((e) => (uri: files[e.key].path!, title: chapterTitle(e.value)))
           .toList();
       await context.read<LocalStore>().importLinks(title, links);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已导入《$title》（${links.length} 集）')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('已导入《$title》（${links.length} 集）')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('导入失败：$e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('导入失败：$e')));
     }
   }
 
@@ -103,25 +169,26 @@ class _ShelfScreenState extends State<ShelfScreen> {
     if (result.badLines.isNotEmpty) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text('已拒绝非 https 链接：${result.badLines.first}')),
+        SnackBar(content: Text('已拒绝非 https 链接：${result.badLines.first}')),
       );
       return;
     }
     if (result.links.isEmpty) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('未解析到有效链接')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('未解析到有效链接')));
       return;
     }
     final title = suggestBookTitle(
-        result.links.map((l) => l.title ?? l.url).toList());
+      result.links.map((l) => l.title ?? l.url).toList(),
+    );
     await context.read<LocalStore>().importLinks(
-          title,
-          result.links
-              .map((l) => (uri: l.url, title: l.title ?? chapterTitle(l.url)))
-              .toList(),
-        );
+      title,
+      result.links
+          .map((l) => (uri: l.url, title: l.title ?? chapterTitle(l.url)))
+          .toList(),
+    );
     _importController.clear();
     if (!mounted) return;
     Navigator.of(context).pop();
@@ -226,9 +293,50 @@ class _ShelfScreenState extends State<ShelfScreen> {
     final store = context.watch<LocalStore>();
     return Scaffold(
       appBar: AppBar(
-        // v2.0.1：顶部留白减半（toolbarHeight 56→28）
-        toolbarHeight: 28,
-        title: const Text(''),
+        title: Text(selected.isEmpty ? '书架' : '已选 ${selected.length} 本'),
+        actions: [
+          if (selected.isEmpty) ...[
+            IconButton(
+              tooltip: '导入书籍',
+              onPressed: () => showModalBottomSheet(
+                context: context,
+                builder: (ctx) => SafeArea(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ListTile(
+                        title: const Text('本地导入'),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _pickLocalFiles();
+                        },
+                      ),
+                      ListTile(
+                        title: const Text('在线导入'),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _showOnlineImport();
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              icon: const Icon(Icons.add),
+            ),
+            _moreMenu(),
+          ] else ...[
+            TextButton(
+              onPressed: () => _organize(store),
+              child: const Text('管理'),
+            ),
+            IconButton(
+              tooltip: '取消选择',
+              onPressed: () => setState(selected.clear),
+              icon: const Icon(Icons.close),
+            ),
+          ],
+        ],
       ),
       body: Column(
         children: [
@@ -242,24 +350,81 @@ class _ShelfScreenState extends State<ShelfScreen> {
                   child: SegmentedButton<int>(
                     segments: [
                       ButtonSegment(
-                          value: 0,
-                          label: Text('收藏 (${store.favorites.length})')),
+                        value: 0,
+                        label: Text('收藏 (${store.favorites.length})'),
+                      ),
                       ButtonSegment(
-                          value: 1,
-                          label: Text('历史 (${store.histories.length})')),
+                        value: 1,
+                        label: Text('历史 (${store.histories.length})'),
+                      ),
                     ],
                     selected: {_tab},
-                    onSelectionChanged: (s) => setState(() => _tab = s.first),
+                    onSelectionChanged: (s) => setState(() {
+                      _tab = s.first;
+                      selected.clear();
+                    }),
                   ),
                 ),
-                const SizedBox(width: 4),
-                _moreMenu(),
+                if (_tab == 0)
+                  PopupMenuButton<int>(
+                    tooltip: '排序',
+                    icon: const Icon(Icons.sort),
+                    initialValue: sort,
+                    onSelected: (v) => setState(() => sort = v),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 0, child: Text('最近收藏')),
+                      PopupMenuItem(value: 1, child: Text('最近收听')),
+                      PopupMenuItem(value: 2, child: Text('书名')),
+                    ],
+                  ),
               ],
             ),
           ),
-          Expanded(
-            child: _tab == 0 ? _favorites(store) : _histories(store),
-          ),
+          if (_tab == 0 && store.favorites.isNotEmpty)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.only(left: 16, bottom: 8),
+              child: Row(
+                children: [
+                  for (final pair in [
+                    '全部',
+                    '在听',
+                    '待听',
+                    '已听完',
+                    '追更',
+                    '隐藏已听完',
+                  ].indexed)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text(pair.$2),
+                        selected: state == pair.$1 && group == null,
+                        onSelected: (_) => setState(() {
+                          state = pair.$1;
+                          group = null;
+                        }),
+                      ),
+                    ),
+                  for (final g
+                      in store.favorites
+                          .map((f) => store.group(f.key))
+                          .where((v) => v.isNotEmpty)
+                          .toSet())
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text(g),
+                        selected: group == g,
+                        onSelected: (_) => setState(() {
+                          group = g;
+                          state = 0;
+                        }),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          Expanded(child: _tab == 0 ? _favorites(store) : _histories(store)),
         ],
       ),
     );
@@ -272,10 +437,10 @@ class _ShelfScreenState extends State<ShelfScreen> {
       onSelected: (value) {
         switch (value) {
           case 'list':
-            setState(() => _layout = 0);
+            context.read<LocalStore>().setOption('shelf_grid', false);
             break;
           case 'grid':
-            setState(() => _layout = 1);
+            context.read<LocalStore>().setOption('shelf_grid', true);
             break;
           case 'local':
             _pickLocalFiles();
@@ -308,72 +473,139 @@ class _ShelfScreenState extends State<ShelfScreen> {
         message: '在发现页浏览并收藏书籍',
       );
     }
-    if (_layout == 1) {
-      return GridView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 120,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-        ),
-        itemCount: store.favorites.length,
-        itemBuilder: (context, i) {
-          final f = store.favorites[i];
-          final history = store.historyFor(f.key);
-          return GestureDetector(
-            onTap: () => _openAlbum(f.toAlbum()),
+    final histories = {for (final h in store.histories) h.key: h};
+    final items =
+        store.favorites.where((f) {
+          final h = histories[f.key];
+          if (group != null) return store.group(f.key) == group;
+          final complete =
+              h != null &&
+              (h.total ?? 0) > 0 &&
+              store.finished(f.key).length >= h.total!;
+          return switch (state) {
+            1 => h != null && !complete,
+            2 => h == null,
+            3 => complete,
+            4 => store.number("new_${f.key}") > 0,
+            5 => !complete,
+            _ => true,
+          };
+        }).toList()..sort((x, y) {
+          if (store.pinned(x.key) != store.pinned(y.key))
+            return store.pinned(x.key) ? -1 : 1;
+          if (sort == 1)
+            return (histories[y.key]?.updatedAt ?? 0).compareTo(
+              histories[x.key]?.updatedAt ?? 0,
+            );
+          if (sort == 2) return x.title.compareTo(y.title);
+          return y.createdAt.compareTo(x.createdAt);
+        });
+    if (items.isEmpty) return const Center(child: Text('此分组暂无书籍'));
+    Widget item(BuildContext context, int n) {
+      final f = items[n];
+      final h = histories[f.key];
+      final added = store.number('new_${f.key}');
+      final caption = added > 0
+          ? '新增 $added 集'
+          : h?.chapterProgressText ?? '未开始';
+      final title = Text(
+        '${store.pinned(f.key) ? "置顶 · " : ""}${f.title}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      );
+      final checked = selected.contains(f.key);
+      void tap() =>
+          selected.isNotEmpty ? _select(f.key) : _openAlbum(f.toAlbum());
+      if (store.grid)
+        return Material(
+          color: checked
+              ? Theme.of(context).colorScheme.primaryContainer
+              : Colors.transparent,
+          child: InkWell(
+            onLongPress: () => _select(f.key),
+            onTap: tap,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CoverImage(url: f.coverUrl, size: 100),
-                const SizedBox(height: 4),
-                Text(f.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (_, b) => Center(
+                      child: CoverImage(
+                        url: f.coverUrl,
+                        size: b.biggest.shortestSide,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                title,
                 Text(
-                  history == null ? '未开始' : history.chapterProgressText,
-                  style: const TextStyle(fontSize: 11, color: Colors.grey),
+                  caption,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
                 ),
               ],
+            ),
+          ),
+        );
+      return Dismissible(
+        key: ValueKey(f.key),
+        direction: selected.isEmpty
+            ? DismissDirection.endToStart
+            : DismissDirection.none,
+        background: Container(
+          color: Theme.of(context).colorScheme.errorContainer,
+          alignment: Alignment.centerRight,
+          child: const Icon(Icons.delete_outline),
+        ),
+        onDismissed: (_) {
+          store.removeFavorite(f.key);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('已移除《${f.title}》'),
+              action: SnackBarAction(
+                label: '撤销',
+                onPressed: () => store.addFavorite(f.toAlbum()),
+              ),
             ),
           );
         },
+        child: ListTile(
+          selected: checked,
+          leading: CoverImage(url: f.coverUrl, size: 56),
+          title: title,
+          onTap: tap,
+          onLongPress: () => _select(f.key),
+          trailing: selected.isNotEmpty
+              ? Icon(checked ? Icons.check_circle : Icons.circle_outlined)
+              : null,
+          subtitle: Text(
+            [
+              if (f.author?.isNotEmpty == true) f.author!,
+              caption,
+              if (h != null) h.progressLabel,
+            ].join(' · '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
       );
     }
-    return ListView.builder(
-      itemCount: store.favorites.length,
-      itemBuilder: (context, i) {
-        final f = store.favorites[i];
-        final history = store.historyFor(f.key);
-        return Dismissible(
-          key: ValueKey(f.key),
-          background: Container(color: Colors.red),
-          onDismissed: (_) => store.removeFavorite(f.key),
-          // v2.0.1 · 需求 4：对齐 iOS FavoriteRow——封面 60 + 标题 / 作者 / 进度三行。
-          child: ListTile(
-            key: ValueKey('favorite_row_$i'),
-            leading: CoverImage(url: f.coverUrl, size: 60),
-            title: Text(f.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (f.author != null && f.author!.isNotEmpty)
-                  Text(f.author!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12)),
-                Text(
-                  history == null
-                      ? '未开始'
-                      : '${history.chapterProgressText} · 已播 ${history.percent}%',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11),
-                ),
-              ],
-            ),
-            onTap: () => _openAlbum(f.toAlbum()),
-          ),
-        );
-      },
+
+    if (!store.grid)
+      return ListView.builder(itemCount: items.length, itemBuilder: item);
+    return GridView.builder(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 138,
+        mainAxisExtent: 138 + MediaQuery.textScalerOf(context).scale(46),
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
+      ),
+      itemCount: items.length,
+      itemBuilder: item,
     );
   }
 
@@ -396,7 +628,9 @@ class _ShelfScreenState extends State<ShelfScreen> {
                 context: context,
                 builder: (dialogContext) => AlertDialog(
                   title: const Text('清空播放历史'),
-                  content: Text('将删除全部 ${store.histories.length} 条播放记录，且无法恢复。确定吗？'),
+                  content: Text(
+                    '将删除全部 ${store.histories.length} 条播放记录，且无法恢复。确定吗？',
+                  ),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.of(dialogContext).pop(),
@@ -427,20 +661,27 @@ class _ShelfScreenState extends State<ShelfScreen> {
                 // v2.0.1 · 需求 4：对齐 iOS HistoryRow——封面 60 + 标题 / 章节 / 进度三行。
                 child: ListTile(
                   leading: CoverImage(url: h.coverUrl, size: 60),
-                  title: Text(h.albumTitle,
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  title: Text(
+                    h.albumTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(h.chapterTitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12)),
-                      Text('${h.chapterProgressText} · 已播 ${h.percent}%',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 11)),
+                      Text(
+                        h.chapterTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      Text(
+                        '${h.chapterProgressText} · ${h.progressLabel}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 11),
+                      ),
                     ],
                   ),
                   onTap: () => _resumeHistory(h),

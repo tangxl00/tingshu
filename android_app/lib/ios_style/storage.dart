@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
+import 'listening.dart';
 import 'source_registry.dart';
 
 /// iOS DataStore + SwiftData 实体的 SharedPreferences 对等实现。
@@ -18,6 +19,7 @@ class LocalStore extends ChangeNotifier {
   static const _kListeningTotal = 'listening_total_ms';
   static const _kListeningToday = 'listening_today_ms';
   static const _kListeningDay = 'listening_day';
+
   /// 优化·数据卡详情：按天收听时长 JSON（yyyy-MM-dd → 毫秒）
   static const _kListeningDaily = 'listening_daily_ms';
   static const _kSearchHistory = 'search_history';
@@ -37,34 +39,37 @@ class LocalStore extends ChangeNotifier {
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     _prefs = prefs;
-    _favorites = _decodeList(prefs.getString(_kFavorites))
-        .map((e) => FavoriteRecord.fromJson(e))
-        .toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    _histories = _decodeList(prefs.getString(_kHistories))
-        .map((e) => HistoryRecord.fromJson(e))
-        .toList()
-      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    _imports = _decodeList(prefs.getString(_kImports))
-        .map((e) => ImportedBook.fromJson(e))
-        .toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    _favorites =
+        _decodeList(
+            prefs.getString(_kFavorites),
+          ).map((e) => FavoriteRecord.fromJson(e)).toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    _histories =
+        _decodeList(
+            prefs.getString(_kHistories),
+          ).map((e) => HistoryRecord.fromJson(e)).toList()
+          ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    _imports =
+        _decodeList(
+            prefs.getString(_kImports),
+          ).map((e) => ImportedBook.fromJson(e)).toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     _searchHistory = prefs.getStringList(_kSearchHistory) ?? [];
     _rolloverDay();
     notifyListeners();
   }
 
   List<Map<String, dynamic>> _decodeList(String? raw) {
-    if (raw == null || raw.isEmpty) return const [];
+    if (raw == null || raw.isEmpty) return [];
     try {
       final decoded = jsonDecode(raw);
-      if (decoded is! List) return const [];
+      if (decoded is! List) return [];
       return decoded
           .whereType<Map>()
           .map((e) => e.cast<String, dynamic>())
           .toList();
     } catch (_) {
-      return const [];
+      return [];
     }
   }
 
@@ -85,6 +90,96 @@ class LocalStore extends ChangeNotifier {
         jsonEncode(_imports.map((e) => e.toJson()).toList()),
       ),
     ]);
+  }
+
+  bool flag(String key, {bool fallback = false}) =>
+      _prefs?.getBool(key) ?? fallback;
+  int number(String key, [int fallback = 0]) => _prefs?.getInt(key) ?? fallback;
+  String text(String key) => _prefs?.getString(key) ?? '';
+  int resume(int position, int elapsed) {
+    final fixed = number('rewind_seconds');
+    return (position -
+            (!rewind || elapsed < 30000
+                ? 0
+                : fixed > 0
+                ? fixed * 1000
+                : rewindMs(elapsed)))
+        .clamp(0, position);
+  }
+
+  List<AppAlbum> get queue =>
+      _decodeList(text('next_books')).map(AppAlbum.fromJson).toList();
+  Future<void> enqueue(AppAlbum book, {bool remove = false}) async {
+    final list = queue..removeWhere((b) => b.key == book.key);
+    if (!remove) list.add(book);
+    await setOption('next_books', jsonEncode(list));
+  }
+
+  int? baseline(FavoriteRecord book) =>
+      _prefs?.getInt('total_${book.key}') ??
+      historyFor(book.key)?.total ??
+      book.chapterCount;
+  int get startup => _prefs?.getInt('start_tab') ?? 0;
+  bool get rewind => _prefs?.getBool('auto_rewind') ?? true;
+  int get step => _prefs?.getInt('seek_step') ?? 15;
+  bool get grid => _prefs?.getBool('shelf_grid') ?? false;
+
+  Future<void> setOption(String name, Object value) async {
+    final p = _prefs!;
+    if (value is int) await p.setInt(name, value);
+    if (value is bool) await p.setBool(name, value);
+    if (value is double) await p.setDouble(name, value);
+    if (value is String) await p.setString(name, value);
+    notifyListeners();
+  }
+
+  double speedFor(String key) =>
+      _prefs?.getDouble('rate_$key') ?? playbackSpeed;
+  String group(String key) => _prefs?.getString('group_$key') ?? '';
+  bool pinned(String key) => _prefs?.getBool('pin_$key') ?? false;
+  Set<String> finished(String key) =>
+      (_prefs?.getStringList('done_$key') ?? []).toSet();
+  Future<void> mark(String key, Iterable<int> ids, bool value) async {
+    final done = finished(key);
+    for (final id in ids) {
+      if (value) {
+        done.add('$id');
+      } else {
+        done.remove('$id');
+      }
+    }
+    await _prefs!.setStringList('done_$key', done.toList());
+    final idx = _histories.indexWhere((h) => h.key == key);
+    if (idx >= 0) {
+      final h = _histories[idx];
+      _histories[idx] = HistoryRecord.fromJson({
+        ...h.toJson(),
+        'completedCount': done.length.clamp(0, h.total ?? done.length),
+      });
+      await _save();
+    }
+    notifyListeners();
+  }
+
+  List<HistoryRecord> bookmarks(String key) => _decodeList(
+    _prefs?.getString('marks_$key'),
+  ).map(HistoryRecord.fromJson).toList();
+  Future<void> toggleMark(HistoryRecord h) async {
+    final list = bookmarks(h.key);
+    final n = list.indexWhere(
+      (b) =>
+          b.chapterId == h.chapterId &&
+          b.positionMs ~/ 1000 == h.positionMs ~/ 1000,
+    );
+    if (n == -1) {
+      list.insert(0, h);
+    } else {
+      list.removeAt(n);
+    }
+    await setOption(
+      'marks_${h.key}',
+      jsonEncode(list.map((b) => b.toJson()).toList()),
+    );
   }
 
   // ---------- 收藏 ----------
@@ -125,12 +220,16 @@ class LocalStore extends ChangeNotifier {
   }
 
   Future<void> deleteHistory(String key) async {
+    await _prefs?.remove('done_$key');
     _histories.removeWhere((h) => h.key == key);
     await _save();
     notifyListeners();
   }
 
   Future<void> clearHistories() async {
+    for (final h in _histories) {
+      await _prefs?.remove('done_${h.key}');
+    }
     _histories.clear();
     await _save();
     notifyListeners();
@@ -140,7 +239,10 @@ class LocalStore extends ChangeNotifier {
 
   List<ImportedBook> get importedBooks => List.unmodifiable(_imports);
 
-  Future<ImportedBook> importLinks(String title, List<({String uri, String title})> links) async {
+  Future<ImportedBook> importLinks(
+    String title,
+    List<({String uri, String title})> links,
+  ) async {
     final id = _imports.isEmpty
         ? 1
         : _imports.map((b) => b.id).reduce((a, b) => a > b ? a : b) + 1;
@@ -183,8 +285,9 @@ class LocalStore extends ChangeNotifier {
 
   bool setSourceEnabledGuarded(String source, bool enabled) {
     if (!enabled && SourceRegistry.searchSources.contains(source)) {
-      final others = SourceRegistry.searchSources
-          .where((s) => s != source && isSourceEnabled(s));
+      final others = SourceRegistry.searchSources.where(
+        (s) => s != source && isSourceEnabled(s),
+      );
       if (others.isEmpty) return false;
     }
     _prefs?.setBool('$_kSourcePrefix$source', enabled);
@@ -263,8 +366,14 @@ class LocalStore extends ChangeNotifier {
     final prefs = _prefs;
     if (prefs == null) return;
     await Future.wait([
-      prefs.setInt(_kListeningTotal, (prefs.getInt(_kListeningTotal) ?? 0) + ms),
-      prefs.setInt(_kListeningToday, (prefs.getInt(_kListeningToday) ?? 0) + ms),
+      prefs.setInt(
+        _kListeningTotal,
+        (prefs.getInt(_kListeningTotal) ?? 0) + ms,
+      ),
+      prefs.setInt(
+        _kListeningToday,
+        (prefs.getInt(_kListeningToday) ?? 0) + ms,
+      ),
     ]);
     // 优化·数据卡详情：累计到当天
     final daily = _readDaily(prefs);
@@ -273,8 +382,11 @@ class LocalStore extends ChangeNotifier {
     await prefs.setString(_kListeningDaily, jsonEncode(daily));
     // v2.0.10：连续天数（与 iOS nextStreak 同口径）
     final last = prefs.getString(_kLastListenDay) ?? '';
-    final next = nextStreak(lastDay: last, today: today,
-        current: prefs.getInt(_kStreak) ?? 0);
+    final next = nextStreak(
+      lastDay: last,
+      today: today,
+      current: prefs.getInt(_kStreak) ?? 0,
+    );
     await prefs.setInt(_kStreak, next);
     await prefs.setString(_kLastListenDay, today);
     notifyListeners();
@@ -288,7 +400,11 @@ class LocalStore extends ChangeNotifier {
     return '${prev.year}-${prev.month.toString().padLeft(2, '0')}-${prev.day.toString().padLeft(2, '0')}';
   }
 
-  static int nextStreak({required String lastDay, required String today, required int current}) {
+  static int nextStreak({
+    required String lastDay,
+    required String today,
+    required int current,
+  }) {
     if (lastDay == today) return current < 1 ? 1 : current;
     if (lastDay == previousDayKey(today)) return current + 1;
     return 1;
@@ -328,7 +444,8 @@ class LocalStore extends ChangeNotifier {
     final result = <({String day, int ms})>[];
     for (var i = days - 1; i >= 0; i--) {
       final d = today.subtract(Duration(days: i));
-      final key = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+      final key =
+          '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
       result.add((day: key, ms: daily[key] ?? 0));
     }
     return result;
