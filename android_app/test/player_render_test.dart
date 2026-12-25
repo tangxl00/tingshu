@@ -14,7 +14,7 @@ import 'package:tingyou/ios_style/playback_manager.dart';
 
 class TestPlayback extends ChangeNotifier implements PlaybackManager {
   @override
-  final currentAlbum = const AppAlbum(
+  final AppAlbum currentAlbum = const AppAlbum(
     albumId: 1,
     title: '雾渡山河',
     source: 'test',
