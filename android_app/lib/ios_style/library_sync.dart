@@ -14,8 +14,9 @@ Uri davFile(String input) {
       uri.host.isEmpty ||
       uri.userInfo.isNotEmpty ||
       uri.hasQuery ||
-      uri.hasFragment)
+      uri.hasFragment) {
     throw const FormatException('请输入 HTTPS 目录地址');
+  }
   return uri.replace(
     pathSegments: [
       ...uri.pathSegments.where((s) => s.isNotEmpty),
@@ -78,6 +79,8 @@ class LibraryBackup {
           h['chapterIdx'] is! int ||
           h['chapterTitle'] is! String ||
           h['positionMs'] is! int ||
+          h['positionMs'] > 31536000000 ||
+          h['updatedAt'] < 0 ||
           h['durationMs'] is! int ||
           h['albumTitle'] is! String ||
           (h['total'] != null && (h['total'] is! int || h['total'] < 0))) {
@@ -100,8 +103,9 @@ class LibraryBackup {
               h.positionMs < 0 ||
               h.durationMs < 0 ||
               h.albumTitle.isEmpty,
-        ))
+        )) {
       throw const FormatException();
+    }
     for (final b in books) {
       if (!valid(b['key']) ||
           int.tryParse((b['key'] as String).split(':').last) == null ||
@@ -109,8 +113,9 @@ class LibraryBackup {
           b['pinned'] is! bool ||
           b['rate'] is! num ||
           b['rate'] < 0.5 ||
-          b['rate'] > 4)
+          b['rate'] > 4) {
         throw const FormatException();
+      }
       for (final id in b['done'] as List) {
         int.parse(id);
       }
@@ -118,8 +123,10 @@ class LibraryBackup {
         if (mark['chapter'] is! int ||
             mark['position'] is! int ||
             mark['position'] < 0 ||
-            mark['title'] is! String)
+            mark['position'] > 31536000000 ||
+            mark['title'] is! String) {
           throw const FormatException();
+        }
       }
     }
     await store.mergeLibrary(fav, hist, books);
@@ -196,8 +203,9 @@ class _SyncScreenState extends State<SyncScreen> {
                 fileName: 'tingshu-v1.json',
                 bytes: data,
               ) ==
-              null)
+              null) {
             return;
+          }
         } else {
           await http.putUri(
             davFile(url.text),
@@ -223,8 +231,9 @@ class _SyncScreenState extends State<SyncScreen> {
           if (file.size > backupLimit) throw const FormatException();
           final bytes = BytesBuilder();
           await for (final chunk in file.readStream!) {
-            if (bytes.length + chunk.length > backupLimit)
+            if (bytes.length + chunk.length > backupLimit) {
               throw const FormatException();
+            }
             bytes.add(chunk);
           }
           json = utf8.decode(bytes.takeBytes());
@@ -245,7 +254,7 @@ class _SyncScreenState extends State<SyncScreen> {
         }
         await LibraryBackup.merge(store, json);
       }
-      message = '${action}完成';
+      message = '$action完成';
     } on DioException catch (e) {
       message = '连接失败 ${e.response?.statusCode ?? ""}，请检查目录和应用密码';
     } catch (_) {

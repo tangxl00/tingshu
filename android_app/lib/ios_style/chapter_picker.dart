@@ -126,8 +126,9 @@ class _ChapterPickerState extends State<ChapterPicker> {
                   controller: field,
                   onChanged: (_) => filter(),
                   onSubmitted: (_) {
-                    if (result.length == 1)
+                    if (result.length == 1) {
                       Navigator.pop(context, result.first);
+                    }
                   },
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search),
@@ -231,7 +232,7 @@ class _ChapterPickerState extends State<ChapterPicker> {
                               );
                               if (!mounted) return;
                               setState(() => rangeStart = null);
-                              if (choice != null)
+                              if (choice != null) {
                                 await store.mark(
                                   widget.book,
                                   widget.list
@@ -239,6 +240,7 @@ class _ChapterPickerState extends State<ChapterPicker> {
                                       .map((c) => c.chapterId),
                                   choice,
                                 );
+                              }
                             },
                           );
                         },

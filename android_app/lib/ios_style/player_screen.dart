@@ -36,11 +36,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final pm = context.watch<PlaybackManager>();
     final store = context.watch<LocalStore>();
     final album = pm.currentAlbum;
-    if (album == null)
+    if (album == null) {
       return Scaffold(
         appBar: AppBar(),
         body: const Center(child: Text('暂无播放内容')),
       );
+    }
     final colors = Theme.of(context).colorScheme;
     final maxMs = pm.durationMs > 0 ? pm.durationMs.toDouble() : 1.0;
     final pos = (drag ?? pm.positionMs.toDouble()).clamp(0.0, maxMs).toDouble();
@@ -301,8 +302,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 );
                                 if (index != null &&
                                     pm.currentAlbum?.key == album.key &&
-                                    index != pm.currentChapterIdx)
+                                    index != pm.currentChapterIdx) {
                                   await pm.playChapterAt(index);
+                                }
                               },
                             ),
                             _tool(
@@ -611,10 +613,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     store.setOption('normalize', normalize);
                     store.setOption('skip_silence', silence);
                     pm.applyFilters().then((ok) {
-                      if (!ok && context.mounted)
+                      if (!ok && context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(content: Text('设备暂不支持此音频滤镜')),
                         );
+                      }
                     });
                     store.setOption('seek_step', step);
                     pm.setIntroSkip(intro.toInt());

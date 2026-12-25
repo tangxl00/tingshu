@@ -39,8 +39,9 @@ class _ListeningHomeState extends State<ListeningHome> {
       if (store.favorites.isNotEmpty &&
           store.flag('auto_updates') &&
           DateTime.now().millisecondsSinceEpoch - store.number('checked_at') >
-              6 * 3600000)
+              6 * 3600000) {
         check();
+      }
       recommend();
     });
   }
@@ -56,8 +57,9 @@ class _ListeningHomeState extends State<ListeningHome> {
     final source = seed?.source ?? latest?.source ?? SourceRegistry.bili;
     if (source == 'import' ||
         !store.isSourceEnabled(source) ||
-        SourceRegistry.visible([source]).isEmpty)
+        SourceRegistry.visible([source]).isEmpty) {
       return;
+    }
     try {
       final word = seed?.author ?? seed?.teller ?? latest?.albumTitle;
       final list = word != null && word.isNotEmpty
@@ -129,11 +131,12 @@ class _ListeningHomeState extends State<ListeningHome> {
     });
     final restricted = store.flag('wifi_only', fallback: true);
     if (restricted && !await wifi()) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           checking = false;
           status = '等待 Wi-Fi 连接，可在追更设置中调整';
         });
+      }
       return;
     }
     await store.setOption('checked_at', DateTime.now().millisecondsSinceEpoch);
@@ -142,8 +145,9 @@ class _ListeningHomeState extends State<ListeningHome> {
       if (!mounted) return;
       if (f.source == 'import' ||
           !store.isSourceEnabled(f.source) ||
-          SourceRegistry.visible([f.source]).isEmpty)
+          SourceRegistry.visible([f.source]).isEmpty) {
         continue;
+      }
       if (restricted && !await wifi()) break;
       try {
         final chapters = await router
@@ -174,19 +178,21 @@ class _ListeningHomeState extends State<ListeningHome> {
             }
           }
         }
-        if (old == null || chapters.length > old)
+        if (old == null || chapters.length > old) {
           await store.setOption('total_${f.key}', chapters.length);
+        }
         checked++;
       } catch (_) {
         failed++;
       }
     }
-    if (mounted)
+    if (mounted) {
       setState(() {
         checking = false;
         status =
             '已检查 $checked 本，${changes.length} 本更新${failed == 0 ? "" : "，$failed 本暂不可用"}';
       });
+    }
   }
 
   void album(AppAlbum book) => Navigator.push(
@@ -209,10 +215,11 @@ class _ListeningHomeState extends State<ListeningHome> {
       }
       if (mounted) widget.onPlayer();
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(const SnackBar(content: Text('暂时无法续听，请检查网络后重试')));
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -228,8 +235,9 @@ class _ListeningHomeState extends State<ListeningHome> {
       (key, _) => store.number('new_$key') == 0 || !store.isFavorite(key),
     );
     for (final f in store.favorites) {
-      if (store.number('new_${f.key}') > 0)
+      if (store.number('new_${f.key}') > 0) {
         changes[f.key] = store.number('new_${f.key}');
+      }
     }
     final latest = books.firstOrNull;
     return Scaffold(

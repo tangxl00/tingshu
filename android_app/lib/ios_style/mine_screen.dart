@@ -103,11 +103,13 @@ class _MineScreenState extends State<MineScreen> {
   Future<void> _refreshCacheSize() async {
     final size = await CacheCleaner.instance.cacheSizeBytes();
     final rec = await CacheCleaner.instance.lastClearRecord();
-    if (mounted) setState(() {
-      _cacheBytes = size;
-      _lastFreedBytes = rec.$1;
-      _lastClearAt = rec.$2;
-    });
+    if (mounted) {
+      setState(() {
+        _cacheBytes = size;
+        _lastFreedBytes = rec.$1;
+        _lastClearAt = rec.$2;
+      });
+    }
   }
 
   Future<void> _clearCache(BuildContext context) async {
@@ -197,7 +199,7 @@ class _MineScreenState extends State<MineScreen> {
     // 非 Android（或 Channel 不可用）回退浏览器直链。
     if (!ApkInstaller.isSupported) {
       final ok = await Browser.open(url);
-      if (!ok) await Share.share(url);
+      if (!ok) await SharePlus.instance.share(ShareParams(text: url));
       return;
     }
 
@@ -225,7 +227,7 @@ class _MineScreenState extends State<MineScreen> {
     } catch (e) {
       // 下载/安装失败：回退浏览器直链，再失败回退分享。
       final ok = await Browser.open(url);
-      if (!ok) await Share.share(url);
+      if (!ok) await SharePlus.instance.share(ShareParams(text: url));
     } finally {
       if (mounted) setState(() => _installing = false);
     }
@@ -236,7 +238,7 @@ class _MineScreenState extends State<MineScreen> {
     final url = info.apkUrl;
     if (url == null || url.isEmpty) return;
     final ok = await Browser.open(url);
-    if (!ok) await Share.share(url);
+    if (!ok) await SharePlus.instance.share(ShareParams(text: url));
   }
 
   /// v2.4.2：「暂不更新」仅当次启动有效——内存态，不写 SharedPreferences。
@@ -482,7 +484,7 @@ class _MineScreenState extends State<MineScreen> {
                       final jwt = GatewayTokenStore.extractJWT(text);
                       if (jwt != null) {
                         if (!GatewayTokenStore.isExact(jwt)) {
-                          _toast(ctx, '授权码不完整：' + GatewayTokenStore.diagnostic(jwt));
+                          _toast(ctx, '授权码不完整：${GatewayTokenStore.diagnostic(jwt)}');
                           return;
                         }
                         // v2.3.4：本地强校验通过即保存，验签不阻断。
@@ -764,7 +766,7 @@ class _AppIconPickerScreenState extends State<AppIconPickerScreen> {
           ? const Center(child: CircularProgressIndicator())
           : ListView.separated(
               itemCount: AppIconService.options.length,
-              separatorBuilder: (_, __) => const Divider(height: 1, indent: 106),
+              separatorBuilder: (_, _) => const Divider(height: 1, indent: 106),
               itemBuilder: (context, index) {
                 final entry = AppIconService.options[index];
                 final selected = _mode == entry.mode;

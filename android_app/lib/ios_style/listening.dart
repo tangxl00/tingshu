@@ -18,8 +18,9 @@ int resumePoint(int position, int elapsed, bool enabled) =>
 List<int> matchChapters(List<AppChapter> chapters, String query) {
   final q = query.trim().toLowerCase();
   final number = int.tryParse(q);
-  if (number != null)
+  if (number != null) {
     return [if (number > 0 && number <= chapters.length) number - 1];
+  }
   return [
     for (var n = 0; n < chapters.length; n++)
       if (chapters[n].title.toLowerCase().contains(q)) n,

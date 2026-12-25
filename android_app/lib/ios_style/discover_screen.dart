@@ -47,10 +47,10 @@ class DiscoverScreenState extends State<DiscoverScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.12),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: color.withOpacity(selected ? 0.5 : 0.35),
+          color: color.withValues(alpha: selected ? 0.5 : 0.35),
           width: 0.5,
         ),
       ),

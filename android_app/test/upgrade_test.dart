@@ -145,6 +145,21 @@ void main() {
     );
     expect(store.speedFor(a.key), 1.25);
   });
+  test('无效的跨端时间点不会覆盖本地历史', () async {
+    await store.upsertHistory(h);
+    for (final pos in [-1, 9223372036854775807]) {
+      final backup = jsonEncode({
+        'version': 1,
+        'favorites': [],
+        'histories': [
+          {...h.toJson(), 'positionMs': pos, 'updatedAt': 201},
+        ],
+        'books': [],
+      });
+      await expectLater(LibraryBackup.merge(store, backup), throwsFormatException);
+      expect(store.historyFor(a.key)?.positionMs, h.positionMs);
+    }
+  });
   test('WebDAV 限制 HTTPS 和固定文件名', () {
     expect(
       davFile('https://example.org/dav/books/').path,

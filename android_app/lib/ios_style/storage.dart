@@ -198,18 +198,20 @@ class LocalStore extends ChangeNotifier {
     };
     final historyByKey = {for (final h in _histories) h.key: h};
     for (final h in hist) {
-      if (h.updatedAt > (historyByKey[h.key]?.updatedAt ?? -1))
+      if (h.updatedAt > (historyByKey[h.key]?.updatedAt ?? -1)) {
         historyByKey[h.key] = h;
+      }
     }
     for (final b in books) {
       final String k = b['key'];
       final ids = finished(k)..addAll((b['done'] as List).cast<String>());
       final h = historyByKey[k];
-      if (h != null)
+      if (h != null) {
         historyByKey[k] = HistoryRecord.fromJson({
           ...h.toJson(),
           'completedCount': ids.length.clamp(0, h.total ?? ids.length),
         });
+      }
       final marks = bookmarks(k);
       final split = k.split(':');
       for (final m in b['marks']) {
@@ -217,8 +219,9 @@ class LocalStore extends ChangeNotifier {
           (entry) =>
               entry.chapterId == m['chapter'] &&
               entry.positionMs ~/ 1000 == m['position'] ~/ 1000,
-        ))
+        )) {
           continue;
+        }
         marks.add(
           HistoryRecord(
             source: split.first,

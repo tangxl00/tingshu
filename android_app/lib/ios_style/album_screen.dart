@@ -57,10 +57,12 @@ class _AlbumScreenState extends State<AlbumScreen> {
         _cached = null;
         if (chapters.isNotEmpty) {
           final store = context.read<LocalStore>();
-          if (store.number('new_${widget.album.key}') > 0)
+          if (store.number('new_${widget.album.key}') > 0) {
             store.setOption('new_${widget.album.key}', 0);
-          if (store.isFavorite(widget.album.key))
+          }
+          if (store.isFavorite(widget.album.key)) {
             store.setOption('total_${widget.album.key}', chapters.length);
+          }
         }
         _resumeArrayPosition = null;
         _chapters = chapters;
@@ -87,7 +89,12 @@ class _AlbumScreenState extends State<AlbumScreen> {
     final h = store.historyFor(widget.album.key);
     final same =
         pm.currentAlbum?.key == widget.album.key &&
-        pm.current?.chapterId == _chapters[n].chapterId;
+        pm.current?.chapterId == _chapters[n].chapterId &&
+        pm.current?.title == _chapters[n].title &&
+        (pm.isPlaying ||
+            h == null ||
+            h.locate(_chapters) != n ||
+            (h.positionMs - pm.positionMs).abs() < 5000);
     if (same) {
       if (!pm.isPlaying) await pm.resume();
     } else {
@@ -104,10 +111,11 @@ class _AlbumScreenState extends State<AlbumScreen> {
         startPosMs: pos,
       );
     }
-    if (mounted)
+    if (mounted) {
       Navigator.of(
         context,
       ).push(MaterialPageRoute(builder: (_) => const PlayerScreen()));
+    }
   }
 
   @override
@@ -396,7 +404,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                           ),
                         ),
                       );
-                      if (range != null)
+                      if (range != null) {
                         await store.mark(
                           widget.album.key,
                           range
@@ -404,6 +412,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                               : [c.chapterId],
                           range || !heard,
                         );
+                      }
                     },
                   );
                 },

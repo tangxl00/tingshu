@@ -119,7 +119,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('1.25×'), findsOneWidget);
       expect(find.text('还需 13:56'), findsOneWidget);
-      if (dir != null)
+      if (dir != null) {
         await tester.runAsync(() async {
           final box =
               boundary.currentContext!.findRenderObject()!
@@ -130,6 +130,7 @@ void main() {
             '$dir/${dark ? "dark" : "light"}.png',
           ).writeAsBytes(data!.buffer.asUint8List());
         });
+      }
       final slider = find.byType(Slider);
       final gesture = await tester.startGesture(tester.getCenter(slider));
       await gesture.moveBy(const Offset(34, 0));

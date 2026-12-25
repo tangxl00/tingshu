@@ -12,8 +12,9 @@ import 'chapter_picker.dart';
 import 'widgets.dart';
 
 void notice(BuildContext context, String text) {
-  if (context.mounted)
+  if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
 }
 
 Future<void> showQueue(BuildContext context) async {
@@ -201,8 +202,9 @@ Future<void> switchEdition(
       child: FutureBuilder<AggregateOutcome>(
         future: future,
         builder: (_, snap) {
-          if (snap.connectionState != ConnectionState.done)
+          if (snap.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
+          }
           final list = (snap.data?.albums ?? [])
               .where(
                 (b) =>
@@ -254,7 +256,8 @@ Future<void> switchEdition(
       notice(context, '此版本没有可用章节');
       return;
     }
-    while (context.mounted) {
+    while (true) {
+      if (!context.mounted) return;
       final target = list[idx];
       final same =
           target.title.trim() == chapter.title.trim() &&
@@ -290,6 +293,11 @@ Future<void> switchEdition(
       );
       if (action == null || !context.mounted) return;
       if (action >= 0) {
+        if (pm.currentAlbum?.key != original.key ||
+            pm.current?.chapterId != chapter.chapterId) {
+          notice(context, '播放章节已变化，请重新选择版本');
+          return;
+        }
         await pm.playQueue(
           album: choice,
           chapters: list,

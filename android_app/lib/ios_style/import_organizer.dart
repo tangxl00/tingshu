@@ -11,8 +11,12 @@ int naturalCompare(String a, String b) {
     if (_isDigit(ac) && _isDigit(bc)) {
       var p = i;
       var q = j;
-      while (p < ai.length && _isDigit(ai[p])) p++;
-      while (q < bi.length && _isDigit(bi[q])) q++;
+      while (p < ai.length && _isDigit(ai[p])) {
+        p++;
+      }
+      while (q < bi.length && _isDigit(bi[q])) {
+        q++;
+      }
       final an = int.tryParse(a.substring(i, p)) ?? 0;
       final bn = int.tryParse(b.substring(j, q)) ?? 0;
       if (an != bn) return an.compareTo(bn);
@@ -48,7 +52,9 @@ String suggestBookTitle(List<String> names) {
   for (final name in names.skip(1)) {
     final t = chapterTitle(name);
     var i = 0;
-    while (i < prefix.length && i < t.length && prefix[i] == t[i]) i++;
+    while (i < prefix.length && i < t.length && prefix[i] == t[i]) {
+      i++;
+    }
     prefix = prefix.substring(0, i);
     if (prefix.isEmpty) break;
   }

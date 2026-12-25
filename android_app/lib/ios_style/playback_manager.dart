@@ -142,8 +142,9 @@ class PlaybackManager extends ChangeNotifier {
   Timer? _countdown;
   DateTime? _deadline;
   String get sleepLabel {
-    if (chaptersLeft > 0)
+    if (chaptersLeft > 0) {
       return chaptersLeft == 1 ? '本章结束' : '剩 $chaptersLeft 章';
+    }
     if (_deadline == null) return '定时';
     final secs = _deadline!
         .difference(DateTime.now())
@@ -382,8 +383,10 @@ class PlaybackManager extends ChangeNotifier {
       }
       if (generation != _generation) return;
       await _player.setRate(speed);
-      if (_store.flag('normalize') || _store.flag('skip_silence'))
+      if (generation != _generation) return;
+      if (_store.flag('normalize') || _store.flag('skip_silence')) {
         await applyFilters();
+      }
       _lastListeningTickMs = DateTime.now().millisecondsSinceEpoch;
       _schedulePrefetch();
     } catch (e) {
@@ -480,10 +483,12 @@ class PlaybackManager extends ChangeNotifier {
   }
 
   Future<void> retryCurrentChapter() async {
+    final generation = _generation;
     // v2.4.2：重试前指数退避，避免服务端抖动时的密集无效请求。
     await Future<void>.delayed(
       Duration(milliseconds: retryDelayMs(_retryAttempt + 1)),
     );
+    if (generation != _generation || _isChapterLoading) return;
     _retryAttempt++;
     await _openCurrent(autoPlay: true, startPosMs: _positionMs);
   }

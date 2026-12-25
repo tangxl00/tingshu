@@ -91,11 +91,12 @@ class _ShelfScreenState extends State<ShelfScreen> {
         await store.setOption('pin_$k', choice == 'pin');
       }
     }
-    if (mounted)
+    if (mounted) {
       setState(() {
         selected.clear();
         group = null;
       });
+    }
   }
 
   void _select(String key) => setState(() {
@@ -139,7 +140,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
         allowMultiple: true,
         type: FileType.audio,
       );
-      if (result == null || result.files.isEmpty) return;
+      if (!mounted || result == null || result.files.isEmpty) return;
       final files = result.files
           .where((f) => f.path != null && f.path!.isNotEmpty)
           .toList();
@@ -491,12 +492,14 @@ class _ShelfScreenState extends State<ShelfScreen> {
             _ => true,
           };
         }).toList()..sort((x, y) {
-          if (store.pinned(x.key) != store.pinned(y.key))
+          if (store.pinned(x.key) != store.pinned(y.key)) {
             return store.pinned(x.key) ? -1 : 1;
-          if (sort == 1)
+          }
+          if (sort == 1) {
             return (histories[y.key]?.updatedAt ?? 0).compareTo(
               histories[x.key]?.updatedAt ?? 0,
             );
+          }
           if (sort == 2) return x.title.compareTo(y.title);
           return y.createdAt.compareTo(x.createdAt);
         });
@@ -517,7 +520,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
       final checked = selected.contains(f.key);
       void tap() =>
           selected.isNotEmpty ? _select(f.key) : _openAlbum(f.toAlbum());
-      if (store.grid)
+      if (store.grid) {
         return Material(
           color: checked
               ? Theme.of(context).colorScheme.primaryContainer
@@ -550,6 +553,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
             ),
           ),
         );
+      }
       return Dismissible(
         key: ValueKey(f.key),
         direction: selected.isEmpty
@@ -594,8 +598,9 @@ class _ShelfScreenState extends State<ShelfScreen> {
       );
     }
 
-    if (!store.grid)
+    if (!store.grid) {
       return ListView.builder(itemCount: items.length, itemBuilder: item);
+    }
     return GridView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(

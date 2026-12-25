@@ -50,7 +50,9 @@ class RecommendationService {
       if (album.teller != null && c.teller == album.teller && album.teller!.isNotEmpty) score += 2;
       if (album.src == c.src) score += 1;
       if (album.category != null && c.category == album.category &&
-          album.category!.isNotEmpty) score += 1;
+          album.category!.isNotEmpty) {
+        score += 1;
+      }
       if (score > 0) scored.add((c, score));
     }
     scored.sort((a, b) {
