@@ -1,4 +1,4 @@
-import 'dart:convert';
+import 'library_sync.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -605,6 +605,7 @@ class _MineScreenState extends State<MineScreen> {
             child:
                 Text('常用', style: Theme.of(context).textTheme.labelLarge),
           ),
+          ListTile(leading:const Icon(Icons.cloud_sync_outlined),title:const Text('备份与同步'),subtitle:const Text('WebDAV · JSON'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const SyncScreen()))),
           ListTile(leading:const Icon(Icons.home_outlined),title:const Text('启动页面'),trailing:DropdownButton<int>(value:store.startup,
             items:[for(final e in ['首页','发现','书架','我的'].indexed)DropdownMenuItem(value:e.$1,child:Text(e.$2))],
             onChanged:(n){if(n!=null)store.setOption('start_tab',n);})),

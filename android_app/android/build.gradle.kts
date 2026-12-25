@@ -1,6 +1,9 @@
 allprojects {
     repositories {
         google()
+        if (providers.gradleProperty("tingshuPreview").orNull == "true") {
+            maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+        }
         mavenCentral()
     }
 }

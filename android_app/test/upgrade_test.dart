@@ -1,0 +1,190 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tingyou/ios_style/discover_screen.dart';
+import 'package:tingyou/ios_style/home_screen.dart';
+import 'package:tingyou/ios_style/library_sync.dart';
+import 'package:tingyou/ios_style/listening_tools.dart';
+import 'package:tingyou/ios_style/models.dart';
+import 'package:tingyou/ios_style/shelf_screen.dart';
+import 'package:tingyou/ios_style/source_router.dart';
+import 'package:tingyou/ios_style/storage.dart';
+
+class StubRouter implements SourceRouter {
+  final pending = <String, Completer<AggregateOutcome>>{};
+  @override
+  Future<AggregateOutcome> aggregateSearch(
+    String keyword,
+    List<String> sources, {
+    void Function(AggregateOutcome partial)? onPartial,
+  }) => (pending[keyword] = Completer<AggregateOutcome>()).future;
+  @override
+  Future<({List<AppAlbum> items, bool hasMore})> discoverCategory(
+    String source,
+    String categoryId, {
+    int page = 1,
+  }) async => (items: <AppAlbum>[], hasMore: false);
+  @override
+  Future<List<AppAlbum>> search(String source, String keyword) async => [];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final store = LocalStore.instance;
+  final a = const AppAlbum(source: 'bili', albumId: 1, title: '甲卷');
+  final b = const AppAlbum(source: 'bili', albumId: 2, title: '乙卷');
+  final h = HistoryRecord(
+    source: 'bili',
+    albumId: 1,
+    albumTitle: '甲卷',
+    chapterIdx: 0,
+    chapterId: 7,
+    chapterTitle: '开篇',
+    positionMs: 5100,
+    durationMs: 70000,
+    updatedAt: 100,
+  );
+  late StubRouter router;
+  Future<void> reset() async {
+    SharedPreferences.setMockInitialValues({});
+    await store.load();
+    router = StubRouter();
+  }
+
+  setUp(reset);
+  Widget view(Widget screen) => MultiProvider(
+    providers: [
+      ChangeNotifierProvider.value(value: store),
+      Provider<SourceRouter>.value(value: router),
+    ],
+    child: MaterialApp(home: screen),
+  );
+  test('备份跨设备合并保留较新的历史，不重复书签和分组', () async {
+    await store.addFavorite(a);
+    await store.upsertHistory(h);
+    await store.toggleMark(h);
+    await store.mark(a.key, [7], true);
+    await store.setOption('group_bili:1', '历史');
+    await store.setOption('rate_bili:1', 1.25);
+    await store.setOption('test_secret', 'hidden');
+    await store.addFavorite(a.copyWith(source: 'import'));
+    final json = LibraryBackup.export(store);
+    expect(json, isNot(contains('hidden')));
+    expect(json, isNot(contains('import')));
+    await reset();
+    await store.upsertHistory(
+      HistoryRecord.fromJson({
+        ...h.toJson(),
+        'updatedAt': 200,
+        'positionMs': 5500,
+      }),
+    );
+    await LibraryBackup.merge(store, json);
+    await LibraryBackup.merge(store, json);
+    await store.load();
+    expect(store.bookmarks(a.key).length, 1);
+    expect(store.historyFor(a.key)?.positionMs, 5500);
+    expect(store.group(a.key), '历史');
+    expect(store.speedFor(a.key), 1.25);
+    expect(store.finished(a.key), {'7'});
+    expect(store.favorites.single.key, a.key);
+    final invalid = jsonDecode(json);
+    invalid['books'][0]['rate'] = -1;
+    await expectLater(
+      LibraryBackup.merge(store, jsonEncode(invalid)),
+      throwsFormatException,
+    );
+    expect(store.speedFor(a.key), 1.25);
+  });
+  test('WebDAV 限制 HTTPS 和固定文件名', () {
+    expect(
+      davFile('https://example.org/dav/books/').path,
+      '/dav/books/tingshu-v1.json',
+    );
+    expect(() => davFile('http://example.org/dav/'), throwsFormatException);
+    expect(
+      () => davFile('https://user:pass@example.org/dav/'),
+      throwsFormatException,
+    );
+  });
+  test('换源匹配优先章名，队列去重和删除', () async {
+    final list = [
+      const AppChapter(chapterId: 1, index: 0, title: '第1章 开篇'),
+      const AppChapter(chapterId: 2, index: 1, title: '第2章 夜雨'),
+    ];
+    expect(closestChapter(list, '第5章 夜雨', 0), 1);
+    expect(closestChapter(list, '无对应章节', 100), 1);
+    expect(closestChapter([], '', 3), -1);
+    await store.enqueue(a);
+    await store.enqueue(b);
+    await store.enqueue(a);
+    expect(store.queue.map((x) => x.key), [b.key, a.key]);
+    await store.enqueue(b, remove: true);
+    expect(store.queue.single.key, a.key);
+  });
+  testWidgets('首页空态与最新进度', (t) async {
+    var tapped = false;
+    await t.pumpWidget(
+      view(
+        ListeningHome(
+          onDiscover: () {
+            tapped = true;
+          },
+          onPlayer: () {},
+          onShelf: () {},
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('去发现第一本书'));
+    expect(tapped, isTrue);
+    await store.upsertHistory(h);
+    await t.pumpAndSettle();
+    expect(find.text('继续收听'), findsOneWidget);
+    expect(find.text('甲卷'), findsOneWidget);
+  });
+  testWidgets('搜索结果按提交次序隔离，即使旧响应最后到达', (t) async {
+    await t.pumpWidget(view(const DiscoverScreen()));
+    await t.pumpAndSettle();
+    for (final word in ['旧', '新']) {
+      await t.enterText(
+        find.byKey(const ValueKey('discover_search_field')),
+        word,
+      );
+      await t.testTextInput.receiveAction(TextInputAction.search);
+      await t.pump();
+    }
+    router.pending['新']!.complete(
+      AggregateOutcome(albums: [b], failedSources: []),
+    );
+    await t.pump();
+    router.pending['旧']!.complete(
+      AggregateOutcome(albums: [a], failedSources: []),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('乙卷'), findsOneWidget);
+    expect(find.text('甲卷'), findsNothing);
+  });
+  testWidgets('批量移动收藏到自定义分组', (t) async {
+    await store.addFavorite(a);
+    await store.addFavorite(b);
+    await t.pumpWidget(view(ShelfScreen(onOpenPlayer: () {})));
+    await t.pumpAndSettle();
+    await t.longPress(find.text('甲卷'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('乙卷'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('管理'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), '推理');
+    await t.tap(find.text('新建并移入'));
+    await t.pumpAndSettle();
+    expect(store.group(a.key), '推理');
+    expect(store.group(b.key), '推理');
+  });
+}

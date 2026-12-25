@@ -182,6 +182,70 @@ class LocalStore extends ChangeNotifier {
     );
   }
 
+  Set<String> get libraryKeys => {
+    for (final k in _prefs!.getKeys())
+      if (RegExp(r'^(marks|done|group|pin|rate)_[\w.-]+:-?\d+$').hasMatch(k))
+        k.substring(k.indexOf('_') + 1),
+  };
+  Future<void> mergeLibrary(
+    List<FavoriteRecord> fav,
+    List<HistoryRecord> hist,
+    List<Map<String, dynamic>> books,
+  ) async {
+    final prefs = _prefs!;
+    final favoritesByKey = {
+      for (final f in [...fav, ..._favorites]) f.key: f,
+    };
+    final historyByKey = {for (final h in _histories) h.key: h};
+    for (final h in hist) {
+      if (h.updatedAt > (historyByKey[h.key]?.updatedAt ?? -1))
+        historyByKey[h.key] = h;
+    }
+    for (final b in books) {
+      final String k = b['key'];
+      final ids = finished(k)..addAll((b['done'] as List).cast<String>());
+      final h = historyByKey[k];
+      if (h != null)
+        historyByKey[k] = HistoryRecord.fromJson({
+          ...h.toJson(),
+          'completedCount': ids.length.clamp(0, h.total ?? ids.length),
+        });
+      final marks = bookmarks(k);
+      final split = k.split(':');
+      for (final m in b['marks']) {
+        if (marks.any(
+          (entry) =>
+              entry.chapterId == m['chapter'] &&
+              entry.positionMs ~/ 1000 == m['position'] ~/ 1000,
+        ))
+          continue;
+        marks.add(
+          HistoryRecord(
+            source: split.first,
+            albumId: int.parse(split.last),
+            albumTitle: h?.albumTitle ?? favoritesByKey[k]?.title ?? k,
+            chapterIdx: 0,
+            chapterId: m['chapter'],
+            chapterTitle: m['title'],
+            positionMs: m['position'],
+            durationMs: 0,
+            updatedAt: 0,
+          ),
+        );
+      }
+      await prefs.setString('group_$k', b['group']);
+      await prefs.setBool('pin_$k', b['pinned']);
+      await prefs.setDouble('rate_$k', (b['rate'] as num).toDouble());
+      await prefs.setStringList('done_$k', ids.toList());
+      await prefs.setString('marks_$k', jsonEncode(marks));
+    }
+    _favorites = favoritesByKey.values.toList()
+      ..sort((x, y) => y.createdAt.compareTo(x.createdAt));
+    _histories = historyByKey.values.toList()
+      ..sort((x, y) => y.updatedAt.compareTo(x.updatedAt));
+    await _save();
+    notifyListeners();
+  }
   // ---------- 收藏 ----------
 
   List<FavoriteRecord> get favorites => List.unmodifiable(_favorites);
