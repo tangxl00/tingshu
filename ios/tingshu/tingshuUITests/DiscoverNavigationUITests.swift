@@ -203,8 +203,18 @@ final class DiscoverNavigationUITests: XCTestCase {
         for (left, right) in zip(ordered, ordered.dropFirst()) {
             XCTAssertLessThan(tabs[left].frame.midX, tabs[right].frame.midX)
         }
-        XCTAssertTrue(app.buttons["管理"].waitForExistence(timeout: 5))
+        let manage = app.buttons["管理"]
+        XCTAssertTrue(manage.waitForExistence(timeout: 5))
         XCTAssertFalse(app.segmentedControls.firstMatch.exists)
+        manage.tap()
+        XCTAssertTrue(app.staticTexts["书架排列"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["书籍排序"].exists)
+        for option in ["列表", "宫格", "时间", "名字"] {
+            XCTAssertTrue(app.segmentedControls.buttons[option].exists, option)
+        }
+        XCTAssertFalse(app.buttons["删除"].exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.22)).tap()
+        XCTAssertTrue(app.staticTexts["书架排列"].waitForNonExistence(timeout: 5))
         for removed in ["全部", "最近收听", "添加时间", "导入书籍", "外部导入"] {
             XCTAssertFalse(app.buttons[removed].exists, removed)
         }

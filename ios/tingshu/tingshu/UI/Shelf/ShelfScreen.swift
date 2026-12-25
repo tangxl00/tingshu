@@ -6,144 +6,99 @@ struct ShelfScreen: View {
     @Query(sort: \FavoriteModel.createdAt, order: .reverse) private var favorites: [FavoriteModel]
     @Query(sort: \HistoryModel.updatedAt, order: .reverse) private var histories: [HistoryModel]
     @Environment(\.appContainer) private var container
-    @Environment(\.modelContext) private var modelContext
-
-    @State private var managing = false
+    @AppStorage("shelf_grid") private var grid = true
+    @AppStorage("shelf_by_name") private var byName = false
+    @State private var showManagement = false
+    @State private var openedBook: Album?
     @State private var selectedBooks = Set<String>()
-    @State private var groupName = ""
-    @State private var groupDialog = false
-    @State private var filter = "全部"
-    @State private var groupFilter = ""
-    @State private var sort = "添加时间"
-    @State private var removed: [Album] = []
+    @State private var confirmRemoval = false
+    @State private var removed: [RemovedFavorite] = []
+    @State private var saving = false
+    @State private var saveError = false
     @State private var checking = false
     @State private var updateText = ""
     @AppStorage("auto_updates") private var autoUpdates = false
     @AppStorage("wifi_only") private var wifiOnly = true
     @AppStorage("cache_updates") private var cacheUpdates = false
+    @Environment(\.dynamicTypeSize) private var dynamicType
     private let settings = UserDefaults.standard
+
+    private var selecting: Bool { !selectedBooks.isEmpty }
     private var visibleBooks: [FavoriteModel] {
-        _ = ListeningLibrary.shared.revision
-        let lookup = Dictionary(histories.map { ($0.toAlbum().listeningKey,$0) }, uniquingKeysWith: { a, _ in a })
-        return favorites.filter { f in
-            let key = f.toAlbum().listeningKey
-            if !groupFilter.isEmpty { return settings.string(forKey: "group_"+key) == groupFilter }
-            let total = max(settings.integer(forKey: "total_"+key), f.chapterCount ?? 0)
-            let done = total > 0 && ListeningLibrary.shared.completed(key).count >= total
-            switch filter {
-            case "在听": return lookup[key] != nil && !done
-            case "待听": return lookup[key] == nil && !done
-            case "已听完": return done
-            case "隐藏已听完": return !done
-            case "追更": return settings.integer(forKey: "new_"+key) > 0
-            default: return true
-            }
-        }.sorted { a,b in
-            let x = a.toAlbum().listeningKey, y = b.toAlbum().listeningKey
-            let pin = settings.bool(forKey: "pin_"+x)
-            if pin != settings.bool(forKey: "pin_"+y) { return pin }
-            if sort == "书名" { return a.title.localizedStandardCompare(b.title) == .orderedAscending }
-            if sort == "最近收听" { return (lookup[x]?.updatedAt ?? 0) > (lookup[y]?.updatedAt ?? 0) }
-            return a.createdAt > b.createdAt
+        guard byName else { return favorites }
+        return favorites.sorted { first, second in
+            let order = first.title.localizedStandardCompare(second.title)
+            if order == .orderedSame { return first.createdAt > second.createdAt }
+            return order == .orderedAscending
         }
     }
-    private func finishManaging() {
-        managing = false
+
+    private var management: some View {
+        VStack(spacing: 18) {
+            Text("管理").font(.headline)
+            preference("书架排列", first: "列表", second: "宫格", selection: $grid)
+            Divider()
+            preference("书籍排序", first: "时间", second: "名字", selection: $byName)
+        }
+        .padding(.horizontal, 22).padding(.vertical, 24)
+        .presentationDetents(dynamicType.isAccessibilitySize ? [.medium, .large] : [.height(206)])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func preference(_ title: String, first: String, second: String, selection: Binding<Bool>) -> some View {
+        let layout = dynamicType.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            Text(title).font(.body.weight(.semibold)).frame(maxWidth: .infinity, alignment: .leading)
+            Picker(title, selection: selection) {
+                Text(first).tag(false)
+                Text(second).tag(true)
+            }
+            .labelsHidden().pickerStyle(.segmented)
+            .frame(maxWidth: dynamicType.isAccessibilitySize ? .infinity : 200)
+        }
+    }
+
+    private func clearSelection() {
         selectedBooks.removeAll()
     }
 
-    private func organize(_ option: String, _ value: Any) {
-        for key in selectedBooks { settings.set(value, forKey: option + "_" + key) }
-        finishManaging()
-        if option == "group" { groupFilter = ""; filter = "全部" }
-        ListeningLibrary.shared.revision += 1
-    }
-
-    private func select(_ key: String) {
-        managing = true
+    private func toggleSelection(_ key: String) {
         if !selectedBooks.insert(key).inserted { selectedBooks.remove(key) }
     }
 
-    private var groups: [String] {
-        Set(favorites.compactMap { settings.string(forKey: "group_" + $0.toAlbum().listeningKey) }
-            .filter { !$0.isEmpty }).sorted()
+    private func activate(_ book: FavoriteModel) {
+        if selecting { toggleSelection(book.toAlbum().listeningKey) }
+        else { openedBook = book.toAlbum() }
     }
 
-    private var managementActions: some View {
-        Menu("管理") {
-            Button("新建分组") { groupName = ""; groupDialog = true }
-            ForEach(groups, id: \.self) { name in Button(name) { organize("group", name) } }
-            Button("移出分组") { organize("group", "") }
-            Button("置顶") { organize("pin", true) }
-            Button("取消置顶") { organize("pin", false) }
-            Button("移除收藏", role: .destructive) {
-                let books = visibleBooks
-                let indices = books.indices.filter { selectedBooks.contains(books[$0].toAlbum().listeningKey) }
-                finishManaging()
-                deleteFavorites(at: IndexSet(indices))
-            }
-        }.disabled(selectedBooks.isEmpty)
-    }
-
-    @ViewBuilder
-    private func cell(_ f: FavoriteModel) -> some View {
-        let key = f.toAlbum().listeningKey
+    private func cell(_ book: FavoriteModel, history: HistoryModel?) -> some View {
+        let key = book.toAlbum().listeningKey
+        let checked = selectedBooks.contains(key)
         let count = settings.integer(forKey: "new_" + key)
-        let pinned = settings.bool(forKey: "pin_" + key)
-        let item = FavoriteGridItem(favorite: f, history: historyForFavorite(f))
-        if managing {
-            Button { select(key) } label: {
-                item.overlay(alignment: .topTrailing) {
-                    Image(systemName: selectedBooks.contains(key) ? "checkmark.circle.fill" : "circle")
-                        .font(.title3).foregroundStyle(Color.accentColor)
-                        .background(.white, in: Circle()).padding(4)
+        let gesture = LongPressGesture(minimumDuration: 0.45)
+            .exclusively(before: TapGesture())
+            .onEnded { result in
+                switch result {
+                case .first: toggleSelection(key)
+                case .second: activate(book)
                 }
-            }.accessibilityValue(selectedBooks.contains(key) ? "已选" : "未选")
-        } else {
-            NavigationLink { AlbumScreen(album: f.toAlbum()) } label: {
-                item.overlay(alignment: .topLeading) {
-                    if pinned || count > 0 {
-                        HStack(spacing: 3) {
-                            if pinned { Image(systemName: "pin.fill").accessibilityLabel("置顶") }
-                            if count > 0 { Text("新增 \(count) 集").lineLimit(1) }
-                        }
-                        .font(.caption2.bold()).foregroundStyle(.white)
-                        .padding(5).background(.black.opacity(0.68), in: RoundedRectangle(cornerRadius: 6))
-                        .padding(4)
-                    }
-                }
-            }.simultaneousGesture(LongPressGesture().onEnded { _ in select(key) })
-        }
+            }
+        return FavoriteItem(favorite: book, history: history, grid: grid, selecting: selecting,
+                            checked: checked, newCount: count)
+            .contentShape(Rectangle())
+            .gesture(gesture)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityValue(selecting ? (checked ? "已选" : "未选") : "")
+            .accessibilityAction { activate(book) }
+            .accessibilityAction(named: "选择书籍") { toggleSelection(key) }
+            .accessibilityIdentifier("shelf_book_" + key)
     }
 
     private var moreMenu: some View {
         Menu {
-            Menu("分组与筛选") {
-                ForEach(["全部", "待听", "在听", "已听完", "隐藏已听完", "追更"], id: \.self) { name in
-                    Button {
-                        filter = name
-                        groupFilter = ""
-                    } label: {
-                        if groupFilter.isEmpty && filter == name { Label(name, systemImage: "checkmark") }
-                        else { Text(name) }
-                    }
-                }
-                if !groups.isEmpty {
-                    Section("我的分组") {
-                        ForEach(groups, id: \.self) { name in
-                            Button { groupFilter = name } label: {
-                                if groupFilter == name { Label(name, systemImage: "checkmark") }
-                                else { Text(name) }
-                            }
-                        }
-                    }
-                }
-            }
-            Menu("排序") {
-                Picker("排序", selection: $sort) {
-                    ForEach(["添加时间", "最近收听", "书名"], id: \.self) { name in Text(name).tag(name) }
-                }
-            }
             Section("收藏追更") {
                 Button(checking ? "检查中…" : "检查更新") { Task { await checkBooks() } }.disabled(checking)
                 Toggle("启动时自动检查", isOn: $autoUpdates)
@@ -194,89 +149,120 @@ struct ShelfScreen: View {
         ListeningLibrary.shared.revision += 1
         updateText = failed > 0 ? "已检查，\(failed) 本暂不可用" : "已检查收藏"
     }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if !updateText.isEmpty { Text(updateText).font(.caption).foregroundStyle(.secondary) }
-                if !removed.isEmpty {
-                    Button("已移除收藏，点击撤销") {
-                        let restore = removed
-                        removed = []
-                        Task { for book in restore { await container?.albumRepository.addFavorite(album: book) } }
+                if !selecting {
+                    if !updateText.isEmpty { Text(updateText).font(.caption).foregroundStyle(.secondary) }
+                    if !removed.isEmpty {
+                        Button("已从书架删除 \(removed.count) 本，点击撤销") {
+                            Task { await undoRemoval() }
+                        }.padding(.bottom, 6)
                     }
-                    .padding(.bottom, 6)
                 }
                 favoritesContent
             }
+            .disabled(saving)
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(item: $openedBook) { AlbumScreen(album: $0) }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Text(managing ? "已选 \(selectedBooks.count) 本" : "书架")
+                    Text(selecting ? "已选 \(selectedBooks.count) 本" : "书架")
                         .font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    if managing {
-                        managementActions
-                        Button("取消") { finishManaging() }
+                    if selecting {
+                        Button("取消") { clearSelection() }
+                        Button("删除", role: .destructive) { confirmRemoval = true }.tint(.red)
                     } else {
-                        Button("管理") { managing = true }.disabled(favorites.isEmpty)
+                        Button("管理") { showManagement = true }
                         moreMenu
                     }
                 }
             }
+            .sheet(isPresented: $showManagement) { management }
+            .alert("从书架删除 \(selectedBooks.count) 本书？", isPresented: $confirmRemoval) {
+                Button("取消", role: .cancel) {}
+                Button("删除", role: .destructive) {
+                    let keys = selectedBooks
+                    clearSelection()
+                    Task { await deleteFavorites(keys) }
+                }
+            } message: { Text("仅移除收藏，保留收听历史。") }
+            .alert("书架保存失败，请重试", isPresented: $saveError) { Button("知道了") {} }
+            .onChange(of: favorites.map { $0.toAlbum().listeningKey }) { _, keys in
+                selectedBooks.formIntersection(keys)
+                if selectedBooks.isEmpty { confirmRemoval = false }
+            }
+            .onDisappear { clearSelection() }
             .task {
                 if autoUpdates && !favorites.isEmpty && Date().timeIntervalSince1970 - settings.double(forKey: "checked_at") > 21600 {
                     await checkBooks()
                 }
             }
-            .alert("新建分组", isPresented: $groupDialog) {
-                TextField("分组名称", text: $groupName)
-                Button("移入") { organize("group", String(groupName.trimmingCharacters(in: .whitespaces).prefix(16))) }
-                    .disabled(groupName.trimmingCharacters(in: .whitespaces).isEmpty)
-                Button("取消", role: .cancel) {}
-            }
         }
-    }
-
-    /// build 28 · 按 (src, albumId) 查找最近一条播放历史，用于收藏卡片进度展示。
-    private func historyForFavorite(_ f: FavoriteModel) -> HistoryModel? {
-        histories.first { $0.src == f.src && $0.albumId == f.albumId }
     }
 
     @ViewBuilder
     private var favoritesContent: some View {
         let books = visibleBooks
-        if favorites.isEmpty {
+        let _ = ListeningLibrary.shared.revision
+        let lookup = Dictionary(histories.map { ($0.toAlbum().listeningKey, $0) }, uniquingKeysWith: { a, _ in a })
+        if books.isEmpty {
             ContentUnavailableView("还没有收藏", systemImage: "books.vertical", description: Text("在发现页浏览并收藏书籍"))
-        } else if books.isEmpty {
-            ContentUnavailableView("此分类暂无书籍", systemImage: "books.vertical")
         } else {
-            ScrollView {
-                BookGrid {
-                    ForEach(books) { f in cell(f) }
-                }.padding(.horizontal).padding(.top, 8).padding(.bottom, 84)
+            GeometryReader { geometry in
+                ScrollView {
+                    Group {
+                        if grid {
+                            BookGrid {
+                                ForEach(books) { book in
+                                    cell(book, history: lookup[book.toAlbum().listeningKey])
+                                }
+                            }
+                        } else {
+                            LazyVStack(spacing: 0) {
+                                ForEach(books) { book in
+                                    cell(book, history: lookup[book.toAlbum().listeningKey])
+                                    Divider().padding(.leading, 78)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal).padding(.top, 8).padding(.bottom, 84)
+                    .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .top)
+                    .background {
+                        // 只有书籍之外的空白接收取消手势，滚动和点击书籍不会触发。
+                        if selecting {
+                            Color.clear.contentShape(Rectangle())
+                                .onTapGesture { clearSelection() }
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
             }
         }
     }
 
-    private func deleteFavorites(at offsets: IndexSet) {
-        let list = visibleBooks
-        let targets = offsets.compactMap { list.indices.contains($0) ? list[$0] : nil }
-        removed = targets.map { $0.toAlbum() }
-        guard let repo = container?.albumRepository else {
-            // 无容器（预览 / 极端态）：退回本地删除，保证 UI 不卡住
-            for f in targets { modelContext.delete(f) }
-            do { try modelContext.save() } catch { print("deleteFavorites save failed: \(error)") }
-            return
-        }
-        Task {
-            for f in targets {
-                await repo.deleteFavorite(src: f.src, albumId: f.albumId, detailPath: f.detailPath)
-            }
-        }
+    @MainActor private func deleteFavorites(_ keys: Set<String>) async {
+        guard !keys.isEmpty, !saving, let repo = container?.albumRepository else { return }
+        saving = true
+        defer { saving = false }
+        do { removed = try await repo.deleteFavorites(keys: keys) }
+        catch { saveError = true }
     }
 
+    @MainActor private func undoRemoval() async {
+        guard !removed.isEmpty, !saving, let repo = container?.albumRepository else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            try await repo.restoreFavorites(removed)
+            removed = []
+        } catch { saveError = true }
+    }
 }
 
 private func completedText(_ favorite: FavoriteModel) -> String? {
@@ -287,24 +273,53 @@ private func completedText(_ favorite: FavoriteModel) -> String? {
     return total >= count ? "已听完 \(count)/\(total) 章" : "已听完 \(count) 章"
 }
 
-struct FavoriteGridItem: View {
+private struct FavoriteItem: View {
     let favorite: FavoriteModel
-    /// build 28 · 关联的播放历史（按 src+albumId 匹配），nil 表示未听过。
     let history: HistoryModel?
+    let grid: Bool
+    let selecting: Bool
+    let checked: Bool
+    let newCount: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Color.clear.aspectRatio(1, contentMode: .fit).overlay {
-                GeometryReader { geo in CoverImage(url: favorite.coverUrl, size: geo.size.width, source: favorite.src) }
+        if grid {
+            VStack(alignment: .leading, spacing: 4) {
+                Color.clear.aspectRatio(1, contentMode: .fit).overlay {
+                    GeometryReader { geo in CoverImage(url: favorite.coverUrl, size: geo.size.width, source: favorite.src) }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if selecting { indicator.padding(5) }
+                    else if newCount > 0 {
+                        Text("新增 \(newCount) 集").font(.caption2.bold()).foregroundStyle(.white)
+                            .padding(5).background(.black.opacity(0.68), in: RoundedRectangle(cornerRadius: 6))
+                            .padding(4)
+                    }
+                }
+                Text(favorite.title).lineLimit(2).font(.subheadline.weight(.semibold))
+                Text(progressCaption).lineLimit(1).font(.caption).foregroundStyle(.secondary)
             }
-            Text(favorite.title).lineLimit(2).font(.subheadline.weight(.semibold))
-            // build 28 · 收藏进度：网格中简化为百分比或「未开始」
-            Text(progressCaption).lineLimit(1).font(.caption).foregroundStyle(.secondary)
+        } else {
+            HStack(spacing: 14) {
+                CoverImage(url: favorite.coverUrl, size: 64, source: favorite.src)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(favorite.title).lineLimit(2).font(.body.weight(.semibold))
+                    Text(progressCaption).lineLimit(1).font(.subheadline).foregroundStyle(.secondary)
+                    if newCount > 0 { Text("新增 \(newCount) 集").font(.caption).foregroundStyle(Color.accentColor) }
+                }
+                Spacer(minLength: 0)
+                if selecting { indicator }
+                else { Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary) }
+            }.padding(.vertical, 8)
         }
     }
 
+    private var indicator: some View {
+        Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+            .font(.title3).foregroundStyle(Color.accentColor).background(.white, in: Circle())
+    }
+
     private var progressCaption: String {
-        guard let h = history else { return "未开始" }
-        return completedText(favorite) ?? h.chapterProgressText
+        guard let history else { return "未开始" }
+        return completedText(favorite) ?? history.chapterProgressText
     }
 }

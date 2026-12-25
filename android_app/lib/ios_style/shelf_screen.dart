@@ -15,97 +15,121 @@ class ShelfScreen extends StatefulWidget {
 }
 
 class _ShelfScreenState extends State<ShelfScreen> {
-  String? group;
-  int sort = 0;
-  int state = 0;
-  bool managing = false;
   final selected = <String>{};
-  static const filters = ['全部', '在听', '待听', '已听完', '追更', '隐藏已听完'];
-  static const sorts = ['添加时间', '最近收听', '书名'];
+  bool showUpdates = false;
+  bool saving = false;
+  bool get selecting => selected.isNotEmpty;
 
-  void _finishManaging() {
-    managing = false;
-    selected.clear();
+  void _finishSelection() => setState(selected.clear);
+
+  void _select(String key) => setState(() {
+    if (!selected.add(key)) selected.remove(key);
+  });
+
+  void _manage() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (sheet) {
+        final store = sheet.watch<LocalStore>();
+        Widget option(String title, List<String> choices, String key, bool fallback) {
+          final control = BookSegments(
+            padding: EdgeInsets.zero,
+            labels: choices,
+            selected: store.flag(key, fallback: fallback) ? 1 : 0,
+            onChanged: (index) => store.setOption(key, index == 1),
+          );
+          final label = Text(title, style: Theme.of(sheet).textTheme.titleMedium);
+          if (MediaQuery.textScalerOf(sheet).scale(16) > 22) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [label, const SizedBox(height: 10), control],
+            );
+          }
+          return Row(children: [
+            Expanded(flex: 2, child: label),
+            Expanded(flex: 3, child: control),
+          ]);
+        }
+
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 0, 22, 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('管理', style: Theme.of(sheet).textTheme.titleLarge),
+                const SizedBox(height: 18),
+                option('书架排列', const ['列表', '宫格'], 'shelf_grid', true),
+                const Divider(height: 28),
+                option('书籍排序', const ['时间', '名字'], 'shelf_by_name', false),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
-  Future<void> _organize(LocalStore store) async {
-    var name = '';
-    final groups = store.favorites
-        .map((f) => store.group(f.key))
-        .where((g) => g.isNotEmpty)
-        .toSet();
-    final choice = await showDialog<String>(
+  Future<void> _delete(LocalStore store) async {
+    if (!selecting || saving) return;
+    final keys = Set<String>.of(selected);
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('管理 ${selected.length} 本书'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                maxLength: 16,
-                decoration: const InputDecoration(hintText: '新建分组'),
-                onChanged: (v) => name = v.trim(),
-              ),
-              Wrap(
-                spacing: 6,
-                children: [
-                  for (final g in groups)
-                    ActionChip(
-                      label: Text(g),
-                      onPressed: () => Navigator.pop(ctx, 'g$g'),
-                    ),
-                ],
-              ),
-              ListTile(
-                title: const Text('移出分组'),
-                onTap: () => Navigator.pop(ctx, 'g'),
-              ),
-              ListTile(
-                title: const Text('置顶'),
-                onTap: () => Navigator.pop(ctx, 'pin'),
-              ),
-              ListTile(
-                title: const Text('取消置顶'),
-                onTap: () => Navigator.pop(ctx, 'unpin'),
-              ),
-            ],
-          ),
-        ),
+      builder: (dialog) => AlertDialog(
+        title: Text('从书架删除 ${keys.length} 本书？'),
+        content: const Text('仅移除收藏，保留收听历史。'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
+            onPressed: () => Navigator.pop(dialog, false),
             child: const Text('取消'),
           ),
           TextButton(
-            onPressed: () {
-              if (name.isNotEmpty) Navigator.pop(ctx, 'g$name');
-            },
-            child: const Text('新建并移入'),
+            onPressed: () => Navigator.pop(dialog, true),
+            style: TextButton.styleFrom(foregroundColor: Theme.of(dialog).colorScheme.error),
+            child: const Text('删除'),
           ),
         ],
       ),
     );
-    if (choice == null) return;
-    for (final k in selected.toList()) {
-      if (choice.startsWith('g')) {
-        await store.setOption('group_$k', choice.substring(1));
-      } else {
-        await store.setOption('pin_$k', choice == 'pin');
-      }
-    }
-    if (mounted) {
-      setState(() {
-        _finishManaging();
-        group = null;
-      });
+    if (!mounted || confirmed != true) return;
+    setState(() {
+      saving = true;
+      selected.clear();
+    });
+    try {
+      final removed = await store.removeFavorites(keys);
+      if (!mounted || removed.isEmpty) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text('已从书架删除 ${removed.length} 本'),
+          action: SnackBarAction(
+            label: '撤销',
+            onPressed: () async {
+              try {
+                await store.restoreFavorites(removed);
+              } catch (_) {
+                _showSaveError();
+              }
+            },
+          ),
+        ));
+    } catch (_) {
+      _showSaveError();
+    } finally {
+      if (mounted) setState(() => saving = false);
     }
   }
 
-  void _select(String key) => setState(() {
-    managing = true;
-    if (!selected.add(key)) selected.remove(key);
-  });
+  void _showSaveError() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('书架保存失败，请重试')),
+    );
+  }
 
   void _openAlbum(AppAlbum album) {
     Navigator.of(
@@ -157,109 +181,72 @@ class _ShelfScreenState extends State<ShelfScreen> {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<LocalStore>();
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(managing ? '已选 ${selected.length} 本' : '书架'),
-        actions: [
-          if (!managing) ...[
-            TextButton(
-              onPressed: store.favorites.isEmpty ? null : () => setState(() => managing = true),
-              child: const Text('管理'),
-            ),
-            _moreMenu(store),
-          ] else ...[
-            TextButton(
-              onPressed: selected.isEmpty ? null : () => _organize(store),
-              child: const Text('管理'),
-            ),
-            IconButton(
-              tooltip: '取消选择',
-              onPressed: () => setState(_finishManaging),
-              icon: const Icon(Icons.close),
-            ),
+    final favorites = store.favorites;
+    selected.retainAll(favorites.map((book) => book.key).toSet());
+    return PopScope<Object?>(
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && selecting) _finishSelection();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(selecting ? '已选 ${selected.length} 本' : '书架'),
+          actions: [
+            if (selecting) ...[
+              TextButton(onPressed: _finishSelection, child: const Text('取消')),
+              TextButton(
+                onPressed: () => _delete(store),
+                style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+                child: const Text('删除'),
+              ),
+            ] else ...[
+              TextButton(onPressed: _manage, child: const Text('管理')),
+              _moreMenu(store),
+            ],
           ],
-        ],
-      ),
-      body: Column(
-        children: [
-          if (store.favorites.isNotEmpty)
-            Offstage(
-              offstage: state != 4 || group != null || managing,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16),
-                child: ShelfUpdates(),
+        ),
+        body: Column(
+          children: [
+            if (favorites.isNotEmpty)
+              Offstage(
+                offstage: !showUpdates || selecting,
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: ShelfUpdates(),
+                ),
+              ),
+            Expanded(
+              child: IgnorePointer(
+                ignoring: saving,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  // 书籍按钮优先赢得点按，只有空白区域才会取消选择。
+                  onTap: selecting ? _finishSelection : null,
+                  child: _favorites(store, favorites),
+                ),
               ),
             ),
-          Expanded(child: _favorites(store)),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _chooseView(LocalStore store, {required bool sorting}) async {
-    final groups = store.favorites
-        .map((f) => store.group(f.key))
-        .where((name) => name.isNotEmpty)
-        .toSet().toList()..sort();
-    final options = sorting ? sorts : [...filters, ...groups];
-    final selectedIndex = sorting
-        ? sort
-        : group == null ? state : filters.length + groups.indexOf(group!);
-    final index = await showModalBottomSheet<int>(
-      context: context,
-      builder: (sheet) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final (n, label) in options.indexed)
-              ListTile(
-                title: Text(label),
-                selected: n == selectedIndex,
-                trailing: n == selectedIndex ? const Icon(Icons.check) : null,
-                onTap: () => Navigator.pop(sheet, n),
-              ),
           ],
         ),
       ),
     );
-    if (!mounted || index == null) return;
-    setState(() {
-      if (sorting) {
-        sort = index;
-      } else {
-        state = index < filters.length ? index : 0;
-        group = index < filters.length ? null : groups[index - filters.length];
-      }
-    });
   }
 
   Widget _moreMenu(LocalStore store) {
     return PopupMenuButton<String>(
       tooltip: '更多',
       onSelected: (value) {
-        switch (value) {
-          case 'filter':
-            _chooseView(store, sorting: false);
-            break;
-          case 'sort':
-            _chooseView(store, sorting: true);
-            break;
-          case 'updates':
-            setState(() {
-              group = null;
-              state = 4;
-            });
-            break;
-          case 'existing':
-            _showImportedBooks();
-            break;
-        }
+        if (value == 'updates') setState(() => showUpdates = !showUpdates);
+        if (value == 'existing') _showImportedBooks();
       },
       itemBuilder: (_) => [
-        const PopupMenuItem(value: 'filter', child: Text('分组与筛选')),
-        const PopupMenuItem(value: 'sort', child: Text('排序')),
-        if (store.favorites.isNotEmpty)
-          const PopupMenuItem(value: 'updates', child: Text('收藏追更')),
+        CheckedPopupMenuItem(
+          value: 'updates',
+          checked: showUpdates,
+          enabled: store.favorites.isNotEmpty,
+          child: const Text('收藏追更'),
+        ),
         if (store.importedBooks.isNotEmpty)
           const PopupMenuItem(value: 'existing', child: Text('本地书籍')),
       ],
@@ -267,91 +254,75 @@ class _ShelfScreenState extends State<ShelfScreen> {
     );
   }
 
-  Widget _favorites(LocalStore store) {
-    if (store.favorites.isEmpty) {
+  Widget _indicator(bool checked) => IgnorePointer(
+    child: DecoratedBox(
+      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+      child: Icon(checked ? Icons.check_circle : Icons.radio_button_unchecked,
+          color: Theme.of(context).colorScheme.primary, size: 22),
+    ),
+  );
+
+  Widget _favorites(LocalStore store, List<FavoriteRecord> favorites) {
+    if (favorites.isEmpty) {
       return const EmptyView(
         icon: Icons.menu_book,
         title: '还没有收藏',
         message: '在发现页浏览并收藏书籍',
       );
     }
+    final grid = store.flag('shelf_grid', fallback: true);
     final histories = {for (final h in store.histories) h.key: h};
-    final items =
-        store.favorites.where((f) {
-          final h = histories[f.key];
-          if (group != null) return store.group(f.key) == group;
-          final complete =
-              h != null &&
-              (h.total ?? 0) > 0 &&
-              store.finished(f.key).length >= h.total!;
-          return switch (state) {
-            1 => h != null && !complete,
-            2 => h == null,
-            3 => complete,
-            4 => store.number("new_${f.key}") > 0,
-            5 => !complete,
-            _ => true,
-          };
-        }).toList()..sort((x, y) {
-          if (store.pinned(x.key) != store.pinned(y.key)) {
-            return store.pinned(x.key) ? -1 : 1;
-          }
-          if (sort == 1) {
-            return (histories[y.key]?.updatedAt ?? 0).compareTo(
-              histories[x.key]?.updatedAt ?? 0,
-            );
-          }
-          if (sort == 2) return x.title.compareTo(y.title);
-          return y.createdAt.compareTo(x.createdAt);
-        });
-    if (items.isEmpty) return const Center(child: Text('此分组暂无书籍'));
+    final items = favorites.toList();
+    if (store.flag('shelf_by_name')) {
+      items.sort((a, b) {
+        final order = a.title.toLowerCase().compareTo(b.title.toLowerCase());
+        return order != 0 ? order : b.createdAt.compareTo(a.createdAt);
+      });
+    }
     Widget item(BuildContext context, int n) {
       final f = items[n];
       final h = histories[f.key];
       final added = store.number('new_${f.key}');
-      final caption = added > 0
-          ? '新增 $added 集'
-          : h?.chapterProgressText ?? '未开始';
+      final caption = h == null ? '未开始' : [h.chapterProgressText, h.progressLabel].join(' · ');
       final checked = selected.contains(f.key);
-      void tap() =>
-          managing ? _select(f.key) : _openAlbum(f.toAlbum());
-      return Dismissible(
+      void tap() => selecting ? _select(f.key) : _openAlbum(f.toAlbum());
+      void hold() => _select(f.key);
+      final update = added > 0 ? '新增 $added 集' : null;
+      return Semantics(
         key: ValueKey(f.key),
-        direction: !managing
-            ? DismissDirection.endToStart
-            : DismissDirection.none,
-        background: Container(
-          color: Theme.of(context).colorScheme.errorContainer,
-          alignment: Alignment.centerRight,
-          child: const Icon(Icons.delete_outline),
-        ),
-        onDismissed: (_) {
-          store.removeFavorite(f.key);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('已移除《${f.title}》'),
-              action: SnackBarAction(
-                label: '撤销',
-                onPressed: () => store.addFavorite(f.toAlbum()),
+        selected: selecting ? checked : null,
+        child: grid
+            ? Stack(
+                fit: StackFit.expand,
+                children: [
+                  BookTile(
+                    album: f.toAlbum(),
+                    label: selecting ? null : update,
+                    detail: caption,
+                    onTap: tap,
+                    onLongPress: hold,
+                  ),
+                  if (selecting) Positioned(top: 4, right: 4, child: _indicator(checked)),
+                ],
+              )
+            : ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                leading: CoverImage(url: f.coverUrl, size: 56),
+                title: Text(f.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                subtitle: Text(update == null ? caption : '$update · $caption',
+                    maxLines: 2, overflow: TextOverflow.ellipsis),
+                trailing: selecting ? _indicator(checked) : const Icon(Icons.chevron_right),
+                onTap: tap,
+                onLongPress: hold,
               ),
-            ),
-          );
-        },
-        child: BookTile(
-          album: f.toAlbum(),
-          label: managing
-              ? (checked ? '✓ 已选' : '未选')
-              : store.pinned(f.key) ? '置顶' : null,
-          detail: [caption, if (h != null) h.progressLabel].join(' · '),
-          onTap: tap,
-          onLongPress: () => _select(f.key),
-        ),
       );
     }
 
-    return BookGrid(
+    if (grid) return BookGrid(itemCount: items.length, itemBuilder: item);
+    return ListView.separated(
       itemCount: items.length,
       itemBuilder: item,
+      separatorBuilder: (_, _) => const Divider(height: 1, indent: 88, endIndent: 16),
     );
   }
 }

@@ -328,31 +328,51 @@ void main() {
       expect(find.text(label), findsNothing);
     }
     expect(find.byIcon(Icons.add), findsNothing);
-    await t.tap(find.text('管理'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('甲卷'));
-    await t.pumpAndSettle();
-    expect(find.text('已选 1 本'), findsOneWidget);
-    await t.tap(find.byTooltip('取消选择'));
-    await t.pumpAndSettle();
-    expect(find.text('已选 1 本'), findsNothing);
     await t.tap(find.byTooltip('更多'));
     await t.pumpAndSettle();
-    for (final label in ['本地导入', '在线导入', '外部导入', '导入书籍']) {
+    for (final label in ['本地导入', '在线导入', '外部导入', '导入书籍', '分组与筛选', '排序']) {
       expect(find.text(label), findsNothing);
     }
     await t.tap(find.text('收藏追更'));
     await t.pumpAndSettle();
     expect(find.text('检查更新'), findsOneWidget);
-    expect(find.text('甲卷'), findsNothing);
-    await t.tap(find.byTooltip('更多'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('分组与筛选'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('全部'));
-    await t.pumpAndSettle();
     expect(find.text('甲卷'), findsOneWidget);
-    expect(find.text('全部'), findsNothing);
+  });
+  testWidgets('管理只有排列和排序，选择保存在本机并立即生效', (t) async {
+    await store.addFavorite(const AppAlbum(source: 'bili', albumId: 4, title: 'Alpha'));
+    await store.addFavorite(const AppAlbum(source: 'bili', albumId: 5, title: 'Zulu'));
+    await t.pumpWidget(view(const ShelfScreen()));
+    await t.pumpAndSettle();
+    expect(t.getCenter(find.text('Zulu')).dx, lessThan(t.getCenter(find.text('Alpha')).dx));
+    await t.tap(find.text('管理'));
+    await t.pumpAndSettle();
+    expect(find.byType(BookSegments), findsNWidgets(2));
+    for (final label in ['书架排列', '列表', '宫格', '书籍排序', '时间', '名字']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    for (final label in ['新建分组', '移出分组', '置顶', '删除', '最近收听']) {
+      expect(find.text(label), findsNothing);
+    }
+    await t.tap(find.text('列表'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('名字'));
+    await t.pumpAndSettle();
+    await t.tapAt(const Offset(20, 15));
+    await t.pumpAndSettle();
+    await store.load();
+    await t.pumpAndSettle();
+    expect(find.byType(BookGrid), findsNothing);
+    expect(t.getCenter(find.text('Alpha')).dy, lessThan(t.getCenter(find.text('Zulu')).dy));
+    await t.tap(find.text('管理'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('宫格'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('时间'));
+    await t.pumpAndSettle();
+    await t.tapAt(const Offset(20, 15));
+    await t.pumpAndSettle();
+    expect(find.byType(BookGrid), findsOneWidget);
+    expect(store.flag('shelf_by_name'), isFalse);
   });
   testWidgets('大字号两列书籍卡片保留方形封面且不溢出', (t) async {
     t.view.physicalSize = const Size(320, 640);
@@ -378,21 +398,57 @@ void main() {
     expect(t.getTopLeft(covers.at(2)).dy, greaterThan(t.getTopLeft(covers.at(0)).dy));
     expect(t.takeException(), isNull);
   });
-  testWidgets('批量移动收藏到自定义分组', (t) async {
-    await store.addFavorite(a);
-    await store.addFavorite(b);
-    await t.pumpWidget(view(const ShelfScreen()));
-    await t.pumpAndSettle();
-    await t.longPress(find.text('甲卷'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('乙卷'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('管理'));
-    await t.pumpAndSettle();
-    await t.enterText(find.byType(TextField), '推理');
-    await t.tap(find.text('新建并移入'));
-    await t.pumpAndSettle();
-    expect(store.group(a.key), '推理');
-    expect(store.group(b.key), '推理');
-  });
+  for (final grid in [true, false]) {
+    testWidgets('${grid ? "宫格" : "列表"}长按选择、点空白取消、删除确认与撤销', (t) async {
+      t.view.physicalSize = const Size(360, 720);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      await store.setOption('shelf_grid', grid);
+      await store.addFavorite(a);
+      await store.addFavorite(b);
+      await store.upsertHistory(h);
+      final times = {for (final f in store.favorites) f.key: f.createdAt};
+      await t.pumpWidget(view(const ShelfScreen()));
+      await t.pumpAndSettle();
+      await t.longPress(find.text('甲卷'));
+      await t.pumpAndSettle();
+      expect(find.text('已选 1 本'), findsOneWidget);
+      await t.tap(find.text('乙卷'));
+      await t.pumpAndSettle();
+      expect(find.text('已选 2 本'), findsOneWidget);
+      await t.tapAt(grid ? const Offset(300, 130) : const Offset(300, 500));
+      await t.pumpAndSettle();
+      expect(find.text('管理'), findsOneWidget);
+      expect(find.text('删除'), findsNothing);
+      expect(store.favorites.length, 2);
+      await t.longPress(find.text('甲卷'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('删除'));
+      await t.pumpAndSettle();
+      expect(find.text('从书架删除 1 本书？'), findsOneWidget);
+      await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('取消')));
+      await t.pumpAndSettle();
+      expect(store.favorites.length, 2);
+      expect(find.text('已选 1 本'), findsOneWidget);
+      if (grid) {
+        await t.tap(find.text('乙卷'));
+        await t.pumpAndSettle();
+      }
+      await t.tap(find.text('删除'));
+      await t.pumpAndSettle();
+      await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('删除')));
+      await t.pumpAndSettle();
+      expect(store.isFavorite(a.key), isFalse);
+      expect(store.isFavorite(b.key), !grid);
+      expect(store.historyFor(a.key)?.positionMs, h.positionMs);
+      await t.tap(find.text('撤销'));
+      await t.pumpAndSettle();
+      await store.load();
+      await t.pumpAndSettle();
+      expect({for (final f in store.favorites) f.key: f.createdAt}, times);
+      expect(store.historyFor(a.key)?.positionMs, h.positionMs);
+      expect(t.takeException(), isNull);
+    });
+  }
 }

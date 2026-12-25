@@ -11,6 +11,12 @@ protocol PlaybackHistoryRecording: Sendable {
 // build 19 返修：补上协议遵循声明——方法签名已匹配但类型未声明遵循，
 // AppContainer 里 `playbackManager.historyRecorder = albumRepository` 编译不过（CI run 39360876825 唯一错误）。
 // actor 隔离天然满足协议的 async 与 Sendable 要求。
+struct RemovedFavorite: Sendable {
+    let album: Album
+    let createdAt: Int64
+    let lastChapterIdx: Int?
+}
+
 actor AlbumRepository: PlaybackHistoryRecording {
     private let apiClient: APIClient
     private let modelContext: ModelContext?
@@ -134,7 +140,41 @@ actor AlbumRepository: PlaybackHistoryRecording {
         }
     }
 
-    /// 删除单条收藏（书架滑删）= 复用 removeFavorite 本地删库出口。
+    /// 只处理所选收藏，一次提交。撤销时恢复原收藏时间与最近章节。
+    func deleteFavorites(keys: Set<String>) async throws -> [RemovedFavorite] {
+        guard !keys.isEmpty, let ctx = modelContext else { return [] }
+        return try await MainActor.run {
+            let records = try ctx.fetch(FetchDescriptor<FavoriteModel>()).filter {
+                keys.contains($0.toAlbum().listeningKey)
+            }
+            let previous = records.map {
+                RemovedFavorite(album: $0.toAlbum(), createdAt: $0.createdAt, lastChapterIdx: $0.lastChapterIdx)
+            }
+            for record in records { ctx.delete(record) }
+            do { try ctx.save() }
+            catch { ctx.rollback(); throw error }
+            return previous
+        }
+    }
+
+    func restoreFavorites(_ records: [RemovedFavorite]) async throws {
+        guard !records.isEmpty, let ctx = modelContext else { return }
+        try await MainActor.run {
+            var keys = Set(try ctx.fetch(FetchDescriptor<FavoriteModel>()).map { $0.toAlbum().listeningKey })
+            for record in records where keys.insert(record.album.listeningKey).inserted {
+                let book = record.album
+                ctx.insert(FavoriteModel(src: book.source, albumId: book.albumId, title: book.title,
+                                         author: book.author, teller: book.teller, coverUrl: book.coverUrl,
+                                         chapterCount: book.chapterCount, status: book.status,
+                                         lastChapterIdx: record.lastChapterIdx, detailPath: book.detailPath,
+                                         createdAt: record.createdAt))
+            }
+            do { try ctx.save() }
+            catch { ctx.rollback(); throw error }
+        }
+    }
+
+    /// 删除单条收藏= 复用 removeFavorite 本地删库出口。
     func deleteFavorite(src: String, albumId: Int64, detailPath: String? = nil) async {
         await removeFavorite(src: src, albumId: albumId, detailPath: detailPath)
     }

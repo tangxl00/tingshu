@@ -12,8 +12,8 @@ final class Build51FeatureTests: XCTestCase {
     /// 统一收口便于落库失败统一打印与后续维护。
     func testShelfDeletePathsGoThroughRepository() throws {
         let shelf = try Self.source("tingshu/UI/Shelf/ShelfScreen.swift")
-        XCTAssertTrue(shelf.contains("repo.deleteFavorite(src: f.src"),
-                      "滑删收藏必须经 AlbumRepository 本地删库出口")
+        XCTAssertTrue(shelf.contains("repo.deleteFavorites(keys: keys)"),
+                      "批量删除收藏必须经 AlbumRepository 本地删库出口")
         let history = try Self.source("tingshu/UI/Mine/HistoryScreen.swift")
         XCTAssertTrue(history.contains("repo.deleteHistory(src: h.src"),
                       "滑删历史必须经 AlbumRepository 本地删库出口")

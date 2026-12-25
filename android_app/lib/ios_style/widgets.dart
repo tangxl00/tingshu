@@ -284,22 +284,24 @@ class MiniPlayerBar extends StatelessWidget {
   }
 }
 
-/// 热榜的全宽分段选择器，四个分榜在窄屏也能同时看见。
+/// 书架偏好和热榜共用的分段选择器。
 class BookSegments extends StatelessWidget {
   const BookSegments({
     super.key,
     required this.labels,
     required this.selected,
     required this.onChanged,
+    this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
   });
 
+  final EdgeInsetsGeometry padding;
   final List<String> labels;
   final int selected;
   final ValueChanged<int> onChanged;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    padding: padding,
     child: SizedBox(
       width: double.infinity,
       child: CupertinoSlidingSegmentedControl<int>(

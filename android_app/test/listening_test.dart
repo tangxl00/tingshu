@@ -126,12 +126,13 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await store.addFavorite(record.toAlbum());
     await store.upsertHistory(record);
-    await store.setOption('shelf_grid', false);
+    await store.setOption('shelf_grid', true);
     await tester.pumpWidget(app(const ShelfScreen()));
     await tester.pumpAndSettle();
     await tester.longPress(find.text('书'));
     await tester.pumpAndSettle();
-    expect(find.text('管理'), findsOneWidget);
+    expect(find.text('已选 1 本'), findsOneWidget);
+    expect(find.text('删除'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

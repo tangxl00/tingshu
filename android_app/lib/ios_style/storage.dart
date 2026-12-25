@@ -267,9 +267,41 @@ class LocalStore extends ChangeNotifier {
   }
 
   Future<void> removeFavorite(String key) async {
-    _favorites.removeWhere((f) => f.key == key);
-    await _save();
+    await removeFavorites({key});
+  }
+
+  /// 一次写入本次选中的收藏，不改历史、已听章节或本地文件。
+  Future<List<FavoriteRecord>> removeFavorites(Set<String> keys) async {
+    final removed = _favorites.where((book) => keys.contains(book.key)).toList();
+    if (removed.isEmpty) return removed;
+    final remaining = _favorites.where((book) => !keys.contains(book.key)).toList();
+    await _persistFavorites(remaining);
+    return removed;
+  }
+
+  Future<void> restoreFavorites(List<FavoriteRecord> removed) async {
+    final existing = _favorites.map((book) => book.key).toSet();
+    final restored = [..._favorites, ...removed.where((book) => existing.add(book.key))]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    await _persistFavorites(restored);
+  }
+
+  Future<void> _persistFavorites(List<FavoriteRecord> updated) async {
+    final prefs = _prefs;
+    if (prefs == null) throw StateError('书架尚未加载');
+    final previous = _favorites;
+    _favorites = updated;
     notifyListeners();
+    try {
+      final ok = await prefs.setString(_kFavorites, jsonEncode(updated.map((e) => e.toJson()).toList()));
+      if (!ok) throw StateError('书架保存失败');
+    } catch (_) {
+      if (identical(_favorites, updated)) {
+        _favorites = previous;
+        notifyListeners();
+      }
+      rethrow;
+    }
   }
 
   // ---------- 历史 ----------

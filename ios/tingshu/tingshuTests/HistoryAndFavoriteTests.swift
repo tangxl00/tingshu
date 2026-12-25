@@ -71,6 +71,30 @@ final class HistoryAndFavoriteTests: XCTestCase {
         XCTAssertFalse(isFav, "删除后复查应为未收藏")
     }
 
+    @MainActor
+    func testShelfDeleteAndUndoKeepOriginalTimeAndHistory() async throws {
+        let first = makeAlbum(id: 411, title: "第一本")
+        let second = makeAlbum(id: 412, title: "同名")
+        let third = makeAlbum(id: 413, title: "同名")
+        for book in [first, second, third] { await repo.addFavorite(album: book) }
+        await repo.recordHistory(album: first, chapter: Chapter(chapterId: 7, index: 1, title: "第一章", durationSec: 83),
+                                 positionMs: 4200, durationMs: 83000)
+        let ctx = container.mainContext
+        let before = try ctx.fetch(FetchDescriptor<FavoriteModel>())
+        let times = Dictionary(uniqueKeysWithValues: before.map { ($0.albumId, $0.createdAt) })
+        let removed = try await repo.deleteFavorites(keys: [first.listeningKey, second.listeningKey])
+        XCTAssertEqual(removed.count, 2)
+        let left = try ctx.fetch(FetchDescriptor<FavoriteModel>())
+        XCTAssertEqual(left.map(\.albumId), [third.albumId])
+        let history = try ctx.fetch(FetchDescriptor<HistoryModel>())
+        XCTAssertEqual(history.first?.positionMs, 4200)
+        try await repo.restoreFavorites(removed)
+        try await repo.restoreFavorites(removed)
+        let restored = try ctx.fetch(FetchDescriptor<FavoriteModel>())
+        XCTAssertEqual(restored.count, 3)
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: restored.map { ($0.albumId, $0.createdAt) }), times)
+    }
+
     func testAddFavoriteIsIdempotent() async throws {
         let album = makeAlbum(id: 302, title: "幂等收藏书")
         await repo.addFavorite(album: album)
