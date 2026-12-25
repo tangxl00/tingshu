@@ -31,7 +31,9 @@ final class FeedbackFeatureTests: XCTestCase {
         let plist = try Self.source("tingshu/Info.plist")
         XCTAssertTrue(plist.contains("<string>听书</string>"), "iOS 显示名必须固定为听书")
         let manifest = try Self.source("../../android_app/android/app/src/main/AndroidManifest.xml")
-        XCTAssertTrue(manifest.contains("听书"), "Android 显示名必须固定为听书")
+        let gradle = try Self.source("../../android_app/android/app/build.gradle.kts")
+        XCTAssertTrue(manifest.contains("android:label=\"${appLabel}\""))
+        XCTAssertTrue(gradle.contains("manifestPlaceholders[\"appLabel\"] = if (preview) \"听书预览\" else \"听书\""))
     }
 
     func testProjectRenamedButBundleAndIPAAssetStable() throws {

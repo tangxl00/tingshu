@@ -9,10 +9,11 @@ final class Build109FeatureTests: XCTestCase {
         let ios = try Self.source("tingshu/UI/Player/PlayerScreen.swift")
         XCTAssertTrue(ios.contains("player_previous_chapter"), "iOS 须有上一章按钮锚点")
         XCTAssertTrue(ios.contains("player_seek_back_15"), "iOS 须有后退 15 秒按钮锚点")
-        XCTAssertTrue(ios.contains("seekRelative(-15_000)"), "iOS 后退按钮须接 15 秒")
+        XCTAssertTrue(ios.contains("seekRelative(-Int64(step * 1000))"), "iOS 后退按钮须使用设置的秒数")
         XCTAssertTrue(ios.contains("player_seek_forward_15"), "iOS 须有前进 15 秒按钮锚点")
-        XCTAssertTrue(ios.contains("seekRelative(15_000)"), "iOS 前进按钮须接 15 秒")
+        XCTAssertTrue(ios.contains("seekRelative(Int64(step * 1000))"), "iOS 前进按钮须使用设置的秒数")
         XCTAssertTrue(ios.contains("player_next_chapter"), "iOS 须有下一章按钮锚点")
+        XCTAssertTrue(ios.contains("private var step = 15"))
         let back = ios.range(of: "player_seek_back_15")!
         let fwd = ios.range(of: "player_seek_forward_15")!
         let prev = ios.range(of: "player_previous_chapter")!
@@ -21,10 +22,12 @@ final class Build109FeatureTests: XCTestCase {
                       "iOS 15 秒按钮须位于上/下章之间")
 
         let and = try Self.source("../../android_app/lib/ios_style/player_screen.dart")
+        let store = try Self.source("../../android_app/lib/ios_style/storage.dart")
+        XCTAssertTrue(store.contains("getInt('seek_step') ?? 15"))
         XCTAssertTrue(and.contains("player_seek_back_15"), "Android 须有后退 15 秒按钮锚点")
-        XCTAssertTrue(and.contains("pm.seekRelative(-15000)"), "Android 后退按钮须接 15 秒")
+        XCTAssertTrue(and.contains("pm.seekRelative(-step * 1000)"), "Android 后退按钮须使用设置的秒数")
         XCTAssertTrue(and.contains("player_seek_forward_15"), "Android 须有前进 15 秒按钮锚点")
-        XCTAssertTrue(and.contains("pm.seekRelative(15000)"), "Android 前进按钮须接 15 秒")
+        XCTAssertTrue(and.contains("pm.seekRelative(step * 1000)"), "Android 前进按钮须使用设置的秒数")
         XCTAssertTrue(and.contains("Icons.skip_previous"), "Android 须保留上一章")
         XCTAssertTrue(and.contains("Icons.skip_next"), "Android 须保留下一章")
     }

@@ -42,7 +42,7 @@ struct SleepTimerSheet: View {
     private var modeSection: some View {
         Section("模式") {
             modeRow(.off, title: "关闭", detail: "不启用定时")
-            modeRow(.endOfChapter, title: "播完当前章", detail: "本章播放结束后停止")
+            modeRow(.endOfChapter, title: "按章节", detail: "听完 1 至 3 章后停止")
             modeRow(.countdown, title: "倒计时", detail: "分钟后停止")
             modeRow(.scheduledTime, title: "定点", detail: "到指定时刻停止")
         }
@@ -121,6 +121,9 @@ struct SleepTimerSheet: View {
 /// （安卓 PlayerSettingsSheet + SkipSliderRow 等价移植：Slider 0–300 每 5 秒一档、
 /// 0 显示「关闭」、底部说明文案），按书持久化（SkipSettingsStore）。
 struct PlayerSettingsSheet: View {
+    @Environment(\.appContainer) private var container
+    @AppStorage("level_cached_audio") private var normalize = false
+    @AppStorage("trim_cached_silence") private var trim = false
     @AppStorage("auto_rewind") private var rewind = true
     @AppStorage("rewind_seconds") private var back = 0
     @AppStorage("seek_step") private var step = 15
@@ -151,6 +154,13 @@ struct PlayerSettingsSheet: View {
                     Picker("快进和后退", selection: $step) {
                         ForEach([5,10,15,30,60], id: \.self) { Text("\($0) 秒").tag($0) }
                     }
+                }
+                Section("已缓存章节 · 实验功能") {
+                    Toggle("音量均衡", isOn: $normalize)
+                        .onChange(of: normalize) { _, _ in container?.playbackManager.refreshAudioOptions() }
+                    Toggle("跳过长静音", isOn: $trim)
+                        .onChange(of: trim) { _, _ in container?.playbackManager.refreshAudioOptions() }
+                    Text("只分析本地可解码的缓存音频。降低偏响章节音量，保留短停顿和语音两端。").font(.caption)
                 }
                 Section("片头/片尾跳过") {
                     SkipSliderRow(label: "片头跳过", valueSec: introSec, onValueChangeFinished: onIntroChange)

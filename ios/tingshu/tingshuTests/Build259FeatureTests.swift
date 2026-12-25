@@ -111,7 +111,7 @@ final class Build259FeatureTests: XCTestCase {
         XCTAssertTrue(kt.contains("tingyou/app_icon"), "MethodChannel")
         XCTAssertTrue(kt.contains("setComponentEnabledSetting"), "alias 切换 API")
         XCTAssertTrue(kt.contains("DONT_KILL_APP"), "切换不杀进程")
-        XCTAssertTrue(kt.contains("ComponentName(packageName, packageName + alias)"),
+        XCTAssertTrue(kt.contains("ComponentName(packageName, MainActivity::class.java.name.substringBeforeLast(\".\") + alias)"),
                       "alias 必须拼成完整类名，不能漏点")
         XCTAssertFalse(kt.contains("ICON_MODE_"), "旧三态常量必须移除")
     }

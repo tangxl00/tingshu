@@ -290,8 +290,8 @@ struct AlbumScreen: View {
                                           snapshots: localHistorySnapshots(),
                                           anchor: queueAnchorForThisAlbum(),
                                           isPlaying: pm?.isPlaying ?? false)
-        resumePlan = plan
-        guard let plan else { return }   // 需求 d：无历史，行为不变
+        guard let plan, ListeningLibrary.verifiedPosition(in: chapters, index: plan.target.chapterIdx, title: plan.target.chapterTitle) == plan.arrayPosition else { return }
+        resumePlan = plan   // 需求 d：无历史，行为不变
 
         if plan.shouldPrepare, let pm {
             // silentWrite: true —— 定位装载**不得写历史**：装载内部会强制落一条

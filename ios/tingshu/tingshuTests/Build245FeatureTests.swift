@@ -27,15 +27,15 @@ final class Build245FeatureTests: XCTestCase {
 
     // MARK: - 2. 播放器按钮「片头」
 
-    func testPlayerButtonRenamedToIntro() throws {
+    func testIntroSettingsRemainAvailableFromPlayer() throws {
         let ios = try Self.source("tingshu/UI/Player/PlayerScreen.swift")
-        XCTAssertTrue(ios.contains("Text(\"片头\").font(.caption)"), "iOS 播放器按钮须改为片头")
-        XCTAssertFalse(ios.contains("Text(\"设置\").font(.caption)"), "不得残留「设置」文案")
-
+        XCTAssertTrue(ios.contains("activeSheet = .settings"))
+        XCTAssertTrue(ios.contains("onIntroChange: { sec in pm.setIntroSkip(sec) }"))
+        XCTAssertTrue(ios.contains("onOutroChange: { sec in pm.setOutroSkip(sec) }"))
         let and = try Self.source("../../android_app/lib/ios_style/player_screen.dart")
-        XCTAssertTrue(and.contains("'片头',\n                    () => _showSettings(context),"),
-                      "Android 播放器按钮须改为片头，且仍打开同一设置面板")
-        XCTAssertFalse(and.contains("'设置',\n                    () => _showSettings(context),"))
+        XCTAssertTrue(and.contains("onPressed: () => _showSettings(context)"))
+        XCTAssertTrue(and.contains("片头跳过"))
+        XCTAssertTrue(and.contains("片尾跳过"))
     }
 
     // MARK: - 3. 开屏六形式随机（双端同构）
@@ -79,14 +79,14 @@ final class Build245FeatureTests: XCTestCase {
 
     func testVersionLanding245() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.6.3"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 132"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.7.0"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 133"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.6.3</string>"))
-        XCTAssertTrue(plist.contains("<string>132</string>"))
+        XCTAssertTrue(plist.contains("<string>2.7.0</string>"))
+        XCTAssertTrue(plist.contains("<string>133</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.6.3+81"))
+        XCTAssertTrue(pubspec.contains("version: 2.7.0+82"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.6.3'"))
+        XCTAssertTrue(meta.contains("version = '2.7.0'"))
     }
 }

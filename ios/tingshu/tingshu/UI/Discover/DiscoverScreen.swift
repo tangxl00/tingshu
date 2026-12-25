@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import SwiftData
 
 /// 发现页（build 22 · 对齐安卓 v1.3.3；v1.4.1 音源整合改造）：
 /// 浏览区支持音源选择（听友FM 主源 + B站 + 59听书网，后两者受「我的→音源管理」开关控制），
@@ -31,6 +32,29 @@ struct DiscoverScreen: View {
     @FocusState private var searchFieldFocused: Bool
     @State private var keyword = ""
     @State private var searchMode = false
+    @State private var sample: Album?
+    @Query private var favorites: [FavoriteModel]
+    @Query private var listened: [HistoryModel]
+    private func editionRow(_ album: Album) -> some View {
+        HStack {
+            NavigationLink { AlbumScreen(album: album) } label: {
+                VStack(alignment: .leading) {
+                    AlbumRow(album: album)
+                    HStack {
+                        if favorites.contains(where: { $0.src == album.source && $0.albumId == album.albumId }) { Text("已收藏") }
+                        if listened.contains(where: { $0.src == album.source && $0.albumId == album.albumId }) { Text("听过") }
+                    }.font(.caption).foregroundStyle(Color.accentColor)
+                }
+            }
+            Button { sample = album } label: {
+                VStack {
+                    Image(systemName: "headphones")
+                    Text("试听 30 秒").font(.caption2)
+                }.frame(minWidth: 52, minHeight: 48)
+            }.buttonStyle(.borderless)
+        }
+    }
+
     @State private var searchRevision = UUID()
     @State private var sourceChoice = ""
     @State private var tellerChoice = ""
@@ -234,6 +258,9 @@ struct DiscoverScreen: View {
                 }
             }
             // v2.0.0：去掉顶部大标题，内容整体上移
+            .sheet(item: $sample) { album in
+                AuditionView(book: album).presentationDetents([.medium])
+            }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             // build 47 · 反馈 2（布局返修·用户可感知标准）：「发现」大标题改
@@ -448,7 +475,7 @@ struct DiscoverScreen: View {
                     if group.books.count > 1 {
                         DisclosureGroup {
                             ForEach(group.books, id: \.listeningKey) { book in
-                                NavigationLink { AlbumScreen(album: book) } label: { AlbumRow(album: book) }
+                                editionRow(book)
                             }
                         } label: {
                             VStack(alignment: .leading) {
@@ -457,7 +484,7 @@ struct DiscoverScreen: View {
                             }
                         }
                     } else {
-                        NavigationLink { AlbumScreen(album: group.first) } label: { AlbumRow(album: group.first) }
+                        editionRow(group.first)
                             .accessibilityIdentifier("discover_search_row_\(idx)")
                     }
                 }
@@ -646,7 +673,8 @@ struct DiscoverScreen: View {
                 // build 45 · 反馈 4：b43 的加载错误占位区收焦挂载已删除——
                 // 全局 window 级 recognizer 兜底（sim 删除后「重试」Button 照常）。
             } else {
-                List {
+                ScrollView {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: selectedCategoryId == "hot" ? 3 : 1), spacing: 16) {
                     // build 42 · 任务一：行 identifier 供 DiscoverNavigationUITests
                     // 真实点击复现「点书不导航」——冷启动场景（用例 A）即点击
                     // discover_album_row_0，断言 AlbumScreen 推入。
@@ -654,10 +682,15 @@ struct DiscoverScreen: View {
                         NavigationLink {
                             AlbumScreen(album: album)
                         } label: {
-                            AlbumRow(album: album)
-                        }
+                            if selectedCategoryId == "hot" {
+                                BookTile(book: album)
+                            } else {
+                                AlbumRow(album: album)
+                            }
+                        }.buttonStyle(.plain)
                         .accessibilityIdentifier("discover_album_row_\(idx)")
                     }
+                    }.padding(.horizontal)
                     if viewModel.loadMoreFailed {
                         // build 24（存量 P2）：加载更多失败的轻量反馈——不弹窗打断，
                         // 列表尾部一行提示 + 重试入口（成功后回到自动加载态）
@@ -675,7 +708,6 @@ struct DiscoverScreen: View {
                             }
                     }
                 }
-                .listStyle(.plain)
                 // v2.4.2：下拉刷新——用户可主动更新榜单，不必等启动静默刷新。
                 .refreshable { await loadCurrent() }
                 .scrollDismissesKeyboard(.immediately)

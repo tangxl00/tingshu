@@ -30,8 +30,7 @@ extension Album {
         else { heard[key, default: []].subtract(ids) }
         defaults.set(try? JSONEncoder().encode(heard), forKey: "finished_chapters")
     }
-    static func resume(_ position: Int64, since: Int64, now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> Int64 {
-        let defaults = UserDefaults.standard
+    static func resume(_ position: Int64, since: Int64, now: Int64 = Int64(Date().timeIntervalSince1970 * 1000), defaults: UserDefaults = .standard) -> Int64 {
         guard (defaults.object(forKey: "auto_rewind") as? Bool) != false, since > 0, now >= since else { return position }
         let elapsed = (now - since) / 1000
         guard elapsed >= 30 else { return position }
@@ -73,6 +72,16 @@ extension Album {
 
     static func rate(_ value: Float) -> String {
         value.formatted(.number.precision(.fractionLength(0...2))) + "×"
+    }
+
+    /// 优先核对原生章号与标题。跨端章号基数不同时仅接受唯一标题。
+    static func verifiedPosition(in list: [Chapter], index: Int, title: String) -> Int? {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        let matches = list.indices.filter { list[$0].title.trimmingCharacters(in: .whitespacesAndNewlines) == name }
+        if matches.count == 1 { return matches[0] }
+        let exact = matches.filter { list[$0].index == index }
+        return exact.count == 1 ? exact[0] : nil
     }
 
     static func matches(_ chapters: [Chapter], query: String) -> [Int] {

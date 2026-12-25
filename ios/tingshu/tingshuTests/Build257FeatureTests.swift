@@ -38,13 +38,16 @@ final class Build257FeatureTests: XCTestCase {
 
     func testAndroidCapsuleLabelsAreMutuallyExclusive() throws {
         let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
+        func compact(_ text: String) -> String {
+            text.replacingOccurrences(of: #"\s+"#, with: "", options: .regularExpression)
+        }
 
         // 悦听分类 / 非悦听分段：均在 setState 内先 clear 再只写当前项
         let ytBlock = "_manualLabels.clear();\n                                    _manualLabels['ytysxs-category'] = selectedName;"
-        XCTAssertTrue(and.contains(ytBlock),
+        XCTAssertTrue(compact(and).contains(compact(ytBlock)),
                       "Android 悦听分类须先 clear 再写当前项（互斥）")
         let segBlock = "_manualLabels.clear();\n                                      _manualLabels[groupId] = selectedName;"
-        XCTAssertTrue(and.contains(segBlock),
+        XCTAssertTrue(compact(and).contains(compact(segBlock)),
                       "Android 分段胶囊须先 clear 再写当前项（互斥）")
 
         // clear 共 3 处：切源 + 悦听写入 + 分段写入
@@ -52,7 +55,7 @@ final class Build257FeatureTests: XCTestCase {
                       "Android _manualLabels.clear() 共 3 处：切源 + 悦听写入 + 分段写入")
 
         // 推荐胶囊固定
-        XCTAssertTrue(and.contains("_capsuleChild(\n                                  '推荐',"),
+        XCTAssertTrue(compact(and).contains(compact("_capsuleChild(\n                                  '推荐',")),
                       "Android 推荐胶囊固定文案")
     }
 }

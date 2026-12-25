@@ -94,9 +94,9 @@ struct SourceManageScreen: View {
                     .foregroundStyle(.secondary)
             }
         case .ok(let ms):
-            Text("\(ms) ms")
+            Text(ms >= 2000 ? "较慢 · \(ms) ms" : "正常 · \(ms) ms")
                 .font(.caption)
-                .foregroundStyle(.green)
+                .foregroundStyle(ms >= 2000 ? Color.orange : Color.green)
         case .unavailable:
             Text("不可用")
                 .font(.caption)

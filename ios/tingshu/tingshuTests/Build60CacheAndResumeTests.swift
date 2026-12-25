@@ -20,7 +20,7 @@ final class Build60CacheAndResumeTests: XCTestCase {
         let code = Self.codeOnly(src)
         XCTAssertFalse(code.contains("if (_resolved == null || _playbackError != null)"),
                        "Android 暂停/继续不得再用 _resolved == null 判未加载——缓存章节点它恒为 null，会把暂停误判为重新装载并从头播放")
-        XCTAssertTrue(code.contains("final actuallyPlaying = _player.state.playing"),
+        XCTAssertTrue(code.contains("if (_player.state.playing) {"),
                       "Android togglePlayPause 须以播放器真实状态为准，避免 _isPlaying 与底层不同步")
         // 暂停立即落盘（对齐 iOS pause() 的 force 落历史）
         XCTAssertTrue(code.contains("await flushProgress();"),
@@ -86,16 +86,16 @@ final class Build60CacheAndResumeTests: XCTestCase {
 
     /// 按大括号配平提取函数体（用于缩小断言范围，避免误命中其它方法）。
     private static func functionBody(_ src: String, named name: String) -> String {
-        guard let range = src.range(of: name + "(") else { return "" }
-        guard let open = src[range.lowerBound...].firstIndex(of: "{") else { return "" }
-        var depth = 0
+        guard let range = src.range(of: "Future<void> " + name + "(") else { return "" }
+        guard let open = src[range.lowerBound...].range(of: "async {")?.upperBound else { return "" }
+        var depth = 1
         var i = open
         while i < src.endIndex {
             if src[i] == "{" { depth += 1 }
             if src[i] == "}" {
                 depth -= 1
                 if depth == 0 {
-                    return String(src[...i])
+                    return String(src[open...i])
                 }
             }
             i = src.index(after: i)

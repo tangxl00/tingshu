@@ -128,6 +128,8 @@ struct ShelfScreen: View {
         return await withCheckedContinuation { continuation in
             let monitor = NWPathMonitor()
             monitor.pathUpdateHandler = { path in
+                guard monitor.pathUpdateHandler != nil else { return }
+                monitor.pathUpdateHandler = nil
                 monitor.cancel()
                 continuation.resume(returning: path.status == .satisfied && path.usesInterfaceType(.wifi))
             }
@@ -184,7 +186,8 @@ struct ShelfScreen: View {
             if let recent = histories.first {
                 Section("继续收听") {
                     Button {
-                        if let pm = container?.playbackManager, pm.currentAlbum?.listeningKey == recent.toAlbum().listeningKey {
+                        if let pm = container?.playbackManager, pm.currentAlbum?.listeningKey == recent.toAlbum().listeningKey,
+                           pm.isPlaying || (pm.currentChapterTitle == recent.chapterTitle && abs(pm.currentPositionMs - recent.positionMs) < 5000) {
                             if !pm.isPlaying { pm.play() }
                             onOpenPlayer()
                         } else { resumeHistory(recent) }
@@ -214,6 +217,7 @@ struct ShelfScreen: View {
                     }
                 }
             }
+            HomeRecommendations()
             if !favorites.isEmpty {
                 updates
                 Section("最近收藏") {
@@ -455,8 +459,8 @@ struct ShelfScreen: View {
             // `startIdx:` 会按「章 index 值」再匹配一次——1 基源（tingyou / 听友FM）
             // 上位置 k-1 命中章号 k-1，恢复稳定早一章（跨端续播在主力源上不可用）。
             // 现走 `startArrayPosition:` 直接按位置装载，不做二次猜测。
-            case .fullQueue(let chapters, let startIdx):
-                guard chapters.indices.contains(startIdx), chapters[startIdx].title == h.chapterTitle else {
+            case .fullQueue(let chapters, _):
+                guard let startIdx = ListeningLibrary.verifiedPosition(in: chapters, index: h.chapterIdx, title: h.chapterTitle) else {
                     unavailable = true
                     return
                 }
@@ -465,7 +469,11 @@ struct ShelfScreen: View {
                     startArrayPosition: startIdx, startPosMs: ListeningLibrary.resume(h.positionMs, since: h.updatedAt)
                 )
             case .singleChapter(let chapter):
-                // 降级单章：数组只有一章，位置恒为 0（不再用历史章号去猜）
+                let key = PlayUri.build(src: h.src, albumId: h.albumId, chapterIdx: h.chapterIdx)
+                guard ChapterAudioCache.shared.cachedFileURL(forKey: key) != nil else {
+                    unavailable = true
+                    return
+                }
                 container?.playbackManager.playQueue(
                     album: album, chapters: [chapter],
                     startArrayPosition: 0, startPosMs: ListeningLibrary.resume(h.positionMs, since: h.updatedAt)

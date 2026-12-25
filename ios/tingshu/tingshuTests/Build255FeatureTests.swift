@@ -28,15 +28,18 @@ final class Build255FeatureTests: XCTestCase {
                       "iOS 切到悦听须默认落推荐榜")
 
         let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
-        XCTAssertTrue(and.contains("_source == SourceRegistry.ytysxs"),
+        func compact(_ text: String) -> String {
+            text.replacingOccurrences(of: #"\s+"#, with: "", options: .regularExpression)
+        }
+        XCTAssertTrue(compact(and).contains(compact("_source == SourceRegistry.ytysxs")),
                       "Android 须有悦听专属胶囊分支")
-        XCTAssertTrue(and.contains("_capsuleChild(\n                                  '推荐',"), "Android 须有推荐胶囊（固定文案）")
+        XCTAssertTrue(compact(and).contains(compact("_capsuleChild(\n                                  '推荐',")), "Android 须有推荐胶囊（固定文案）")
         // v2.5.6：分类胶囊文案跟随所选二级分类（默认「分类」）
-        XCTAssertTrue(and.contains("_manualLabels['ytysxs-category'] ?? '分类'"),
+        XCTAssertTrue(compact(and).contains(compact("_manualLabels['ytysxs-category'] ?? '分类'")),
                       "Android 分类胶囊须显示所选分类名")
-        XCTAssertTrue(and.contains("mainAxisAlignment: MainAxisAlignment.center"),
+        XCTAssertTrue(compact(and).contains(compact("mainAxisAlignment: MainAxisAlignment.center")),
                       "Android 胶囊行须居中")
-        XCTAssertTrue(and.contains("final isYtysxs = source == SourceRegistry.ytysxs;"),
+        XCTAssertTrue(compact(and).contains(compact("final isYtysxs = source == SourceRegistry.ytysxs;")),
                       "Android 切到悦听须默认落推荐榜")
     }
 

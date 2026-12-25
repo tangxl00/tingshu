@@ -55,7 +55,7 @@ final class AlbumChapterUITests: XCTestCase {
     func testAlbumScreenWiresThreeInteractions() throws {
         let src = try Self.albumSource()
         XCTAssertTrue(src.contains("album_chapter_done_"), "已听章节 ✓ 锚点缺失")
-        XCTAssertTrue(src.contains("已听 \\("), "目录已听计数缺失")
+        XCTAssertTrue(src.contains("已听完 \\("), "目录已听计数缺失")
         XCTAssertTrue(src.contains("chaptersReversed"), "正序/倒序状态缺失")
         XCTAssertTrue(src.contains("album_chapter_order_toggle"), "排序切换锚点缺失")
     }
@@ -65,7 +65,7 @@ final class AlbumChapterUITests: XCTestCase {
         let src = try Self.albumSource()
         XCTAssertTrue(src.contains("ForEach(displayedChapters)"), "展示必须用 displayedChapters")
         XCTAssertTrue(src.contains("startPlayback(ch)"), "点击必须仍按原章对象播放")
-        XCTAssertTrue(src.contains("chaptersReversed ? chapters.reversed() : chapters"),
+        XCTAssertTrue(src.contains("chaptersReversed ? Array(selected.reversed()) : selected"),
                       "displayedChapters 必须只改展示顺序")
         XCTAssertFalse(src.contains("playChapter(displayedChapters"), "不得把展示顺序写入播放路径")
     }

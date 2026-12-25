@@ -42,19 +42,20 @@ final class Build250FeatureTests: XCTestCase {
         XCTAssertTrue(and.contains("borderRadius: BorderRadius.circular(8)"))
         XCTAssertTrue(and.contains("Icons.expand_more"))
         XCTAssertTrue(and.contains("groups.asMap().entries.expand((entry) {"))
-        XCTAssertFalse(and.contains("SingleChildScrollView("))
+        let nav = try XCTUnwrap(and.components(separatedBy: "groups.asMap().entries.expand((entry) {").first)
+        XCTAssertFalse(nav.contains("SingleChildScrollView("))
     }
 
     func testVersionLanding250() throws {
         let yml = try Self.source("../../ios/tingshu/project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.6.3"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 132"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.7.0"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 133"))
         let plist = try Self.source("../../ios/tingshu/tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.6.3</string>"))
-        XCTAssertTrue(plist.contains("<string>132</string>"))
+        XCTAssertTrue(plist.contains("<string>2.7.0</string>"))
+        XCTAssertTrue(plist.contains("<string>133</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.6.3+81"))
+        XCTAssertTrue(pubspec.contains("version: 2.7.0+82"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.6.3'"))
+        XCTAssertTrue(meta.contains("version = '2.7.0'"))
     }
 }

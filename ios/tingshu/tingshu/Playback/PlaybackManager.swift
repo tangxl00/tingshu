@@ -464,6 +464,28 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     // Dictionary 并发写是未定义行为——统一经 NSLock 保护（只动容器，不改 seq 比对语义）。
     private let loaderLock = NSLock()
     private var timeObserver: Any?
+    @ObservationIgnored private var analysis: Task<Void, Never>?
+    @ObservationIgnored private var profile: ChapterProfile?
+    @ObservationIgnored private var cachedAudio: URL?
+    @ObservationIgnored private var fadeGain: Float = 1 {
+        didSet { player.volume = fadeGain * (profile?.gain ?? 1) }
+    }
+    func refreshAudioOptions() {
+        analysis?.cancel()
+        profile = nil
+        player.volume = fadeGain
+        let normalize = UserDefaults.standard.bool(forKey: "level_cached_audio")
+        let trim = UserDefaults.standard.bool(forKey: "trim_cached_silence")
+        guard let url = cachedAudio, normalize || trim else { return }
+        analysis = Task.detached(priority: .utility) { [weak self] in
+            guard let result = try? ChapterProfile.measure(url, normalize: normalize, trim: trim) else { return }
+            await MainActor.run { [weak self] in
+                guard let self, !Task.isCancelled, self.cachedAudio == url else { return }
+                self.profile = result
+                self.player.volume = result.gain * self.fadeGain
+            }
+        }
+    }
     private var itemObserver: NSKeyValueObservation?
     private var statusObserver: NSKeyValueObservation?
     private var _speed: Float = 1.0
@@ -1094,6 +1116,10 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
             // 防御：NaN/Inf 拍直接跳过，位置保持上一拍值，等条目就绪后恢复。
             guard time.seconds.isFinite else { return }
             self.currentPositionMs = Int64(time.seconds * 1000)
+            if self.isPlaying, let target = self.profile?.skipTarget(at: self.currentPositionMs) {
+                self.seek(to: target)
+                return
+            }
             self.updateNowPlaying()
             self.checkOutroSkip()
             self.recordHistory() // Bug 2：进度节流落库（~5s 一次）
@@ -1418,6 +1444,8 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
             }
         }
         player.replaceCurrentItem(with: item)
+        cachedAudio = cachedFile
+        refreshAudioOptions()
         // build 25（对齐安卓 v1.3.0 item 8 applyIntroSkip）：新章起播应用片头跳过秒数；
         // 恢复播放（startPosMs > 0）保留用户上次进度，不被片头跳过覆盖。
         let albumSource = currentAlbum?.source ?? "tingyou"
@@ -2199,7 +2227,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         sleepTimer?.invalidate()
         fadeTimer?.invalidate()
         fadeTimer = nil
-        player.volume = 1.0
+        fadeGain = 1.0
         sleepConfig = config
         sleepDeadline = nil
         if config.mode != .off, currentChapters.indices.contains(currentChapterIdx) {
@@ -2220,7 +2248,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                 self.fadeTimer = Timer.scheduledTimer(withTimeInterval: Self.fadeOutSeconds / Double(steps), repeats: true) { [weak self] t in
                     guard let self else { t.invalidate(); return }
                     i += 1
-                    self.player.volume = Self.fadeVolume(elapsed: Double(i) * Self.fadeOutSeconds / Double(steps))
+                    self.fadeGain = Self.fadeVolume(elapsed: Double(i) * Self.fadeOutSeconds / Double(steps))
                     if i >= steps { t.invalidate(); self.fadeTimer = nil }
                 }
             }
@@ -2253,7 +2281,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     private func finishSleepTimer() {
         sleepDeadline = nil
         fadeTimer?.invalidate(); fadeTimer = nil
-        player.volume = 1.0
+        fadeGain = 1.0
         pause()
         sleepConfig.mode = .off
     }
@@ -2694,6 +2722,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     }
 
     deinit {
+        analysis?.cancel()
         if let obs = timeObserver { player.removeTimeObserver(obs) }
         // build 56 · P1-B（四轮 CI 0.000s 进程崩溃根因修复）：deinit 不再调 pause()。
         // pause() 末行无条件 recordHistory(force: true)，PM 处于「已装载专辑 + 非抑制态」

@@ -214,19 +214,19 @@ struct ContentView: View {
         // build 54 · 需求 c：启动恢复同样 silentWrite——恢复是「读取历史」而非「产生进度」，
         // 若照写会把本书 updatedAt 顶成「现在」，覆盖用户上次真实收听的位置，
         // 下次打开书就会定位到本次装载点而非上次收听点。用户真点播放才落历史。
-        case .fullQueue(let chapters, let startIdx):
-            guard chapters.indices.contains(startIdx),
-                  chapters[startIdx].title == latest.chapterTitle else { return }
+        case .fullQueue(let chapters, _):
+            guard let startIdx = ListeningLibrary.verifiedPosition(in: chapters, index: latest.chapterIdx, title: latest.chapterTitle) else { return }
             container.playbackManager.prepareQueue(
                 album: album, chapters: chapters,
-                start: .arrayPosition(startIdx), startPosMs: latest.positionMs,
+                start: .arrayPosition(startIdx), startPosMs: ListeningLibrary.resume(latest.positionMs, since: latest.updatedAt),
                 silentWrite: true
             )
         case .singleChapter(let chapter):
-            // 降级单章：数组只有一章，位置恒为 0
+            let key = PlayUri.build(src: latest.src, albumId: latest.albumId, chapterIdx: latest.chapterIdx)
+            guard ChapterAudioCache.shared.cachedFileURL(forKey: key) != nil else { return }
             container.playbackManager.prepareQueue(
                 album: album, chapters: [chapter],
-                start: .arrayPosition(0), startPosMs: latest.positionMs,
+                start: .arrayPosition(0), startPosMs: ListeningLibrary.resume(latest.positionMs, since: latest.updatedAt),
                 silentWrite: true
             )
         }

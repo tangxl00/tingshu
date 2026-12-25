@@ -14,6 +14,7 @@ struct PlayerScreen: View {
     }
 
     @AppStorage("seek_step") private var step = 15
+    @State private var coverTint = Color.accentColor
     @State private var night = false
     @State private var alternatives = false
     @State private var activeSheet: PlayerSheet?
@@ -47,9 +48,39 @@ struct PlayerScreen: View {
                     }
                 }
             } label: {
-                Label("书签", systemImage: "bookmark")
+                VStack(spacing: 3) {
+                    Image(systemName: "bookmark").font(.title2)
+                    Text("书签").font(.footnote)
+                }.frame(minWidth: 48, minHeight: 48)
             }
         }
+    }
+
+    private var tools: some View {
+        HStack(spacing: 8) {
+            Button { activeSheet = .chapters } label: {
+                VStack(spacing: 3) {
+                    Image(systemName: "list.bullet").font(.title2)
+                    Text("章节").font(.footnote)
+                }.frame(minWidth: 48, minHeight: 48)
+            }
+            Spacer()
+            bookmarks
+            Spacer()
+            Button { activeSheet = .sleepTimer } label: {
+                VStack(spacing: 3) {
+                    Image(systemName: "moon.fill").font(.title2)
+                    if let pm { SleepReadout(pm: pm).font(.footnote) }
+                }.frame(minWidth: 48, minHeight: 48)
+            }
+            Spacer()
+            Button { activeSheet = .speed } label: {
+                VStack(spacing: 3) {
+                    Text(ListeningLibrary.rate(pm?.speed ?? 1.0)).font(.headline).monospacedDigit()
+                    Text("倍速").font(.footnote)
+                }.frame(minWidth: 48, minHeight: 48)
+            }
+        }.buttonStyle(.pressable).foregroundStyle(.secondary).padding(.horizontal, 18)
     }
 
     var body: some View {
@@ -59,7 +90,7 @@ struct PlayerScreen: View {
                 VStack(spacing: 14) {
                     CoverImage(url: pm?.coverUrl,
                                size: Self.coverSize(availableHeight: geo.size.height),
-                               source: pm?.currentAlbum?.source)
+                               source: pm?.currentAlbum?.source, tint: $coverTint)
 
                     if let pm {
                         ListeningActions(pm: pm, night: $night, alternatives: $alternatives)
@@ -129,15 +160,15 @@ struct PlayerScreen: View {
                     .padding(.horizontal)
 
                     // 播放器控制行 5 键：上/下章分列两端，15 秒后退/前进置于中间。
-                    HStack(spacing: geo.size.width < 360 ? 10 : 20) {
+                    HStack(spacing: max(4, min(20, (geo.size.width - 270) / 4))) {
                         Button { pm?.previousChapter() } label: {
-                            Image(systemName: "backward.end.fill").font(.title)
+                            Image(systemName: "backward.end.fill").font(.title).frame(width: 44, height: 44)
                         }
                         .accessibilityLabel("上一章")
                         .accessibilityIdentifier("player_previous_chapter")
                         Button { pm?.seekRelative(-Int64(step * 1000)) } label: {
                             Image(systemName: "gobackward").font(.system(size: 30))
-                                .overlay(Text("\(step)").font(.caption2.bold()))
+                                .overlay(Text("\(step)").font(.caption2.bold())).frame(width: 44, height: 44)
                         }
                         .accessibilityLabel("后退\(step)秒")
                         .accessibilityIdentifier("player_seek_back_15")
@@ -154,70 +185,26 @@ struct PlayerScreen: View {
                         .onLongPressGesture(minimumDuration: 0.3, perform: { pm?.temporaryRate(true) }, onPressingChanged: { if !$0 { pm?.temporaryRate(false) } })
                         Button { pm?.seekRelative(Int64(step * 1000)) } label: {
                             Image(systemName: "goforward").font(.system(size: 30))
-                                .overlay(Text("\(step)").font(.caption2.bold()))
+                                .overlay(Text("\(step)").font(.caption2.bold())).frame(width: 44, height: 44)
                         }
                         .accessibilityLabel("前进\(step)秒")
                         .accessibilityIdentifier("player_seek_forward_15")
                         Button { pm?.nextChapter() } label: {
-                            Image(systemName: "forward.end.fill").font(.title)
+                            Image(systemName: "forward.end.fill").font(.title).frame(width: 44, height: 44)
                         }
                         .accessibilityLabel("下一章")
                         .accessibilityIdentifier("player_next_chapter")
                     }
                     .foregroundStyle(.primary)
 
-                    // 播放器页面调整：倍速入口统一收到底部一行。
-                    HStack(spacing: 22) {
-                        Button { activeSheet = .chapters } label: {
-                            VStack(spacing: 2) {
-                                Image(systemName: "list.bullet").font(.title2)
-                                Text("章节").font(.caption)
-                            }
-                        }
-                        .buttonStyle(.pressable)
-                        Button { activeSheet = .sleepTimer } label: {
-                            VStack(spacing: 2) {
-                                Image(systemName: "moon.fill").font(.title2)
-                                if let pm { SleepReadout(pm: pm).font(.caption) }
-                            }
-                        }
-                        .buttonStyle(.pressable)
-                        // Bug 2：收藏真实落库（原为本地 @State 切换，重启即失）
-                        Button { toggleFavorite() } label: {
-                            VStack(spacing: 2) {
-                                Image(systemName: isFavorite ? "heart.fill" : "heart").font(.title2)
-                                    .foregroundStyle(isFavorite ? Color.pink : Color.secondary)
-                                Text("收藏").font(.caption)
-                            }
-                        }
-                        .buttonStyle(.pressable)
-                        // 播放器页面调整：倍速下移，与章节/定时置于同一行（第 4 位）
-
-                        Button { activeSheet = .speed } label: {
-                            VStack(spacing: 2) {
-                                Text(ListeningLibrary.rate(pm?.speed ?? 1.0))
-                                    .font(.caption).monospacedDigit()
-                                Text("倍速").font(.caption)
-                            }
-                        }
-                        .buttonStyle(.pressable)
-                        Button { activeSheet = .settings } label: {
-                            VStack(spacing: 2) {
-                                Image(systemName: "gearshape").font(.title2)
-                                Text("跳过").font(.caption)
-                            }
-                        }
-                        .buttonStyle(.pressable)
-                    }
-                    .foregroundStyle(.secondary)
-
+                    tools
                     // v2.0.0：底部只留少量弹性，上方 Spacer 吸收剩余高度
                     Spacer(minLength: 0)
                         .frame(maxHeight: 36)
                 }
                 .frame(width: geo.size.width).frame(minHeight: geo.size.height)
                 }
-                .background(LinearGradient(colors: [Color.accentColor.opacity(0.12), Color(.systemBackground)], startPoint: .top, endPoint: .center))
+                .background(LinearGradient(colors: [coverTint.opacity(0.24), Color(.systemBackground)], startPoint: .top, endPoint: .center))
             }
             .fullScreenCover(isPresented: $night) { if let pm { BedtimeView(pm: pm) } }
             .sheet(isPresented: $alternatives) { if let pm { EditionPicker(pm: pm) } }
@@ -232,7 +219,16 @@ struct PlayerScreen: View {
                 UsageTracker.shared.recordPlayFailure(code)
             }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { bookmarks }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { toggleFavorite() } label: {
+                        Image(systemName: isFavorite ? "heart.fill" : "heart")
+                            .foregroundStyle(isFavorite ? Color.pink : Color.secondary)
+                    }.accessibilityLabel(isFavorite ? "取消收藏" : "收藏")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { activeSheet = .settings } label: { Image(systemName: "slider.horizontal.3") }
+                        .accessibilityLabel("播放设置与片头片尾")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") { dismiss() }
                 }

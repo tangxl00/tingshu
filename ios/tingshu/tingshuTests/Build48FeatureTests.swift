@@ -24,7 +24,8 @@ final class Build48FeatureTests: XCTestCase {
     func testDiscoverCategoryBarAlwaysVisible() throws {
         let src = Self.codeOnly(try Self.loadSource("tingshu/UI/Discover/DiscoverScreen.swift"))
         // 折叠面板与入口按钮形态消失
-        XCTAssertFalse(src.contains("DisclosureGroup"),
+        let library = try XCTUnwrap(src.components(separatedBy: "private var libraryContent: some View").dropFirst().first)
+        XCTAssertFalse(library.contains("DisclosureGroup"),
                        "分类折叠面板必须已删除（build 48 需求 2）")
         XCTAssertFalse(src.contains("categoryExpanded"),
                        "categoryExpanded 展开态必须已删除（build 48 需求 2）")

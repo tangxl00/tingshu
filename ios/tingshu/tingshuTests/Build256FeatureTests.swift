@@ -45,29 +45,32 @@ final class Build256FeatureTests: XCTestCase {
 
     func testAndroidCapsuleLabelFollowsManualCategory() throws {
         let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
+        func compact(_ text: String) -> String {
+            text.replacingOccurrences(of: #"\s+"#, with: "", options: .regularExpression)
+        }
 
         // 状态字典 + 切源/回推荐重置
-        XCTAssertTrue(and.contains("final Map<String, String> _manualLabels = <String, String>{};"),
+        XCTAssertTrue(compact(and).contains(compact("final Map<String, String> _manualLabels = <String, String>{};")),
                       "Android 须有 _manualLabels 状态")
-        XCTAssertTrue(and.contains("_manualLabels.clear()"),
+        XCTAssertTrue(compact(and).contains(compact("_manualLabels.clear()")),
                       "Android 切源须清空 _manualLabels")
-        XCTAssertTrue(and.contains("_manualLabels.remove('ytysxs-category')"),
+        XCTAssertTrue(compact(and).contains(compact("_manualLabels.remove('ytysxs-category')")),
                       "Android 回推荐须清空分类胶囊文案")
 
         // 非悦听分段胶囊：默认段名，选中后显示分类名，且写入字典
-        XCTAssertTrue(and.contains("_manualLabels[groupId] ?? g.name"),
+        XCTAssertTrue(compact(and).contains(compact("_manualLabels[groupId] ?? g.name")),
                       "Android 分段胶囊默认段名、选中后显示分类名")
-        XCTAssertTrue(and.contains("_manualLabels[groupId] = selectedName"),
+        XCTAssertTrue(compact(and).contains(compact("_manualLabels[groupId] = selectedName")),
                       "Android 分段胶囊选中时须记录分类名")
 
         // 悦听分类胶囊：文案跟随 + 写入字典
-        XCTAssertTrue(and.contains("_manualLabels['ytysxs-category'] ?? '分类'"),
+        XCTAssertTrue(compact(and).contains(compact("_manualLabels['ytysxs-category'] ?? '分类'")),
                       "Android 悦听分类胶囊须显示所选分类名")
-        XCTAssertTrue(and.contains("_manualLabels['ytysxs-category'] = selectedName"),
+        XCTAssertTrue(compact(and).contains(compact("_manualLabels['ytysxs-category'] = selectedName")),
                       "Android 悦听分类选中时须记录分类名")
 
         // 推荐胶囊文案固定
-        XCTAssertTrue(and.contains("_capsuleChild(\n                                  '推荐',"),
+        XCTAssertTrue(compact(and).contains(compact("_capsuleChild(\n                                  '推荐',")),
                       "Android 推荐胶囊须固定文案")
     }
 
