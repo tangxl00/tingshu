@@ -8,7 +8,9 @@ import 'widgets.dart';
 import 'shelf_updates.dart';
 
 class ShelfScreen extends StatefulWidget {
-  const ShelfScreen({super.key});
+  const ShelfScreen({super.key, this.active = true});
+
+  final bool active;
 
   @override
   State<ShelfScreen> createState() => _ShelfScreenState();
@@ -19,6 +21,12 @@ class _ShelfScreenState extends State<ShelfScreen> {
   bool showUpdates = false;
   bool saving = false;
   bool get selecting => selected.isNotEmpty;
+
+  @override
+  void didUpdateWidget(covariant ShelfScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.active) selected.clear();
+  }
 
   void _finishSelection() => setState(selected.clear);
 
@@ -94,7 +102,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
         ],
       ),
     );
-    if (!mounted || confirmed != true) return;
+    if (!mounted || !widget.active || confirmed != true) return;
     setState(() {
       saving = true;
       selected.clear();
@@ -241,7 +249,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
         if (value == 'existing') _showImportedBooks();
       },
       itemBuilder: (_) => [
-        CheckedPopupMenuItem(
+        CheckedPopupMenuItem<String>(
           value: 'updates',
           checked: showUpdates,
           enabled: store.favorites.isNotEmpty,

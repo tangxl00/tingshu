@@ -333,7 +333,9 @@ void main() {
     for (final label in ['本地导入', '在线导入', '外部导入', '导入书籍', '分组与筛选', '排序']) {
       expect(find.text(label), findsNothing);
     }
-    await t.tap(find.text('收藏追更'));
+    final menuRow = find.widgetWithText(CheckedPopupMenuItem<String>, '收藏追更');
+    expect(menuRow, findsOneWidget);
+    await t.tap(menuRow);
     await t.pumpAndSettle();
     expect(find.text('检查更新'), findsOneWidget);
     expect(find.text('甲卷'), findsOneWidget);
@@ -373,6 +375,20 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(BookGrid), findsOneWidget);
     expect(store.flag('shelf_by_name'), isFalse);
+  });
+  testWidgets('切换底部页面时取消书架选择，回到书架不会误删', (t) async {
+    await store.addFavorite(a);
+    await t.pumpWidget(view(const ShelfScreen()));
+    await t.pumpAndSettle();
+    await t.longPress(find.text('甲卷'));
+    await t.pumpAndSettle();
+    expect(find.text('删除'), findsOneWidget);
+    await t.pumpWidget(view(const ShelfScreen(active: false)));
+    await t.pumpWidget(view(const ShelfScreen()));
+    await t.pumpAndSettle();
+    expect(find.text('删除'), findsNothing);
+    expect(find.text('管理'), findsOneWidget);
+    expect(store.isFavorite(a.key), isTrue);
   });
   testWidgets('大字号两列书籍卡片保留方形封面且不溢出', (t) async {
     t.view.physicalSize = const Size(320, 640);
