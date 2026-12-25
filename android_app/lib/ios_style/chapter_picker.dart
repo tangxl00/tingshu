@@ -37,7 +37,7 @@ class _ChapterPickerState extends State<ChapterPicker> {
   late List<int> result = matchChapters(widget.list, '');
   int? block, rangeStart;
   bool reverse = false;
-  double extent = 70;
+  late SliverGridDelegateWithFixedCrossAxisCount grid;
   @override
   void initState() {
     super.initState();
@@ -55,8 +55,11 @@ class _ChapterPickerState extends State<ChapterPicker> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !scroll.hasClients) return;
       final pos = result.indexOf(widget.index);
-      final offset =
-          pos * extent - (scroll.position.viewportDimension - extent) / 2;
+      if (pos < 0) return;
+      final extent = grid.mainAxisExtent!;
+      final row = pos ~/ grid.crossAxisCount;
+      final offset = row * (extent + grid.mainAxisSpacing) -
+          (scroll.position.viewportDimension - extent) / 2;
       scroll.jumpTo(
         offset.clamp(0.0, scroll.position.maxScrollExtent).toDouble(),
       );
@@ -79,7 +82,7 @@ class _ChapterPickerState extends State<ChapterPicker> {
     final store = context.watch<LocalStore>();
     final done = store.finished(widget.book);
     final media = MediaQuery.of(context);
-    extent = 40 + media.textScaler.scale(30);
+    grid = ChapterTile.grid(context);
     return Padding(
       padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
       child: FractionallySizedBox(
@@ -173,38 +176,17 @@ class _ChapterPickerState extends State<ChapterPicker> {
               Expanded(
                 child: result.isEmpty
                     ? const Center(child: Text('没有符合的章节'))
-                    : ListView.builder(
+                    : GridView.builder(
                         controller: scroll,
-                        itemExtent: extent,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        gridDelegate: grid,
                         itemCount: result.length,
                         itemBuilder: (_, i) {
                           final n = result[i], c = widget.list[n];
                           final heard = done.contains('${c.chapterId}');
-                          return ListTile(
-                            selected: n == widget.index,
-                            leading: Text('${n + 1}'),
-                            title: Text(
-                              c.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: c.durationSec == null
-                                ? null
-                                : Text(formatDuration(c.durationSec!)),
-                            trailing: IconButton(
-                              tooltip: heard ? '标为未听' : '标为已听',
-                              onPressed: () => store.mark(widget.book, [
-                                c.chapterId,
-                              ], !heard),
-                              icon: Icon(
-                                heard
-                                    ? Icons.check_circle
-                                    : n == widget.index
-                                    ? Icons.volume_up
-                                    : Icons.circle_outlined,
-                                size: 20,
-                              ),
-                            ),
+                          return ChapterTile(
+                            chapter: c, ordinal: n + 1, current: n == widget.index, heard: heard,
+                            onMark: () => store.mark(widget.book, [c.chapterId], !heard),
                             onLongPress: () => setState(() => rangeStart = n),
                             onTap: () async {
                               final start = rangeStart;

@@ -131,8 +131,8 @@ final class Build50FeatureTests: XCTestCase {
         let plist = try Self.loadSource("tingshu/Info.plist")
         XCTAssertTrue(plist.contains("<string>134</string>"),
                       "Info.plist CFBundleVersion 必须为 120")
-        XCTAssertTrue(plist.contains("<string>2.7.0</string>"),
-                      "Info.plist CFBundleShortVersionString 维持 2.7.0")
+        XCTAssertTrue(plist.contains("<string>2.7.1</string>"),
+                      "Info.plist CFBundleShortVersionString 维持 2.7.1")
     }
 
     /// v2.0.4 守卫：发现页音源下拉须包含悦听——v2.0.2 虽接通了

@@ -23,7 +23,8 @@ struct EditionPicker: View {
     @State private var busy = false
     var body: some View {
         NavigationStack {
-            List {
+            ScrollView {
+                VStack(spacing: 12) {
                 Text("原章节 · \(pm.currentChapterTitle)")
                 if let book = chosen, chapters.indices.contains(selected) {
                     Text("\(book.title) · \(book.teller ?? "主播未知")")
@@ -33,9 +34,15 @@ struct EditionPicker: View {
                         Button("沿用原时间点（不同录制可能有偏差）") { play(book, offset: pm.currentPositionMs) }
                     }
                     Button("返回其他版本") { chosen = nil }
-                    Section("手动选章") {
+                    Text("手动选章").font(.headline)
+                    ChapterGrid {
                         ForEach(chapters.indices, id: \.self) { n in
-                            Button(chapters[n].title) { selected = n }
+                            Button { selected = n } label: {
+                                Text(chapters[n].title).lineLimit(2, reservesSpace: true)
+                                    .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                                    .background(n == selected ? Color.accentColor.opacity(0.12) : Color(.secondarySystemBackground),
+                                                in: RoundedRectangle(cornerRadius: 10))
+                            }
                         }
                     }
                 } else {
@@ -47,6 +54,7 @@ struct EditionPicker: View {
                         }
                     }
                 }
+                }.padding()
             }
             .navigationTitle("换源续听")
             .toolbar { Button("关闭") { dismiss() } }

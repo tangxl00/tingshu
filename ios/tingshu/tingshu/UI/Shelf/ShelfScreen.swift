@@ -530,27 +530,6 @@ struct OnlineImportSheet: View {
     }
 }
 
-struct HistoryRow: View {
-    let history: HistoryModel
-    var body: some View {
-        HStack(spacing: 12) {
-            CoverImage(url: history.coverUrl, size: 60, source: history.src)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(history.albumTitle).lineLimit(1).font(.subheadline)
-                Text("\(history.chapterTitle)").lineLimit(1).font(.caption).foregroundStyle(.secondary)
-                Text(progressText).font(.caption2).foregroundStyle(.secondary)
-            }
-            Spacer()
-        }
-        .padding(.vertical, 4)
-    }
-
-    var progressText: String {
-        let pct = history.durationMs > 0 ? Int(Double(history.positionMs) / Double(history.durationMs) * 100) : 0
-        return "\(history.chapterProgressText) · 本章已播 \(pct)%"
-    }
-}
-
 struct HistoryGridItem: View {
     let history: HistoryModel
     var body: some View {
@@ -559,7 +538,8 @@ struct HistoryGridItem: View {
                 GeometryReader { geo in CoverImage(url: history.coverUrl, size: geo.size.width, source: history.src) }
             }
             Text(history.albumTitle).lineLimit(1).font(.caption)
-            Text("\(history.chapterTitle)").lineLimit(1).font(.caption2).foregroundStyle(.secondary)
+            Text(history.chapterTitle).lineLimit(1).font(.caption2).foregroundStyle(.secondary)
+            Text(history.chapterProgressText).lineLimit(1).font(.caption2).foregroundStyle(.secondary)
         }
     }
 }
@@ -570,37 +550,6 @@ private func completedText(_ favorite: FavoriteModel) -> String? {
     let count = ListeningLibrary.shared.completed(key).count
     guard count > 0 else { return nil }
     return total >= count ? "已听完 \(count)/\(total) 章" : "已听完 \(count) 章"
-}
-
-struct FavoriteRow: View {
-    let favorite: FavoriteModel
-    /// build 28 · 关联的播放历史（按 src+albumId 匹配），nil 表示未听过。
-    let history: HistoryModel?
-
-    var body: some View {
-        HStack(spacing: 12) {
-            CoverImage(url: favorite.coverUrl, size: 60, source: favorite.src)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(favorite.title).lineLimit(1).font(.subheadline)
-                if let author = favorite.author {
-                    Text(author).lineLimit(1).font(.caption).foregroundStyle(.secondary)
-                }
-                // build 28 · 收藏进度：对齐 HistoryRow caption 风格
-                Text(progressCaption).lineLimit(1).font(.caption2).foregroundStyle(.secondary)
-                if let label = completedText(favorite) {
-                    Text(label).font(.caption2).foregroundStyle(Color.accentColor)
-                }
-            }
-            Spacer()
-        }
-        .padding(.vertical, 4)
-    }
-
-    private var progressCaption: String {
-        guard let h = history else { return "未开始" }
-        let pct = h.durationMs > 0 ? Int(Double(h.positionMs) / Double(h.durationMs) * 100) : 0
-        return "\(h.chapterProgressText) · 本章已播 \(pct)%"
-    }
 }
 
 struct FavoriteGridItem: View {

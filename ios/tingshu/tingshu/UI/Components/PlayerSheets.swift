@@ -164,14 +164,14 @@ struct PlayerSettingsSheet: View {
                 }
                 if let album = container?.playbackManager.currentAlbum {
                     Section("片头/片尾跳过 · " + album.title) {
-                    SkipSliderRow(label: "片头跳过", valueSec: introSec, onValueChangeFinished: onIntroChange)
-                    SkipSliderRow(label: "片尾跳过", valueSec: outroSec, onValueChangeFinished: onOutroChange)
-                }
+                        SkipSliderRow(label: "片头跳过", valueSec: introSec, onValueChangeFinished: onIntroChange)
+                        SkipSliderRow(label: "片尾跳过", valueSec: outroSec, onValueChangeFinished: onOutroChange)
+                    }
                     Section {
-                    Text("片头跳过：新章自动跳转到指定秒数；片尾跳过：播放到剩余时长时自动切下一章。\n（对本书生效，恢复播放时保留上次进度）")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                        Text("片头跳过：新章自动跳转到指定秒数；片尾跳过：播放到剩余时长时自动切下一章。\n（对本书生效，恢复播放时保留上次进度）")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 } else {
                     Text("开始播放后，可单独设置本书片头和片尾。").font(.caption)
                 }

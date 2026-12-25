@@ -649,12 +649,14 @@ class _MineScreenState extends State<MineScreen> {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: GridView.count(
+            child: GridView(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: MediaQuery.textScalerOf(context).scale(14) > 21 ? 2 : 3,
-              mainAxisExtent: 64 + MediaQuery.textScalerOf(context).scale(38),
-              crossAxisSpacing: 8, mainAxisSpacing: 8,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: MediaQuery.textScalerOf(context).scale(14) > 21 ? 2 : 3,
+                mainAxisExtent: 64 + MediaQuery.textScalerOf(context).scale(38),
+                crossAxisSpacing: 8, mainAxisSpacing: 8,
+              ),
               children: [
                 _tile('播放器设置', Icons.tune, () => showPlayerSettings(context)),
                 _tile('启动页面', Icons.grid_view, () => _pickTab(store), detail: _tabs[store.startup]),
@@ -671,69 +673,32 @@ class _MineScreenState extends State<MineScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Text('关于', style: Theme.of(context).textTheme.labelLarge),
           ),
-          ListTile(
-            leading: const Icon(Icons.feedback),
-            title: const Text('建议反馈'),
-            subtitle: const Text('想法与问题，欢迎反馈'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _openFeedback(context),
-          ),
-          if (!const bool.fromEnvironment('TINGSHU_PREVIEW')) ListTile(
-            leading: Icon(Icons.system_update_alt_rounded,
-                color: Theme.of(context).colorScheme.primary),
-            title: Row(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: GridView(
+              shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: const bool.fromEnvironment('TINGSHU_PREVIEW') ? 2 : 3,
+                mainAxisExtent: 64 + MediaQuery.textScalerOf(context).scale(38),
+                crossAxisSpacing: 8, mainAxisSpacing: 8,
+              ),
               children: [
-                Text(_checking ? '正在检查…' : '检查更新'),
-                if (_hasNewerVersion)
-                  Container(
-                    margin: const EdgeInsets.only(left: 8),
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFF4D4F),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text('有更新',
-                        style: TextStyle(color: Colors.white, fontSize: 11)),
-                  ),
+                Tooltip(message: '想法与问题，欢迎反馈',
+                  child: _tile('建议反馈', Icons.feedback, () => _openFeedback(context))),
+                if (!const bool.fromEnvironment('TINGSHU_PREVIEW'))
+                  _tile(_checking ? '正在检查…' : '检查更新', Icons.system_update_alt_rounded, () {
+                    if (_checking) return;
+                    if (_updatePanelOpen && _updateResult != null) {
+                      setState(() => _updatePanelOpen = false);
+                    } else {
+                      _checkUpdate(context);
+                    }
+                  }, detail: _hasNewerVersion ? '有更新' : '当前 v${AppMeta.version}'),
+                _tile('免责声明', Icons.gavel, () => _open(const DisclaimerScreen())),
               ],
             ),
-            subtitle: Text(
-              '当前 v${AppMeta.version}',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-            ),
-            trailing: _checking
-                ? SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Theme.of(context).colorScheme.primary),
-                  )
-                : Icon(_updatePanelOpen
-                    ? Icons.expand_less
-                    : Icons.chevron_right),
-            onTap: () {
-              // 已展开时点行收起；否则触发检查（读书：点击检查后展开面板）。
-              if (_updatePanelOpen && _updateResult != null) {
-                setState(() => _updatePanelOpen = false);
-              } else {
-                _checkUpdate(context);
-              }
-            },
           ),
           if (_updatePanelOpen) _updatePanel(context),
-          ListTile(
-            leading: const Icon(Icons.gavel),
-            title: const Text('免责声明'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const DisclaimerScreen(),
-              ),
-            ),
-          ),
         ],
       ),
     );

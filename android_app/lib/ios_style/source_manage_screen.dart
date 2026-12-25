@@ -143,11 +143,13 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
           // 否则授权码解锁后这里仍永久隐藏喜马拉雅/蜻蜓FM（与 iOS visible() 对齐）。
           Padding(
             padding: const EdgeInsets.all(12),
-            child: GridView.count(
+            child: GridView(
               shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: MediaQuery.sizeOf(context).width >= 600 ? 3 : 2,
-              crossAxisSpacing: 10, mainAxisSpacing: 10,
-              mainAxisExtent: 75 + MediaQuery.textScalerOf(context).scale(108),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: MediaQuery.sizeOf(context).width >= 600 ? 3 : 2,
+                crossAxisSpacing: 10, mainAxisSpacing: 10,
+                mainAxisExtent: 75 + MediaQuery.textScalerOf(context).scale(108),
+              ),
               children: [
           for (final row in _rows.where(
               (r) => SourceRegistry.visible([r.id]).contains(r.id)))

@@ -862,29 +862,3 @@ struct EditionGroup: Identifiable {
         return result
     }
 }
-
-struct AlbumRow: View {
-    let album: Album
-    var body: some View {
-        HStack(spacing: 12) {
-            CoverImage(url: album.coverUrl, size: 70, source: album.source)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(album.title).lineLimit(2).font(.subheadline)
-                if let author = album.author {
-                    Text(author).lineLimit(1).font(.caption).foregroundStyle(.secondary)
-                }
-                Text([SourceRegistry.displayName(src: album.source), album.teller ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .lineLimit(1).font(.caption).foregroundStyle(.secondary)
-                if let count = album.chapterCount {
-                    Text("\(count)集").font(.caption2).foregroundStyle(.secondary)
-                }
-                // v2.5.5：悦听热度榜显示站点浏览量。
-                if album.source == SourceRegistry.YTYSXS, let views = album.playCount, views > 0 {
-                    Text("\(views)次浏览").font(.caption2).foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-        }
-        .padding(.vertical, 4)
-    }
-}

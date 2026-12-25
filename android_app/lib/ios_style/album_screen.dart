@@ -359,7 +359,10 @@ class _AlbumScreenState extends State<AlbumScreen> {
               ],
             ),
             if (!_loading && _error == null)
-              SliverList.builder(
+              SliverPadding(
+                padding: const EdgeInsets.all(12),
+                sliver: SliverGrid.builder(
+                gridDelegate: ChapterTile.grid(context),
                 itemCount: _chapters.length,
                 itemBuilder: (_, i) {
                   final n = _reversed ? _chapters.length - 1 - i : i;
@@ -368,23 +371,9 @@ class _AlbumScreenState extends State<AlbumScreen> {
                       ? n == _resumeArrayPosition
                       : c.chapterId == active;
                   final heard = done.contains('${c.chapterId}');
-                  return ListTile(
+                  return ChapterTile(
                     key: ValueKey('album_chapter_row_${c.index}'),
-                    selected: current,
-                    leading: Text('${n + 1}'),
-                    title: Text(
-                      c.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: c.durationSec == null
-                        ? null
-                        : Text(formatDuration(c.durationSec!)),
-                    trailing: current
-                        ? const Icon(Icons.volume_up)
-                        : heard
-                        ? const Icon(Icons.check)
-                        : null,
+                    chapter: c, ordinal: n + 1, current: current, heard: heard,
                     onTap: () => _play(n),
                     onLongPress: () async {
                       final range = await showModalBottomSheet<bool>(
@@ -417,7 +406,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                     },
                   );
                 },
-              ),
+              )),
             SliverList.list(
               children: [
                 // v2.0.10：相关推荐（本地匹配，与 iOS 对等）
@@ -429,27 +418,19 @@ class _AlbumScreenState extends State<AlbumScreen> {
                       style: TextStyle(fontWeight: FontWeight.w500),
                     ),
                   ),
-                  for (final r in related)
-                    ListTile(
-                      leading: const Icon(Icons.book_outlined),
-                      title: Text(
-                        r.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: r.author == null
-                          ? null
-                          : Text(
-                              r.author!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => AlbumScreen(album: r.toAlbum()),
+                  BookGrid(
+                    embedded: true,
+                    itemCount: related.length,
+                    itemBuilder: (_, i) {
+                      final book = related[i].toAlbum();
+                      return BookTile(
+                        album: book,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(builder: (_) => AlbumScreen(album: book)),
                         ),
-                      ),
-                    ),
+                      );
+                    },
+                  ),
                 ],
               ],
             ),

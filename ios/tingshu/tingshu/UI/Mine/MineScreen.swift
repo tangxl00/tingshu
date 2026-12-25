@@ -99,48 +99,27 @@ struct MineScreen: View {
                 }
 
                 Section("关于") {
-                    Button { showFeedbackComposer = true } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Label("建议反馈", systemImage: "envelope")
-                            Text("想法与问题，欢迎反馈").font(.caption).foregroundStyle(.secondary)
-                        }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                    }.buttonStyle(.pressable)
-                    Button {
-                        Task { await checkUpdate() }
-                    } label: {
-                        HStack {
-                            Label(checkingUpdate ? "正在检查…" : "检查更新", systemImage: "arrow.triangle.2.circlepath")
-                            if hasNewerVersion {
-                                Text("有更新")
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Color.orange)
-                                    .clipShape(Capsule())
-                            }
-                            Spacer()
-                            if checkingUpdate {
-                                ProgressView()
-                            } else {
-                                Text("当前 v\(UpdateInfo.currentVersion)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        // v2.6.2：整行热区，Spacer 空白处也可点
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.pressable)
-                    .disabled(checkingUpdate)
-
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 12) {
+                        Button { showFeedbackComposer = true } label: {
+                            tile("建议反馈", "envelope")
+                        }.accessibilityHint(Text("想法与问题，欢迎反馈"))
+                        Button {
+                            Task { await checkUpdate() }
+                        } label: {
+                            tile(checkingUpdate ? "正在检查…" : "检查更新", "arrow.triangle.2.circlepath",
+                                 hasNewerVersion ? "有更新" : "当前 v\(UpdateInfo.currentVersion)")
+                                .overlay(alignment: .topTrailing) {
+                                    if hasNewerVersion {
+                                        Circle().fill(.orange).frame(width: 8, height: 8)
+                                    }
+                                }
+                        }.disabled(checkingUpdate)
+                        NavigationLink { DisclaimerScreen() } label: { tile("免责声明", "doc.text") }
+                    }.buttonStyle(.plain).padding(.vertical, 6)
                     if showUpdateDialog, let info = updateInfo {
                         updateDialog(info)
                             .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
                             .listRowBackground(Color.clear)
-                    }
-                    NavigationLink("免责声明") {
-                        DisclaimerScreen()
                     }
                 }
             }

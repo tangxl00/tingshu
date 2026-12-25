@@ -59,7 +59,7 @@ final class Build248FeatureTests: XCTestCase {
         XCTAssertTrue(dataSection.contains("DataCardContent"), "数据卡须使用 DataCardContent")
         XCTAssertTrue(ios.contains("struct DataCardContent"), "DataCardContent 视图须存在")
         // 版本副标题精简
-        XCTAssertTrue(ios.contains("Text(\"当前 v\\(UpdateInfo.currentVersion)\")"))
+        XCTAssertTrue(ios.contains("\"当前 v\\(UpdateInfo.currentVersion)\""))
         XCTAssertFalse(ios.contains("当前 v\\(UpdateInfo.currentVersion) · 中转加速"))
         // 反馈副标题中性化，且不引入统计面板入口
         XCTAssertTrue(ios.contains("Text(\"想法与问题，欢迎反馈\")"))
@@ -74,7 +74,7 @@ final class Build248FeatureTests: XCTestCase {
         XCTAssertFalse(and.contains("Text('版本',"))
         XCTAssertFalse(and.contains("Text('反馈',"))
         XCTAssertFalse(and.contains("Text('免责声明',"))
-        XCTAssertTrue(and.contains("const Text('想法与问题，欢迎反馈')"))
+        XCTAssertTrue(and.contains("Tooltip(message: '想法与问题，欢迎反馈'"))
         XCTAssertFalse(and.contains("通过 Telegram 发送给开发者"))
         XCTAssertTrue(and.contains("'当前 v${AppMeta.version}'"))
         XCTAssertFalse(and.contains("'当前 v${AppMeta.version} · 中转加速"))
@@ -85,14 +85,14 @@ final class Build248FeatureTests: XCTestCase {
 
     func testVersionLanding() throws {
         let yml = try Self.source("../../ios/tingshu/project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.7.0"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.7.1"))
         XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 134"))
         let plist = try Self.source("../../ios/tingshu/tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.7.0</string>"))
+        XCTAssertTrue(plist.contains("<string>2.7.1</string>"))
         XCTAssertTrue(plist.contains("<string>134</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.7.0+83"))
+        XCTAssertTrue(pubspec.contains("version: 2.7.1+83"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.7.0'"))
+        XCTAssertTrue(meta.contains("version = '2.7.1'"))
     }
 }

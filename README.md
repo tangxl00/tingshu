@@ -13,9 +13,9 @@
 
 ---
 
-## v2.7.0 预览
+## v2.7.1 预览
 
-[双端功能、安装方式与验证清单](docs/v2.7.0.md) · [GitHub Actions 构建](https://github.com/tangxl00/tingshu/actions?query=branch%3Afeature%2Flistening-upgrade)
+[双端功能、安装方式与验证清单](docs/v2.7.1.md) · [GitHub Actions 构建](https://github.com/tangxl00/tingshu/actions?query=branch%3Afeature%2Flistening-upgrade)
 
 底部导航依次为书架、发现、热榜、我的。所有音源的书籍统一以宫格展示。书架支持收藏追更、自定义分组、多选、置顶、排序和撤销移除。启动页面与播放器设置都在「我的 → 常用」。
 

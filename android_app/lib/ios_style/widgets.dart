@@ -262,7 +262,8 @@ class MiniPlayerBar extends StatelessWidget {
 
 /// 同一套列宽用于所有音源、榜单、搜索和书架。大字号减少列数。
 class BookGrid extends StatelessWidget {
-  const BookGrid({super.key, required this.itemCount, required this.itemBuilder});
+  const BookGrid({super.key, required this.itemCount, required this.itemBuilder, this.embedded = false});
+  final bool embedded;
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
 
@@ -274,7 +275,9 @@ class BookGrid extends StatelessWidget {
           ? 2 : box.maxWidth < 600 ? 3 : 5;
       final width = (box.maxWidth - 24 - 12 * (columns - 1)) / columns;
       return GridView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
+        shrinkWrap: embedded,
+        primary: embedded ? false : null,
+        physics: embedded ? const NeverScrollableScrollPhysics() : const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(12),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: columns,
@@ -359,6 +362,62 @@ class BookTile extends StatelessWidget {
           Text(detail ?? info.join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 12, height: 1.35, color: colors.onSurfaceVariant)),
         ],
+      ),
+    );
+  }
+}
+
+class ChapterTile extends StatelessWidget {
+  const ChapterTile({
+    super.key, required this.chapter, required this.ordinal, required this.current,
+    required this.heard, required this.onTap, required this.onLongPress, this.onMark,
+  });
+
+  final AppChapter chapter;
+  final int ordinal;
+  final bool current, heard;
+  final VoidCallback onTap, onLongPress;
+  final VoidCallback? onMark;
+
+  static SliverGridDelegateWithFixedCrossAxisCount grid(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: media.size.width >= 600 ? 4 : 2,
+      mainAxisSpacing: 10, crossAxisSpacing: 10,
+      mainAxisExtent: 68 + media.textScaler.scale(38),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final icon = Icon(current ? Icons.volume_up : heard ? Icons.check_circle : Icons.circle_outlined,
+        size: 18, color: current || heard ? colors.primary : colors.outline);
+    return Material(
+      color: current ? colors.primaryContainer : colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap, onLongPress: onLongPress, borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(height: 48, child: Row(children: [
+                Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+                  child: Text('第 $ordinal 章', style: const TextStyle(fontSize: 12)))),
+                if (chapter.durationSec != null)
+                  Flexible(child: FittedBox(fit: BoxFit.scaleDown,
+                    child: Text(formatDuration(chapter.durationSec!), style: const TextStyle(fontSize: 11)))),
+                if (onMark != null)
+                  IconButton(tooltip: heard ? '标为未听' : '标为已听', onPressed: onMark, icon: icon)
+                else if (current || heard) icon,
+              ])),
+              Text(chapter.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14, height: 1.3,
+                  color: current ? colors.onPrimaryContainer : heard ? colors.onSurfaceVariant : colors.onSurface)),
+            ],
+          ),
+        ),
       ),
     );
   }

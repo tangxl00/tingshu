@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tingyou/ios_style/discover_screen.dart';
 import 'package:tingyou/ios_style/widgets.dart';
+import 'package:tingyou/ios_style/chapter_picker.dart';
 import 'package:tingyou/ios_style/library_sync.dart';
 import 'package:tingyou/ios_style/listening_tools.dart';
 import 'package:tingyou/ios_style/models.dart';
@@ -193,6 +194,19 @@ void main() {
     }
     await store.setOption('start_tab_v2', 2);
     expect(store.startup, 2);
+  });
+  testWidgets('目录按宫格行定位，选中仍返回原章节', (t) async {
+    final list = List.generate(600, (n) => AppChapter(chapterId: n, index: n, title: '章节$n'));
+    int? selected;
+    await t.pumpWidget(view(Scaffold(body: Builder(builder: (context) => TextButton(
+      onPressed: () async { selected = await pickChapter(context, a.key, list, 401); },
+      child: const Text('目录'),
+    )))));
+    await t.tap(find.text('目录'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('章节401'));
+    await t.pumpAndSettle();
+    expect(selected, 401);
   });
   testWidgets('书架历史宫格保留续听进度', (t) async {
     await store.upsertHistory(h);
