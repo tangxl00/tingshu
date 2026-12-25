@@ -119,10 +119,14 @@ class LocalStore extends ChangeNotifier {
       _prefs?.getInt('total_${book.key}') ??
       historyFor(book.key)?.total ??
       book.chapterCount;
-  int get startup => _prefs?.getInt('start_tab') ?? 0;
+  int get startup {
+    final value = _prefs?.getInt('start_tab_v2');
+    if (value != null && value >= 0 && value < 4) return value;
+    final old = _prefs?.getInt('start_tab');
+    return old == 1 || old == 3 ? old! : 0;
+  }
   bool get rewind => _prefs?.getBool('auto_rewind') ?? true;
   int get step => _prefs?.getInt('seek_step') ?? 15;
-  bool get grid => _prefs?.getBool('shelf_grid') ?? false;
 
   Future<void> setOption(String name, Object value) async {
     final p = _prefs!;

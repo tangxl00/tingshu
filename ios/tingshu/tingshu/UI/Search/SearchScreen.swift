@@ -47,11 +47,11 @@ struct SearchScreen: View {
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
-            ForEach(results) { album in
-                NavigationLink {
-                    AlbumScreen(album: album)
-                } label: {
-                    AlbumRow(album: album)
+            BookGrid {
+                ForEach(results) { album in
+                    NavigationLink { AlbumScreen(album: album) } label: {
+                        BookTile(book: album, showSource: true)
+                    }.buttonStyle(.plain)
                 }
             }
         }

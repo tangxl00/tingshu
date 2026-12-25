@@ -3,7 +3,14 @@ import SwiftData
 import UIKit
 
 struct ContentView: View {
-    @State private var selectedTab = UserDefaults.standard.integer(forKey: "start_tab")
+    static func startTab(_ defaults: UserDefaults = .standard) -> Int {
+        // 旧版的首页和书架都回到新书架，发现和我的沿用原选择。
+        if let tab = defaults.object(forKey: "start_tab_v2") as? Int, (0...3).contains(tab) { return tab }
+        let old = defaults.integer(forKey: "start_tab")
+        return old == 1 || old == 3 ? old : 0
+    }
+
+    @State private var selectedTab = ContentView.startTab()
     @State private var showPlayer = false
     @Environment(\.appContainer) private var container
     /// v2.1.9：从后台恢复前台时触发短节流更新检测（冷启动走 .task 无条件检测）。
@@ -28,8 +35,8 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             TabView(selection: $selectedTab) {
-                ShelfScreen(onOpenPlayer: { showPlayer = true }, onDiscover: { selectedTab = 1 })
-                    .tabItem { Label("首页", systemImage: "house") }
+                ShelfScreen(onOpenPlayer: { showPlayer = true })
+                    .tabItem { Label("书架", systemImage: "books.vertical") }
                     .tag(0)
 
                 DiscoverScreen(
@@ -42,8 +49,8 @@ struct ContentView: View {
                 }
                 .tag(1)
 
-                ShelfScreen(onOpenPlayer: { showPlayer = true })
-                    .tabItem { Label("书架", systemImage: "books.vertical") }
+                HotScreen()
+                    .tabItem { Label("热榜", systemImage: "flame") }
                     .tag(2)
 
                 // v2.3.0：更新红点改用 iOS 17 原生 `.badge`，挂在 tab 内容视图上。

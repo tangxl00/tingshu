@@ -10,7 +10,9 @@ struct MineScreen: View {
     @State private var checkingUpdate = false
     /// v2.0.13：检查更新发现新版本后记住目标版本，在「检查更新」行常驻「有更新」提示。
     /// 值等于当前版本时提示自动消失（升级完成后无需手动清除）。
-    @AppStorage("start_tab") private var startup = 0
+    @AppStorage("start_tab_v2") private var startup: Int = ContentView.startTab()
+    @State private var showPlayerSettings = false
+    private let tabNames = ["书架", "发现", "热榜", "我的"]
     @AppStorage("updateAvailableVersion") private var updateAvailableVersion = ""
     @State private var updateInfo: UpdateInfo?
     @State private var showUpdateDialog = false
@@ -54,6 +56,14 @@ struct MineScreen: View {
         return "\(short) (\(build))"
     }
 
+    private func tile(_ title: String, _ icon: String, _ detail: String = "") -> some View {
+        VStack(spacing: 5) {
+            Image(systemName: icon).font(.title2).foregroundStyle(Color.accentColor)
+            Text(title).font(.subheadline).lineLimit(1).minimumScaleFactor(0.7)
+            Text(detail.isEmpty ? " " : detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        }.frame(maxWidth: .infinity, minHeight: 80).contentShape(Rectangle())
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -67,62 +77,34 @@ struct MineScreen: View {
                     }
                 }
 
-                // v2.4.8 · 7 个单条目分组压为「常用」「关于」两组。
                 Section("常用") {
-                    NavigationLink { LibraryTransfer() } label: { Label("备份与同步", systemImage: "icloud") }
-                    Picker("启动页面", selection: $startup) {
-                        Text("首页").tag(0)
-                        Text("发现").tag(1)
-                        Text("书架").tag(2)
-                        Text("我的").tag(3)
-                    }
-                    NavigationLink("外观模式") {
-                        ThemePickerScreen()
-                    }
-                    NavigationLink("应用图标") {
-                        AppIconPickerScreen()
-                    }
-                    NavigationLink("音源管理") {
-                        SourceManageScreen()
-                    }
-                    Button {
-                        showClearCacheConfirm = true
-                    } label: {
-                        HStack {
-                            Label("清理缓存", systemImage: "trash.circle")
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text("当前 \(CacheCleaner.format(cacheBytes))")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                if cacheLastClearedAt > 0 {
-                                    Text("上次清理 \(Self.formatClearDate(cacheLastClearedAt)) · 释放 \(CacheCleaner.format(Int64(cacheLastFreedBytes)))")
-                                        .font(.caption2)
-                                        .foregroundStyle(.tertiary)
-                                }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 12) {
+                        Button { showPlayerSettings = true } label: {
+                            tile("播放器设置", "slider.horizontal.3")
+                        }
+                        Menu {
+                            Picker("启动页面", selection: $startup) {
+                                ForEach(tabNames.indices, id: \.self) { n in Text(tabNames[n]).tag(n) }
                             }
+                        } label: {
+                            tile("启动页面", "rectangle.grid.2x2", tabNames.indices.contains(startup) ? tabNames[startup] : "书架")
                         }
-                        // v2.6.2：整行热区，Spacer 空白处也可点
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.pressable)
-                    Button {
-                        showFeedbackComposer = true
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Label("建议反馈", systemImage: "envelope")
-                            Text("想法与问题，欢迎反馈")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        NavigationLink { SourceManageScreen() } label: { tile("音源管理", "waveform") }
+                        NavigationLink { ThemePickerScreen() } label: { tile("外观模式", "circle.lefthalf.filled") }
+                        NavigationLink { AppIconPickerScreen() } label: { tile("应用图标", "app") }
+                        Button { showClearCacheConfirm = true } label: {
+                            tile("清理缓存", "trash.circle", CacheCleaner.format(cacheBytes))
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        // contentShape(Rectangle()) 让整行成为可点热区。
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.pressable)
+                    }.buttonStyle(.plain).padding(.vertical, 6)
                 }
 
                 Section("关于") {
+                    Button { showFeedbackComposer = true } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label("建议反馈", systemImage: "envelope")
+                            Text("想法与问题，欢迎反馈").font(.caption).foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    }.buttonStyle(.pressable)
                     Button {
                         Task { await checkUpdate() }
                     } label: {
@@ -165,6 +147,15 @@ struct MineScreen: View {
             // v2.0.0：去掉顶部大标题，内容整体上移
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $showPlayerSettings) {
+                if let pm = container?.playbackManager {
+                    PlayerSettingsSheet(
+                        introSec: pm.introSkipSeconds, outroSec: pm.outroSkipSeconds,
+                        onIntroChange: { sec in pm.setIntroSkip(sec) },
+                        onOutroChange: { sec in pm.setOutroSkip(sec) }
+                    ).id(pm.currentAlbum?.listeningKey)
+                }
+            }
             .onAppear {
                 cacheBytes = CacheCleaner.cacheSizeBytes()
                 // 冷启动/开屏预加载已检测到新版本（红点），进入「我的」时展开卡片提示。
@@ -205,6 +196,9 @@ struct MineScreen: View {
                 showCacheMessage = true
             }
         } message: {
+            if cacheLastClearedAt > 0 {
+                Text("上次清理 \(Self.formatClearDate(cacheLastClearedAt)) · 释放 \(CacheCleaner.format(Int64(cacheLastFreedBytes)))")
+            }
             Text("将清理临时缓存（音频预取、封面图片、发现缓存），不影响已添加的离线下载与收听记录。")
         }
         .alert("清理缓存", isPresented: $showCacheMessage) {

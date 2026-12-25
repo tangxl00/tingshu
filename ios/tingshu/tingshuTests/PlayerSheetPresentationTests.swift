@@ -20,8 +20,22 @@ final class PlayerSheetPresentationTests: XCTestCase {
         case .speed: 1
         case .chapters: 2
         case .sleepTimer: 3
-        case .settings: 4
+        case .editions: 4
         }
+    }
+
+    @MainActor
+    func testStartupTabMigration() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(ContentView.startTab(defaults), 0)
+        for (old, expected) in [0, 1, 0, 3].enumerated() {
+            defaults.set(old, forKey: "start_tab")
+            XCTAssertEqual(ContentView.startTab(defaults), expected)
+        }
+        defaults.set(2, forKey: "start_tab_v2")
+        XCTAssertEqual(ContentView.startTab(defaults), 2)
     }
 
     // MARK: - Identifiable 契约（sheet(item:) 呈现触发依赖）
@@ -31,13 +45,13 @@ final class PlayerSheetPresentationTests: XCTestCase {
         XCTAssertEqual(PlayerScreen.PlayerSheet.speed.id, .speed)
         XCTAssertEqual(PlayerScreen.PlayerSheet.chapters.id, .chapters)
         XCTAssertEqual(PlayerScreen.PlayerSheet.sleepTimer.id, .sleepTimer)
-        XCTAssertEqual(PlayerScreen.PlayerSheet.settings.id, .settings)
+        XCTAssertEqual(PlayerScreen.PlayerSheet.editions.id, .editions)
     }
 
     func testPlayerSheetIdsAreMutuallyDistinct() {
         // 各 case 的 id 互异——sheet(item:) 靠 id 变化触发新呈现，
         // 若两个 case 的 id 相同则从 A 切到 B 不会重新呈现（这正是本次修复要杜绝的）
-        let all: [PlayerScreen.PlayerSheet] = [.speed, .chapters, .sleepTimer, .settings]
+        let all: [PlayerScreen.PlayerSheet] = [.speed, .chapters, .sleepTimer, .editions]
         XCTAssertEqual(Set(all.map { "\($0.id)" }).count, 4, "四个弹窗 case 的 id 必须互异")
         XCTAssertEqual(all.map(slot), [1, 2, 3, 4], "四 case 各占唯一 switch 槽位，不新增不遗漏")
     }
@@ -49,9 +63,9 @@ final class PlayerSheetPresentationTests: XCTestCase {
         XCTAssertEqual(PlayerScreen.PlayerSheet.speed, .speed)
         XCTAssertEqual(PlayerScreen.PlayerSheet.chapters, .chapters)
         XCTAssertEqual(PlayerScreen.PlayerSheet.sleepTimer, .sleepTimer)
-        XCTAssertEqual(PlayerScreen.PlayerSheet.settings, .settings)
+        XCTAssertEqual(PlayerScreen.PlayerSheet.editions, .editions)
         // 不同 case 不等（A 呈现中切 B：item 变化触发重呈现）
-        XCTAssertNotEqual(PlayerScreen.PlayerSheet.speed, .settings)
+        XCTAssertNotEqual(PlayerScreen.PlayerSheet.speed, .editions)
         XCTAssertNotEqual(PlayerScreen.PlayerSheet.chapters, .sleepTimer)
         XCTAssertNotEqual(PlayerScreen.PlayerSheet.sleepTimer, .speed)
     }

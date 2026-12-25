@@ -6,7 +6,6 @@ import UniformTypeIdentifiers
 struct ShelfScreen: View {
     @Query(sort: \FavoriteModel.createdAt, order: .reverse) private var favorites: [FavoriteModel]
     @Query(sort: \HistoryModel.updatedAt, order: .reverse) private var histories: [HistoryModel]
-    @AppStorage("shelf_layout") private var layout: Int = 0
     @State private var selectedTab = 0
     @State private var showClearConfirm = false
     @State private var showOnlineImport = false
@@ -24,8 +23,6 @@ struct ShelfScreen: View {
     @Environment(\.modelContext) private var modelContext
 
     let onOpenPlayer: () -> Void
-    var onDiscover: (() -> Void)? = nil
-    @State private var showRanks = false
     @State private var unavailable = false
     @State private var resumeRequest = UUID()
 
@@ -97,6 +94,12 @@ struct ShelfScreen: View {
                     Button("移出分组") { organize("group","") }
                     Button("置顶") { organize("pin",true) }
                     Button("取消置顶") { organize("pin",false) }
+                    Button("移除收藏", role: .destructive) {
+                        let books = visibleBooks
+                        let indices = books.indices.filter { selectedBooks.contains(books[$0].toAlbum().listeningKey) }
+                        selectedBooks.removeAll()
+                        deleteFavorites(at: IndexSet(indices))
+                    }
                     Button("取消选择") { selectedBooks.removeAll() }
                 }
             }
@@ -107,7 +110,7 @@ struct ShelfScreen: View {
             Button("取消", role:.cancel) {}
         }
     }
-    private func cell(_ f: FavoriteModel, grid: Bool) -> some View {
+    private func cell(_ f: FavoriteModel) -> some View {
         let key = f.toAlbum().listeningKey
         let count = settings.integer(forKey: "new_"+key)
         return VStack(alignment: .leading) {
@@ -115,11 +118,16 @@ struct ShelfScreen: View {
             if settings.bool(forKey: "pin_"+key) { Label("置顶",systemImage:"pin.fill").font(.caption) }
             if selectedBooks.isEmpty {
                 NavigationLink { AlbumScreen(album: f.toAlbum()) } label: {
-                    if grid { FavoriteGridItem(favorite:f,history:historyForFavorite(f)) }
-                    else { FavoriteRow(favorite:f,history:historyForFavorite(f)) }
+                    FavoriteGridItem(favorite:f,history:historyForFavorite(f))
                 }.simultaneousGesture(LongPressGesture().onEnded { _ in select(key) })
             } else {
-                Button { select(key) } label: { Label(f.title,systemImage:selectedBooks.contains(key) ? "checkmark.circle.fill":"circle") }
+                Button { select(key) } label: {
+                    FavoriteGridItem(favorite: f, history: historyForFavorite(f))
+                        .overlay(alignment: .topTrailing) {
+                            Image(systemName: selectedBooks.contains(key) ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(Color.accentColor).background(.white, in: Circle()).padding(4)
+                        }
+                }
             }
         }
     }
@@ -164,90 +172,8 @@ struct ShelfScreen: View {
         ListeningLibrary.shared.revision += 1
         updateText = failed > 0 ? "已检查，\(failed) 本暂不可用" : "已检查收藏"
     }
-    private var updates: some View {
-        Section("收藏追更") {
-            HStack {
-                Button(checking ? "检查中…" : "检查更新") { Task { await checkBooks() } }.disabled(checking)
-                Spacer()
-                Menu("设置") {
-                    Toggle("启动时自动检查",isOn:$autoUpdates)
-                    Toggle("仅 Wi-Fi",isOn:$wifiOnly)
-                    Toggle("缓存新章（每本最多 5 章）",isOn:$cacheUpdates)
-                }
-            }.buttonStyle(.borderless)
-            if !updateText.isEmpty { Text(updateText).font(.caption) }
-            ForEach(favorites.filter { settings.integer(forKey:"new_"+$0.toAlbum().listeningKey) > 0 }) { f in
-                NavigationLink { AlbumScreen(album:f.toAlbum()) } label: { Text("\(f.title) · 新增 \(settings.integer(forKey:"new_"+f.toAlbum().listeningKey)) 集") }
-            }
-        }
-    }
-    private var home: some View {
-        List {
-            if let recent = histories.first {
-                Section("继续收听") {
-                    Button {
-                        if let pm = container?.playbackManager, pm.currentAlbum?.listeningKey == recent.toAlbum().listeningKey,
-                           pm.isPlaying || (pm.currentChapterTitle == recent.chapterTitle && abs(pm.currentPositionMs - recent.positionMs) < 5000) {
-                            if !pm.isPlaying { pm.play() }
-                            onOpenPlayer()
-                        } else { resumeHistory(recent) }
-                    } label: {
-                        HStack(spacing: 12) {
-                            CoverImage(url: recent.coverUrl, size: 84, source: recent.src)
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(recent.albumTitle).font(.headline).lineLimit(2)
-                                Text(recent.chapterProgressText).font(.caption).foregroundStyle(.secondary)
-                                if recent.durationMs > 0 {
-                                    ProgressView(value: min(1, max(0, Double(recent.positionMs) / Double(recent.durationMs))))
-                                }
-                            }
-                            Spacer()
-                            Image(systemName: "play.circle.fill").font(.largeTitle)
-                        }.padding(.vertical, 8)
-                    }.listRowBackground(Color.accentColor.opacity(0.1))
-                }
-            }
-            Button { onDiscover?() } label: {
-                Label("搜索书名、作者或主播", systemImage: "magnifyingglass")
-            }
-            if histories.count > 1 {
-                Section("最近收听") {
-                    ForEach(Array(histories.dropFirst().prefix(6))) { h in
-                        Button { resumeHistory(h) } label: { HistoryRow(history: h) }
-                    }
-                }
-            }
-            HomeRecommendations()
-            if !favorites.isEmpty {
-                updates
-                Section("最近收藏") {
-                    ForEach(Array(favorites.prefix(5))) { f in
-                        NavigationLink { AlbumScreen(album: f.toAlbum()) } label: {
-                            FavoriteRow(favorite: f, history: historyForFavorite(f))
-                        }
-                    }
-                }
-            }
-            Color.clear.frame(height: 64).listRowBackground(Color.clear)
-        }
-        .navigationTitle("听书")
-        .task {
-            if autoUpdates && !favorites.isEmpty && Date().timeIntervalSince1970-settings.double(forKey:"checked_at") > 21600 { await checkBooks() }
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { showRanks = true } label: { Label("热播榜", systemImage: "flame") }
-            }
-        }
-        .sheet(isPresented: $showRanks) { HotScreen().presentationDragIndicator(.visible) }
-    }
-
-
     var body: some View {
         NavigationStack {
-            if onDiscover != nil {
-                home
-            } else {
             VStack(spacing: 0) {
                 // Tab + More menu
                 HStack(spacing: 0) {
@@ -260,13 +186,11 @@ struct ShelfScreen: View {
 
                     // v1.4.3 · 需求 1：原导入页工具栏「+」Menu（B站/59听书导入入口）已删除
                     Menu {
-                        Section("书籍排列") {
-                            Button(action: { layout = 0 }) {
-                                Label("列表", systemImage: layout == 0 ? "checkmark" : "list.bullet")
-                            }
-                            Button(action: { layout = 1 }) {
-                                Label("九宫格", systemImage: layout == 1 ? "checkmark" : "square.grid.2x2")
-                            }
+                        Section("收藏追更") {
+                            Button(checking ? "检查中…" : "检查更新") { Task { await checkBooks() } }.disabled(checking)
+                            Toggle("启动时自动检查", isOn: $autoUpdates)
+                            Toggle("仅 Wi-Fi", isOn: $wifiOnly)
+                            Toggle("缓存新章（每本最多 5 章）", isOn: $cacheUpdates)
                         }
                         Section("外部导入") {
                             Button(action: { showDocumentPicker = true }) {
@@ -291,6 +215,7 @@ struct ShelfScreen: View {
                 // Content（build 48 · 需求 3：导入 tab 已删，仅剩收藏/历史两分支）
                 if selectedTab == 0 {
                     shelfControls
+                    if !updateText.isEmpty { Text(updateText).font(.caption).foregroundStyle(.secondary) }
                     if !removed.isEmpty {
                         Button("已移除收藏，点击撤销") {
                             let restore = removed
@@ -306,7 +231,9 @@ struct ShelfScreen: View {
             // v2.0.0：去掉顶部大标题，内容整体上移
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationBarTitleDisplayMode(.large)
+            .task {
+                if autoUpdates && !favorites.isEmpty && Date().timeIntervalSince1970-settings.double(forKey:"checked_at") > 21600 { await checkBooks() }
+            }
             .alert("清空播放历史", isPresented: $showClearConfirm) {
                 Button("清空", role: .destructive) { clearAllHistory() }
                 Button("取消", role: .cancel) { }
@@ -348,7 +275,6 @@ struct ShelfScreen: View {
             }
             // build 48 · 需求 3：navigationDestination(navToAlbum) 挂载随导入 tab
             // 一并移除——openImportedAlbum 导入页跳转链已无调用者。
-            }
         }
         .alert("原章节已变更，请从目录重新选择", isPresented: $unavailable) {
             Button("知道了") {}
@@ -364,18 +290,11 @@ struct ShelfScreen: View {
     private var favoritesContent: some View {
         if favorites.isEmpty {
             ContentUnavailableView("还没有收藏", systemImage: "books.vertical", description: Text("在发现页浏览并收藏书籍"))
-        } else if layout == 0 {
-            List {
-                ForEach(visibleBooks) { f in cell(f, grid:false) }
-                .onDelete(perform: deleteFavorites)
-            }
-            .listStyle(.plain)
         } else {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100))], spacing: 12) {
-                    ForEach(visibleBooks) { f in cell(f, grid:true) }
-                }
-                .padding(.horizontal)
+                BookGrid {
+                    ForEach(visibleBooks) { f in cell(f) }
+                }.padding(.horizontal).padding(.bottom, 84)
             }
         }
     }
@@ -393,32 +312,19 @@ struct ShelfScreen: View {
                 }
                 .padding(.trailing)
             }
-            if layout == 0 {
-                List {
+            ScrollView {
+                BookGrid {
                     ForEach(histories) { h in
-                        Button {
-                            resumeHistory(h)
-                        } label: {
-                            HistoryRow(history: h)
-                        }
-                        .foregroundStyle(.primary)
-                    }
-                    .onDelete(perform: deleteHistories)
-                }
-                .listStyle(.plain)
-            } else {
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100))], spacing: 12) {
-                        ForEach(histories) { h in
-                            Button {
-                                resumeHistory(h)
-                            } label: {
-                                HistoryGridItem(history: h)
+                        Button { resumeHistory(h) } label: { HistoryGridItem(history: h) }
+                            .contextMenu {
+                                Button("移除历史", role: .destructive) {
+                                    if let index = histories.firstIndex(where: { $0.id == h.id }) {
+                                        deleteHistories(at: IndexSet(integer: index))
+                                    }
+                                }
                             }
-                        }
                     }
-                    .padding(.horizontal)
-                }
+                }.padding(.horizontal).padding(.bottom, 84)
             }
         }
     }
@@ -649,7 +555,9 @@ struct HistoryGridItem: View {
     let history: HistoryModel
     var body: some View {
         VStack(spacing: 4) {
-            CoverImage(url: history.coverUrl, size: 100, source: history.src)
+            Color.clear.aspectRatio(1, contentMode: .fit).overlay {
+                GeometryReader { geo in CoverImage(url: history.coverUrl, size: geo.size.width, source: history.src) }
+            }
             Text(history.albumTitle).lineLimit(1).font(.caption)
             Text("\(history.chapterTitle)").lineLimit(1).font(.caption2).foregroundStyle(.secondary)
         }
@@ -702,7 +610,9 @@ struct FavoriteGridItem: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            CoverImage(url: favorite.coverUrl, size: 100, source: favorite.src)
+            Color.clear.aspectRatio(1, contentMode: .fit).overlay {
+                GeometryReader { geo in CoverImage(url: favorite.coverUrl, size: geo.size.width, source: favorite.src) }
+            }
             Text(favorite.title).lineLimit(1).font(.caption)
             // build 28 · 收藏进度：网格中简化为百分比或「未开始」
             Text(progressCaption).lineLimit(1).font(.caption2).foregroundStyle(.secondary)

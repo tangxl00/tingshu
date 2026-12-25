@@ -1,4 +1,4 @@
-import 'library_sync.dart';
+import 'player_settings.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -31,6 +31,46 @@ class MineScreen extends StatefulWidget {
 }
 
 class _MineScreenState extends State<MineScreen> {
+  static const _tabs = ['书架', '发现', '热榜', '我的'];
+
+  void _open(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+  void _pickTab(LocalStore store) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final entry in _tabs.indexed)
+            ListTile(
+              title: Text(entry.$2),
+              trailing: entry.$1 == store.startup ? const Icon(Icons.check) : null,
+              onTap: () {
+                store.setOption('start_tab_v2', entry.$1);
+                Navigator.pop(sheet);
+              },
+            ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _tile(String title, IconData icon, VoidCallback onTap, {String? detail}) {
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap, borderRadius: BorderRadius.circular(14),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(icon, color: colors.primary),
+          const SizedBox(height: 6),
+          Text(title, style: const TextStyle(fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+          if (detail != null)
+            Text(detail, style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant), maxLines: 1),
+        ]),
+      ),
+    );
+  }
+
   bool _checking = false;
   bool _sendingFeedback = false;
   int _cacheBytes = 0;
@@ -117,8 +157,9 @@ class _MineScreenState extends State<MineScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('清理缓存'),
-        content: const Text(
-          '将清理临时缓存（音频预取、封面图片），不影响已添加的离线下载与收听记录。',
+        content: Text(
+          '将清理临时缓存（音频预取、封面图片），不影响已添加的离线下载与收听记录。'
+          '${_lastClearAt.isEmpty ? "" : "\n上次清理 $_lastClearAt · 释放 ${CacheCleaner.formatBytes(_lastFreedBytes)}"}',
         ),
         actions: [
           TextButton(
@@ -606,48 +647,29 @@ class _MineScreenState extends State<MineScreen> {
             child:
                 Text('常用', style: Theme.of(context).textTheme.labelLarge),
           ),
-          ListTile(leading:const Icon(Icons.cloud_sync_outlined),title:const Text('备份与同步'),subtitle:const Text('WebDAV · JSON'),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>const SyncScreen()))),
-          ListTile(leading:const Icon(Icons.home_outlined),title:const Text('启动页面'),trailing:DropdownButton<int>(value:store.startup,
-            items:[for(final e in ['首页','发现','书架','我的'].indexed)DropdownMenuItem(value:e.$1,child:Text(e.$2))],
-            onChanged:(n){if(n!=null)store.setOption('start_tab',n);})),
-          ListTile(
-            leading: const Icon(Icons.brightness_6),
-            title: const Text('外观模式'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const ThemePickerScreen(),
-              ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: MediaQuery.textScalerOf(context).scale(14) > 21 ? 2 : 3,
+              mainAxisExtent: 64 + MediaQuery.textScalerOf(context).scale(38),
+              crossAxisSpacing: 8, mainAxisSpacing: 8,
+              children: [
+                _tile('播放器设置', Icons.tune, () => showPlayerSettings(context)),
+                _tile('启动页面', Icons.grid_view, () => _pickTab(store), detail: _tabs[store.startup]),
+                _tile('音源管理', Icons.graphic_eq, () => _open(const SourceManageScreen())),
+                _tile('外观模式', Icons.brightness_6, () => _open(const ThemePickerScreen())),
+                _tile('应用图标', Icons.apps, () => _open(const AppIconPickerScreen())),
+                _tile('清理缓存', Icons.cleaning_services, () => _clearCache(context),
+                  detail: CacheCleaner.formatBytes(_cacheBytes)),
+              ],
             ),
           ),
-          ListTile(
-            leading: const Icon(Icons.apps),
-            title: const Text('应用图标'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const AppIconPickerScreen(),
-              ),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.source),
-            title: const Text('音源管理'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const SourceManageScreen(),
-              ),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.cleaning_services),
-            title: const Text('清理缓存'),
-            subtitle: Text(_lastClearAt.isEmpty
-                ? '当前缓存 ${CacheCleaner.formatBytes(_cacheBytes)}'
-                : '当前 ${CacheCleaner.formatBytes(_cacheBytes)} · 上次清理 $_lastClearAt 释放 ${CacheCleaner.formatBytes(_lastFreedBytes)}'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _clearCache(context),
+          const Divider(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text('关于', style: Theme.of(context).textTheme.labelLarge),
           ),
           ListTile(
             leading: const Icon(Icons.feedback),
@@ -655,12 +677,6 @@ class _MineScreenState extends State<MineScreen> {
             subtitle: const Text('想法与问题，欢迎反馈'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _openFeedback(context),
-          ),
-          const Divider(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child:
-                Text('关于', style: Theme.of(context).textTheme.labelLarge),
           ),
           if (!const bool.fromEnvironment('TINGSHU_PREVIEW')) ListTile(
             leading: Icon(Icons.system_update_alt_rounded,

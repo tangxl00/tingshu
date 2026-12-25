@@ -126,7 +126,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await store.addFavorite(record.toAlbum());
     await store.upsertHistory(record);
-    await store.setOption('shelf_grid', true);
+    await store.setOption('shelf_grid', false);
     await tester.pumpWidget(app(ShelfScreen(onOpenPlayer: () {})));
     await tester.pumpAndSettle();
     await tester.longPress(find.text('书'));

@@ -9,6 +9,7 @@ import 'playback_manager.dart';
 
 import 'storage.dart';
 import 'widgets.dart';
+import 'shelf_updates.dart';
 
 class ShelfScreen extends StatefulWidget {
   const ShelfScreen({super.key, required this.onOpenPlayer});
@@ -260,20 +261,20 @@ class _ShelfScreenState extends State<ShelfScreen> {
             children: [
               const ListTile(title: Text('导入书籍')),
               Expanded(
-                child: store.importedBooks.isEmpty
+                child: sheetContext.watch<LocalStore>().importedBooks.isEmpty
                     ? const EmptyView(icon: Icons.folder_open, title: '暂无导入书籍')
-                    : ListView.builder(
+                    : BookGrid(
                         itemCount: store.importedBooks.length,
                         itemBuilder: (_, i) {
                           final book = store.importedBooks[i];
-                          return ListTile(
-                            title: Text(book.title),
-                            subtitle: Text('${book.chapters.length} 集'),
+                          return BookTile(
+                            album: book.toAlbum(),
+                            detail: '${book.chapters.length} 集',
                             onTap: () {
                               Navigator.of(sheetContext).pop();
                               _openAlbum(book.toAlbum());
                             },
-                            trailing: IconButton(
+                            action: IconButton(
                               icon: const Icon(Icons.delete_outline),
                               onPressed: () =>
                                   store.deleteImportedBook(book.id),
@@ -425,6 +426,10 @@ class _ShelfScreenState extends State<ShelfScreen> {
                 ],
               ),
             ),
+          if (store.favorites.isNotEmpty)
+            Offstage(offstage: _tab != 0 || state != 4 || group != null, child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16), child: ShelfUpdates(),
+            )),
           Expanded(child: _tab == 0 ? _favorites(store) : _histories(store)),
         ],
       ),
@@ -437,12 +442,6 @@ class _ShelfScreenState extends State<ShelfScreen> {
     return PopupMenuButton<String>(
       onSelected: (value) {
         switch (value) {
-          case 'list':
-            context.read<LocalStore>().setOption('shelf_grid', false);
-            break;
-          case 'grid':
-            context.read<LocalStore>().setOption('shelf_grid', true);
-            break;
           case 'local':
             _pickLocalFiles();
             break;
@@ -455,9 +454,6 @@ class _ShelfScreenState extends State<ShelfScreen> {
         }
       },
       itemBuilder: (_) => [
-        const PopupMenuItem(value: 'list', child: Text('列表')),
-        const PopupMenuItem(value: 'grid', child: Text('九宫格')),
-        const PopupMenuDivider(),
         const PopupMenuItem(value: 'local', child: Text('本地导入')),
         const PopupMenuItem(value: 'online', child: Text('在线导入')),
         const PopupMenuItem(value: 'imported', child: Text('导入书籍')),
@@ -511,49 +507,9 @@ class _ShelfScreenState extends State<ShelfScreen> {
       final caption = added > 0
           ? '新增 $added 集'
           : h?.chapterProgressText ?? '未开始';
-      final title = Text(
-        '${store.pinned(f.key) ? "置顶 · " : ""}${f.title}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontWeight: FontWeight.w600),
-      );
       final checked = selected.contains(f.key);
       void tap() =>
           selected.isNotEmpty ? _select(f.key) : _openAlbum(f.toAlbum());
-      if (store.grid) {
-        return Material(
-          color: checked
-              ? Theme.of(context).colorScheme.primaryContainer
-              : Colors.transparent,
-          child: InkWell(
-            onLongPress: () => _select(f.key),
-            onTap: tap,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (_, b) => Center(
-                      child: CoverImage(
-                        url: f.coverUrl,
-                        size: b.biggest.shortestSide,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                title,
-                Text(
-                  caption,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-        );
-      }
       return Dismissible(
         key: ValueKey(f.key),
         direction: selected.isEmpty
@@ -576,39 +532,17 @@ class _ShelfScreenState extends State<ShelfScreen> {
             ),
           );
         },
-        child: ListTile(
-          selected: checked,
-          leading: CoverImage(url: f.coverUrl, size: 56),
-          title: title,
+        child: BookTile(
+          album: f.toAlbum(),
+          label: selected.isNotEmpty ? (checked ? '✓ 已选' : '未选') : store.pinned(f.key) ? '置顶' : null,
+          detail: [caption, if (h != null) h.progressLabel].join(' · '),
           onTap: tap,
           onLongPress: () => _select(f.key),
-          trailing: selected.isNotEmpty
-              ? Icon(checked ? Icons.check_circle : Icons.circle_outlined)
-              : null,
-          subtitle: Text(
-            [
-              if (f.author?.isNotEmpty == true) f.author!,
-              caption,
-              if (h != null) h.progressLabel,
-            ].join(' · '),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
         ),
       );
     }
 
-    if (!store.grid) {
-      return ListView.builder(itemCount: items.length, itemBuilder: item);
-    }
-    return GridView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 138,
-        mainAxisExtent: 138 + MediaQuery.textScalerOf(context).scale(46),
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-      ),
+    return BookGrid(
       itemCount: items.length,
       itemBuilder: item,
     );
@@ -655,7 +589,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
           ),
         ),
         Expanded(
-          child: ListView.builder(
+          child: BookGrid(
             itemCount: store.histories.length,
             itemBuilder: (context, i) {
               final h = store.histories[i];
@@ -663,32 +597,9 @@ class _ShelfScreenState extends State<ShelfScreen> {
                 key: ValueKey('${h.key}-${h.updatedAt}'),
                 background: Container(color: Colors.red),
                 onDismissed: (_) => store.deleteHistory(h.key),
-                // v2.0.1 · 需求 4：对齐 iOS HistoryRow——封面 60 + 标题 / 章节 / 进度三行。
-                child: ListTile(
-                  leading: CoverImage(url: h.coverUrl, size: 60),
-                  title: Text(
-                    h.albumTitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        h.chapterTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      Text(
-                        '${h.chapterProgressText} · ${h.progressLabel}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                    ],
-                  ),
+                child: BookTile(
+                  album: h.toAlbum(),
+                  detail: '${h.chapterTitle}\n${h.chapterProgressText} · ${h.progressLabel}',
                   onTap: () => _resumeHistory(h),
                 ),
               );

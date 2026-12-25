@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'album_screen.dart';
-import 'hot_screen.dart';
 import 'listening.dart';
 import 'listening_tools.dart';
 import 'discover_cache.dart';
@@ -410,16 +409,6 @@ class DiscoverScreenState extends State<DiscoverScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('发现'),
-        actions: [
-          TextButton.icon(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const HotScreen()),
-            ),
-            icon: const Icon(Icons.local_fire_department_outlined),
-            label: const Text('热播榜'),
-          ),
-        ],
         backgroundColor: Theme.of(context).colorScheme.surface,
       ),
       body: Column(
@@ -850,42 +839,25 @@ class DiscoverScreenState extends State<DiscoverScreen> {
                         : '请调整筛选条件',
                   ),
                 )
-              : ListView.builder(
+              : BookGrid(
                   itemCount: groups.length,
                   itemBuilder: (_, n) {
                     final group = groups[n], book = group.first;
-                    if (group.length == 1) return _albumRow(book, n);
-                    return ExpansionTile(
-                      key: PageStorageKey((keyword, book.title, book.author)),
-                      leading: CoverImage(url: book.coverUrl, size: 54),
-                      title: Text(
-                        book.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text('${book.author} · ${group.length} 个版本'),
-                      children: [
-                        for (final b in group)
-                          ListTile(
-                            trailing: SampleButton(b),
-                            title: Text(
-                              b.teller?.isNotEmpty == true
-                                  ? b.teller!
-                                  : SourceRegistry.displayName(b.source),
-                            ),
-                            subtitle: Text(
-                              [
-                                SourceRegistry.displayName(b.source),
-                                if (b.chapterCount != null)
-                                  '${b.chapterCount} 集',
-                                if (b.status == 0) '已完结',
-                                if (store.isFavorite(b.key)) '已收藏',
-                                if (store.historyFor(b.key) != null) '听过',
-                              ].join(' · '),
-                            ),
-                            onTap: () => _openAlbum(b),
+                    final key = ValueKey('discover_search_row_$n');
+                    if (group.length == 1) return _edition(book, store, key);
+                    return BookTile(
+                      key: key,
+                      album: book,
+                      label: '${group.length} 个版本',
+                      onTap: () => Navigator.push(context, MaterialPageRoute<void>(
+                        builder: (page) => Scaffold(
+                          appBar: AppBar(title: const Text('选择版本')),
+                          body: BookGrid(
+                            itemCount: group.length,
+                            itemBuilder: (_, i) => _edition(group[i], store, ValueKey(group[i].key)),
                           ),
-                      ],
+                        ),
+                      )),
                     );
                   },
                 ),
@@ -925,110 +897,33 @@ class DiscoverScreenState extends State<DiscoverScreen> {
       // v2.4.2：下拉刷新——用户可主动更新榜单。
       child: RefreshIndicator(
         onRefresh: () => _load(refresh: true),
-        child: _categoryId == 'hot'
-            ? GridView.builder(
-                padding: const EdgeInsets.all(12),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: MediaQuery.sizeOf(context).width < 560
-                      ? 3
-                      : 5,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  mainAxisExtent:
-                      MediaQuery.sizeOf(context).width /
-                          (MediaQuery.sizeOf(context).width < 560 ? 3 : 5) +
-                      MediaQuery.textScalerOf(context).scale(36),
-                ),
-                itemCount: _albums.length,
-                itemBuilder: (c, n) {
-                  final b = _albums[n];
-                  return InkWell(
-                    onTap: () => _openAlbum(b),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: LayoutBuilder(
-                            builder: (_, s) => Center(
-                              child: CoverImage(
-                                url: b.coverUrl,
-                                size: s.biggest.shortestSide,
-                                radius: 10,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          b.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              )
-            : ListView.builder(
-                itemCount: _albums.length + 1,
-                itemBuilder: (context, index) {
-                  final adjusted = index;
-                  if (adjusted == _albums.length) {
-                    if (_loading) {
-                      return const Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Center(child: CircularProgressIndicator()),
-                      );
-                    }
-                    return const SizedBox(height: 16);
-                  }
-                  return _albumRow(_albums[adjusted], adjusted);
-                },
-              ),
+        child: BookGrid(
+          itemCount: _albums.length,
+          itemBuilder: (_, n) {
+            final album = _albums[n];
+            return BookTile(
+              key: ValueKey('discover_album_row_$n'),
+              album: album,
+              onTap: () => _openAlbum(album),
+            );
+          },
+        ),
       ),
     );
   }
 
-  Widget _albumRow(AppAlbum album, int index) {
-    return ListTile(
-      key: ValueKey(
-        index == 0 && _searchMode
-            ? 'discover_search_row_0'
-            : 'discover_album_row_$index',
-      ),
-      trailing: _searchMode ? SampleButton(album) : null,
-      leading: CoverImage(url: album.coverUrl, size: 56),
-      title: Text(album.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        [
-          if (album.status == 0) '已完结',
-          if (_searchMode &&
-              context.read<LocalStore>().historyFor(album.key) != null)
-            '听过',
-          if (album.updatedAt != null)
-            DateTime.fromMillisecondsSinceEpoch(
-              (album.updatedAt! < 100000000000
-                      ? album.updatedAt! * 1000
-                      : album.updatedAt!)
-                  .clamp(0, 8640000000000000),
-            ).toString().split(' ').first,
-          if (_searchMode) SourceRegistry.displayName(album.source),
-          if (_searchMode && album.teller?.isNotEmpty == true) album.teller!,
-          if (_searchMode && context.read<LocalStore>().isFavorite(album.key))
-            '已收藏',
-          if (album.author != null) album.author!,
-          if (album.chapterCount != null) '${album.chapterCount}集',
-          // v2.5.5：悦听热度榜显示站点浏览量。
-          if (album.source == SourceRegistry.ytysxs &&
-              album.playCount != null &&
-              album.playCount! > 0)
-            '${album.playCount}次浏览',
-        ].join(' · '),
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-      ),
-      onTap: () => _openAlbum(album),
+  Widget _edition(AppAlbum book, LocalStore store, Key key) {
+    final badges = [
+      if (store.isFavorite(book.key)) '已收藏',
+      if (store.historyFor(book.key) != null) '听过',
+    ];
+    return BookTile(
+      key: key,
+      album: book,
+      showSource: true,
+      label: badges.isEmpty ? null : badges.join(' · '),
+      action: SampleButton(book),
+      onTap: () => _openAlbum(book),
     );
   }
 }

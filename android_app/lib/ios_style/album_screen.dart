@@ -162,17 +162,18 @@ class _AlbumScreenState extends State<AlbumScreen> {
           ),
       ],
     );
+    final queued = store.queue.any((book) => book.key == widget.album.key);
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.album.title),
         actions: [
           IconButton(
-            tooltip: '加入播放队列',
-            icon: const Icon(Icons.playlist_add),
+            tooltip: queued ? '移出播放队列' : '加入播放队列',
+            icon: Icon(queued ? Icons.playlist_add_check : Icons.playlist_add),
             onPressed: () {
-              store.enqueue(widget.album);
+              store.enqueue(widget.album, remove: queued);
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('已加入播放队列，听完本书后自动接续')),
+                SnackBar(content: Text(queued ? '已移出播放队列' : '已加入播放队列，听完本书后自动接续')),
               );
             },
           ),

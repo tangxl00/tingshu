@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:provider/provider.dart';
@@ -14,153 +13,6 @@ import 'widgets.dart';
 void notice(BuildContext context, String text) {
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-}
-
-Future<void> showQueue(BuildContext context) async {
-  final pm = context.read<PlaybackManager>();
-  await showModalBottomSheet<void>(
-    context: context,
-    builder: (c) {
-      final store = c.watch<LocalStore>();
-      final queue = store.queue;
-      return SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            const ListTile(
-              title: Text('播放队列'),
-              subtitle: Text('在书籍详情页添加，听完当前书后依次播放'),
-            ),
-            for (final b in queue)
-              ListTile(
-                leading: CoverImage(url: b.coverUrl, size: 44),
-                title: Text(b.title),
-                trailing: IconButton(
-                  tooltip: '移除',
-                  icon: const Icon(Icons.close),
-                  onPressed: () => store.enqueue(b, remove: true),
-                ),
-                onTap: () async {
-                  Navigator.pop(c);
-                  try {
-                    if (await pm.startBook(b)) return;
-                  } catch (_) {}
-                  if (context.mounted) notice(context, '暂时无法续听，请在详情页重新选择章节');
-                },
-              ),
-          ],
-        ),
-      );
-    },
-  );
-}
-
-class NightPlayer extends StatelessWidget {
-  const NightPlayer({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final pm = context.watch<PlaybackManager>();
-    final store = context.watch<LocalStore>();
-    final start = store.text('sleep_start');
-    return Theme(
-      data: ThemeData.dark(),
-      child: Scaffold(
-        backgroundColor: Colors.black,
-        appBar: AppBar(
-          backgroundColor: Colors.black,
-          title: const Text('睡前模式'),
-        ),
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  Opacity(
-                    opacity: .35,
-                    child: CoverImage(url: pm.coverUrl, size: 116, radius: 16),
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    pm.currentAlbumTitle,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.grey),
-                  ),
-                  Text(
-                    pm.currentChapterTitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 22, color: Colors.white70),
-                  ),
-                  IconButton(
-                    iconSize: 100,
-                    color: Colors.white60,
-                    onPressed: pm.togglePlayPause,
-                    icon: Icon(
-                      pm.isPlaying ? Icons.pause_circle : Icons.play_circle,
-                    ),
-                  ),
-                  Text(
-                    pm.sleepLabel,
-                    style: const TextStyle(fontSize: 24, color: Colors.white60),
-                  ),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 8,
-                    children: [
-                      for (final opt in [
-                        (SleepMode.chapterEnd, '1 章'),
-                        (SleepMode.twoChapters, '2 章'),
-                        (SleepMode.threeChapters, '3 章'),
-                        (SleepMode.minutes30, '30 分钟'),
-                        (SleepMode.off, '关闭'),
-                      ])
-                        ChoiceChip(
-                          label: Text(opt.$2),
-                          selected: pm.sleepConfig.mode == opt.$1,
-                          onSelected: (_) =>
-                              pm.applySleepTimer(SleepConfig(mode: opt.$1)),
-                        ),
-                    ],
-                  ),
-                  if (start.isNotEmpty)
-                    TextButton(
-                      onPressed: () async {
-                        final h = HistoryRecord.fromJson(jsonDecode(start));
-                        try {
-                          final chapters = await context
-                              .read<SourceRouter>()
-                              .chapters(h.toAlbum());
-                          final idx = h.locate(chapters);
-                          if (!context.mounted) return;
-                          if (idx < 0) {
-                            notice(context, '章节已变化，请重新选择');
-                            return;
-                          }
-                          pm.applySleepTimer(
-                            const SleepConfig(mode: SleepMode.off),
-                          );
-                          await pm.playQueue(
-                            album: h.toAlbum(),
-                            chapters: chapters,
-                            start: idx,
-                            startPosMs: h.positionMs,
-                          );
-                        } catch (_) {
-                          if (context.mounted) notice(context, '暂时无法回到睡前位置');
-                        }
-                      },
-                      child: const Text('回到上次设置定时时的位置'),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 
@@ -217,32 +69,18 @@ Future<void> switchEdition(
               (b.author != null && b.author == original.author ? 2 : 0) +
               (b.teller != null && b.teller == original.teller ? 1 : 0);
           list.sort((a, b) => score(b).compareTo(score(a)));
-          return ListView(
-            shrinkWrap: true,
-            children: [
-              ListTile(
-                title: const Text('其他音源'),
-                subtitle: Text(
-                  list.isEmpty
-                      ? '未找到同名版本，可在音源管理中检查已启用的音源'
-                      : '当前播放 · ${chapter.title}',
-                ),
+          if (list.isEmpty) {
+            return const Center(child: Text('未找到同名版本，可在音源管理中检查已启用的音源'));
+          }
+          return Column(children: [
+            ListTile(title: const Text('其他音源'), subtitle: Text('当前播放 · ${chapter.title}')),
+            Expanded(child: BookGrid(
+              itemCount: list.length,
+              itemBuilder: (_, i) => BookTile(
+                album: list[i], showSource: true, onTap: () => Navigator.pop(c, list[i]),
               ),
-              for (final b in list)
-                ListTile(
-                  title: Text(b.title),
-                  subtitle: Text(
-                    [
-                      SourceRegistry.displayName(b.source),
-                      b.author,
-                      b.teller,
-                      if (b.chapterCount != null) '${b.chapterCount} 集',
-                    ].whereType<String>().join(' · '),
-                  ),
-                  onTap: () => Navigator.pop(c, b),
-                ),
-            ],
-          );
+            )),
+          ]);
         },
       ),
     ),

@@ -1,53 +1,54 @@
 import SwiftUI
 import AVFoundation
 
+struct BookGrid<Content: View>: View {
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var type
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let count = type.isAccessibilitySize ? 2 : (width == .regular ? 5 : 3)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top),
+                                 count: count), spacing: 16) {
+            content()
+        }.buttonStyle(.plain)
+    }
+}
+
 struct BookTile: View {
     let book: Album
+    var showSource = false
+    var rank: Int? = nil
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 5) {
             Color.clear.aspectRatio(1, contentMode: .fit).overlay {
                 GeometryReader { geo in
                     CoverImage(url: book.coverUrl, size: geo.size.width, source: book.source)
                 }
             }
+            .overlay(alignment: .topLeading) {
+                if let rank {
+                    Text("\(rank)").font(.caption.bold()).foregroundStyle(.white)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(rank <= 3 ? Color.orange : Color.black.opacity(0.65), in: Capsule())
+                        .padding(4)
+                }
+            }
             Text(book.title).font(.subheadline.weight(.medium)).lineLimit(2, reservesSpace: true)
             Text(book.teller ?? book.author ?? SourceRegistry.displayName(src: book.source))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-        }
-    }
-}
-
-struct HomeRecommendations: View {
-    @Environment(\.appContainer) private var container
-    @State private var model = DiscoverViewModel()
-    @State private var offset = 0
-    var body: some View {
-        Section {
-            if !model.albums.isEmpty {
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(0..<min(model.albums.count, 3), id: \.self) { n in
-                        let book = model.albums[(offset + n) % model.albums.count]
-                        NavigationLink { AlbumScreen(album: book) } label: { BookTile(book: book) }
-                            .buttonStyle(.plain)
-                    }
-                }
-            } else if model.loadError != nil {
-                Button("重新加载推荐") { Task { await model.loadRank(section: "recommend") } }
-            } else { ProgressView() }
-        } header: {
-            HStack {
-                Text("热门推荐")
-                Spacer()
-                if model.albums.count > 3 {
-                    Button("换一批") { offset = (offset + 3) % model.albums.count }
-                }
+            if showSource {
+                Text(SourceRegistry.displayName(src: book.source)).font(.caption2)
+                    .foregroundStyle(Color.accentColor).lineLimit(1)
             }
-        }.task {
-            guard let container, model.albums.isEmpty,
-                  ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
-            model.attach(apiClient: container.apiClient, sourceRouter: container.sourceRouter)
-            await model.loadRank(section: "recommend")
-        }
+            HStack(spacing: 4) {
+                if let count = book.chapterCount { Text("\(count)集") }
+                if book.status == 0 { Text("完结") }
+                if book.source == SourceRegistry.YTYSXS, let plays = book.playCount, plays > 0 {
+                    Text("\(plays)次")
+                }
+            }.font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+        }.contentShape(Rectangle())
     }
 }
 

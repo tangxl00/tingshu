@@ -141,25 +141,29 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
           ),
           // v2.3.1：音源管理页须按启动授权快照过滤，而非写死剔除 gatedSources。
           // 否则授权码解锁后这里仍永久隐藏喜马拉雅/蜻蜓FM（与 iOS visible() 对齐）。
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: GridView.count(
+              shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: MediaQuery.sizeOf(context).width >= 600 ? 3 : 2,
+              crossAxisSpacing: 10, mainAxisSpacing: 10,
+              mainAxisExtent: 75 + MediaQuery.textScalerOf(context).scale(108),
+              children: [
           for (final row in _rows.where(
               (r) => SourceRegistry.visible([r.id]).contains(r.id)))
-            ListTile(
-              title: Wrap(crossAxisAlignment:WrapCrossAlignment.center,spacing:6,
-                children: [
-                  Text(row.name),
-                  if (row.note != null) ...[
-                    const SizedBox(width: 4),
-                    Text('（${row.note}）',
-                        style: Theme.of(context).textTheme.bodySmall),
-                  ],
-
+            Material(
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(14),
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  FittedBox(fit: BoxFit.scaleDown, child: Text(row.name, style: Theme.of(context).textTheme.titleSmall)),
+                  if (row.note != null) Text(row.note!, style: Theme.of(context).textTheme.bodySmall, maxLines: 1),
                   _badge(row.id),
-                ],
-              ),
-              subtitle:row.id==SourceRegistry.importSource?null:Text(switch(SourceRouter.lastSearchMs[row.id]){
-                null=>'本次尚未搜索',-1=>'上次搜索不可用',final ms=>'上次搜索 $ms ms'
-              }),
-              trailing: Switch(
+                  if (row.id != SourceRegistry.importSource)
+                    Text(switch (SourceRouter.lastSearchMs[row.id]) {
+                      null => '本次尚未搜索', -1 => '上次搜索不可用', final ms => '上次搜索 $ms ms',
+                    }, style: Theme.of(context).textTheme.bodySmall, maxLines: 2),
+                  Switch(
                 value: row.id == SourceRegistry.importSource
                     ? true
                     : store.isSourceEnabled(row.id),
@@ -177,7 +181,12 @@ class _SourceManageScreenState extends State<SourceManageScreen> {
                         }
                       },
               ),
+                ]),
+              ),
             ),
+              ],
+            ),
+          ),
           if (_rejected)
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 16),

@@ -57,14 +57,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
         centerTitle: true,
         actions: [
           IconButton(
-            tooltip: '睡前模式',
-            icon: const Icon(Icons.dark_mode_outlined),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const NightPlayer()),
-            ),
-          ),
-          IconButton(
             tooltip: '收藏',
             onPressed: pm.toggleFavorite,
             icon: Icon(
@@ -73,11 +65,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   : Icons.favorite_outline,
               color: colors.primary,
             ),
-          ),
-          IconButton(
-            tooltip: '播放设置',
-            onPressed: () => _showSettings(context),
-            icon: const Icon(Icons.tune),
           ),
         ],
       ),
@@ -130,27 +117,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
                               radius: 16,
                             ),
                           ),
-                        ),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          children: [
-                            TextButton.icon(
-                              onPressed: () => showQueue(context),
-                              icon: const Icon(Icons.playlist_play),
-                              label: Text('队列 ${store.queue.length}'),
-                            ),
-                            TextButton.icon(
-                              onPressed: () => switchEdition(
-                                context,
-                                album,
-                                pm.currentChapters[pm.currentChapterIdx],
-                                pm.currentChapterIdx,
-                                pm.positionMs,
-                              ),
-                              icon: const Icon(Icons.swap_horiz),
-                              label: const Text('换源续听'),
-                            ),
-                          ],
                         ),
                         Text(
                           '第 ${pm.currentChapterIdx + 1} 章 / 共 ${pm.currentChapters.length} 章',
@@ -308,9 +274,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                               },
                             ),
                             _tool(
-                              const Icon(Icons.bookmark_add_outlined),
-                              '书签',
-                              () => _bookmarks(pm, store),
+                              const Icon(Icons.swap_horiz),
+                              '换源',
+                              () {
+                                final index = pm.currentChapterIdx;
+                                if (index < 0 || index >= pm.currentChapters.length) return;
+                                switchEdition(context, album, pm.currentChapters[index], index, pm.positionMs);
+                              },
                             ),
                             _tool(
                               Icon(
@@ -364,76 +334,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
     ),
   );
-
-  void _bookmarks(PlaybackManager pm, LocalStore store) {
-    final here = pm.snapshot();
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: FractionallySizedBox(
-          heightFactor: .65,
-          child: Consumer<LocalStore>(
-            builder: (_, data, child) {
-              final marks = data.bookmarks(here.key);
-              final exists = marks.any(
-                (m) =>
-                    m.chapterId == here.chapterId &&
-                    m.positionMs ~/ 1000 == here.positionMs ~/ 1000,
-              );
-              return Column(
-                children: [
-                  ListTile(
-                    title: const Text('本书书签'),
-                    subtitle: Text(here.chapterProgressText),
-                    trailing: FilledButton.tonal(
-                      onPressed: exists ? null : () => store.toggleMark(here),
-                      child: Text(exists ? '已添加' : '添加书签'),
-                    ),
-                  ),
-                  Expanded(
-                    child: marks.isEmpty
-                        ? const Center(child: Text('还没有书签'))
-                        : ListView.builder(
-                            itemCount: marks.length,
-                            itemBuilder: (_, n) {
-                              final m = marks[n];
-                              final idx = pm.currentAlbum?.key == m.key
-                                  ? m.locate(pm.currentChapters)
-                                  : -1;
-                              return ListTile(
-                                title: Text(m.chapterTitle),
-                                subtitle: Text(
-                                  idx < 0
-                                      ? '目录已变化，无法定位'
-                                      : m.chapterProgressText,
-                                ),
-                                onTap: idx < 0
-                                    ? null
-                                    : () {
-                                        Navigator.pop(ctx);
-                                        pm.playChapterAt(
-                                          idx,
-                                          offset: m.positionMs,
-                                        );
-                                      },
-                                trailing: IconButton(
-                                  tooltip: '删除书签',
-                                  icon: const Icon(Icons.delete_outline),
-                                  onPressed: () => store.toggleMark(m),
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
 
   void _showSpeedSheet(BuildContext context) {
     final pm = context.read<PlaybackManager>();
@@ -524,111 +424,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 },
               ),
           ],
-        ),
-      ),
-    );
-  }
-
-  void _showSettings(BuildContext context) {
-    final pm = context.read<PlaybackManager>();
-    final store = context.read<LocalStore>();
-    var rewind = store.rewind;
-    var step = store.step;
-    var seconds = store.number('rewind_seconds');
-    var normalize = store.flag('normalize'),
-        silence = store.flag('skip_silence');
-    var intro = pm.skipIntro.toDouble();
-    var outro = pm.skipOutro.toDouble();
-    showModalBottomSheet(
-      context: context,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (builderContext, setState) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: ListView(
-              shrinkWrap: true,
-              children: [
-                SwitchListTile(
-                  title: const Text('续听自动回退'),
-                  subtitle: const Text('暂停超过 30 秒后，按间隔回退 3–30 秒'),
-                  value: rewind,
-                  onChanged: (v) => setState(() => rewind = v),
-                ),
-                ListTile(
-                  title: const Text('快进 / 后退'),
-                  trailing: DropdownButton<int>(
-                    value: step,
-                    items: [
-                      for (final n in [5, 10, 15, 30, 60])
-                        DropdownMenuItem(value: n, child: Text('$n 秒')),
-                    ],
-                    onChanged: (n) => setState(() => step = n!),
-                  ),
-                ),
-                if (rewind)
-                  ListTile(
-                    title: const Text('回退时长'),
-                    trailing: DropdownButton<int>(
-                      value: seconds,
-                      items: [
-                        for (final s in [0, 3, 5, 10, 15, 20, 30])
-                          DropdownMenuItem(
-                            value: s,
-                            child: Text(s == 0 ? '自动' : '$s 秒'),
-                          ),
-                      ],
-                      onChanged: (s) => setState(() => seconds = s!),
-                    ),
-                  ),
-                SwitchListTile(
-                  title: const Text('音量均衡'),
-                  value: normalize,
-                  onChanged: (v) => setState(() => normalize = v),
-                ),
-                SwitchListTile(
-                  title: const Text('缩短长静音'),
-                  subtitle: const Text('实验功能，可能影响进度显示。长按播放键可临时加速。'),
-                  value: silence,
-                  onChanged: (v) => setState(() => silence = v),
-                ),
-                Text('片头跳过：${intro.toInt()} 秒'),
-                Slider(
-                  value: intro,
-                  max: 300,
-                  divisions: 30,
-                  onChanged: (v) => setState(() => intro = v),
-                ),
-                Text('片尾跳过：${outro.toInt()} 秒'),
-                Slider(
-                  value: outro,
-                  max: 300,
-                  divisions: 30,
-                  onChanged: (v) => setState(() => outro = v),
-                ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: () {
-                    store.setOption('auto_rewind', rewind);
-                    store.setOption('rewind_seconds', seconds);
-                    store.setOption('normalize', normalize);
-                    store.setOption('skip_silence', silence);
-                    pm.applyFilters().then((ok) {
-                      if (!ok && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('设备暂不支持此音频滤镜')),
-                        );
-                      }
-                    });
-                    store.setOption('seek_step', step);
-                    pm.setIntroSkip(intro.toInt());
-                    pm.setOutroSkip(outro.toInt());
-                    Navigator.of(sheetContext).pop();
-                  },
-                  child: const Text('保存'),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );

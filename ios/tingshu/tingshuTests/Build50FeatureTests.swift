@@ -129,7 +129,7 @@ final class Build50FeatureTests: XCTestCase {
     /// Build29RegressionTests 守卫；此处复核 Info.plist）。
     func testBuild50Version() throws {
         let plist = try Self.loadSource("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>133</string>"),
+        XCTAssertTrue(plist.contains("<string>134</string>"),
                       "Info.plist CFBundleVersion 必须为 120")
         XCTAssertTrue(plist.contains("<string>2.7.0</string>"),
                       "Info.plist CFBundleShortVersionString 维持 2.7.0")

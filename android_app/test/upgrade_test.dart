@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tingyou/ios_style/discover_screen.dart';
-import 'package:tingyou/ios_style/home_screen.dart';
+import 'package:tingyou/ios_style/widgets.dart';
 import 'package:tingyou/ios_style/library_sync.dart';
 import 'package:tingyou/ios_style/listening_tools.dart';
 import 'package:tingyou/ios_style/models.dart';
@@ -186,26 +186,40 @@ void main() {
     await store.enqueue(b, remove: true);
     expect(store.queue.single.key, a.key);
   });
-  testWidgets('首页空态与最新进度', (t) async {
-    var tapped = false;
-    await t.pumpWidget(
-      view(
-        ListeningHome(
-          onDiscover: () {
-            tapped = true;
-          },
-          onPlayer: () {},
-          onShelf: () {},
-        ),
-      ),
-    );
-    await t.pumpAndSettle();
-    await t.tap(find.text('去发现第一本书'));
-    expect(tapped, isTrue);
+  test('原首页和书架回到书架，热榜可以设为新启动页', () async {
+    for (final entry in [0, 1, 0, 3].indexed) {
+      await store.setOption('start_tab', entry.$1);
+      expect(store.startup, entry.$2);
+    }
+    await store.setOption('start_tab_v2', 2);
+    expect(store.startup, 2);
+  });
+  testWidgets('书架历史宫格保留续听进度', (t) async {
     await store.upsertHistory(h);
+    await t.pumpWidget(view(ShelfScreen(onOpenPlayer: () {})));
     await t.pumpAndSettle();
-    expect(find.text('继续收听'), findsOneWidget);
+    await t.tap(find.text('历史 (1)'));
+    await t.pumpAndSettle();
+    expect(find.byType(BookGrid), findsOneWidget);
     expect(find.text('甲卷'), findsOneWidget);
+    expect(find.textContaining('开篇'), findsOneWidget);
+  });
+  testWidgets('不同音源同排显示，窄屏三列可点击', (t) async {
+    t.view.physicalSize = const Size(360, 640);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final books = [a, const AppAlbum(source: 'tingyou', albumId: 2, title: '乙卷'),
+      const AppAlbum(source: 'ytysxs', albumId: 3, title: '丙卷')];
+    var opened = -1;
+    await t.pumpWidget(view(Scaffold(body: BookGrid(itemCount: books.length,
+      itemBuilder: (_, i) => BookTile(album: books[i], showSource: true, onTap: () => opened = i),
+    ))));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(find.text('甲卷')).dy, t.getTopLeft(find.text('丙卷')).dy);
+    await t.tap(find.text('乙卷'));
+    expect(opened, 1);
+    expect(t.takeException(), isNull);
   });
   testWidgets('搜索结果按提交次序隔离，即使旧响应最后到达', (t) async {
     await t.pumpWidget(view(const DiscoverScreen()));
@@ -226,6 +240,8 @@ void main() {
       AggregateOutcome(albums: [a], failedSources: []),
     );
     await t.pumpAndSettle();
+    expect(find.byType(BookGrid), findsOneWidget);
+    expect(find.text('热播榜'), findsNothing);
     expect(find.text('乙卷'), findsOneWidget);
     expect(find.text('甲卷'), findsNothing);
   });

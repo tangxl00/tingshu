@@ -10,7 +10,7 @@ import 'widgets.dart';
 
 /// v2.0.12：热播 Tab——独立榜单页，四个榜单分段切换（与 iOS HotScreen 对等）。
 /// 数据全部复用听友FM现有 section，不新增音源接口。
-/// 排版对齐发现页 _albumRow（封面 64 + 标题 + 作者·集数），仅保留排名角标。
+/// 沿用四个榜单，统一按宫格展示。
 class HotScreen extends StatefulWidget {
   const HotScreen({super.key});
 
@@ -22,6 +22,7 @@ class _HotScreenState extends State<HotScreen> {
   int _selected = 0;
   List<AppAlbum> _albums = [];
   bool _loading = false;
+  int _revision = 0;
   String? _error;
 
   RankTabDef get _tab => RecommendationService.rankTabs[_selected];
@@ -33,7 +34,8 @@ class _HotScreenState extends State<HotScreen> {
   }
 
   Future<void> _load() async {
-    if (_loading) return;
+    if (!mounted || _loading) return;
+    final request = ++_revision;
     setState(() {
       _loading = true;
       _error = null;
@@ -48,13 +50,13 @@ class _HotScreenState extends State<HotScreen> {
       final items = _tab.filtersFinished
           ? RecommendationService.finishedOnly(result.items)
           : result.items;
-      if (!mounted) return;
+      if (!mounted || request != _revision) return;
       setState(() {
         _albums = items;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || request != _revision) return;
       setState(() {
         _error = '$e';
         _albums = [];
@@ -67,6 +69,7 @@ class _HotScreenState extends State<HotScreen> {
     if (index == _selected) return;
     setState(() {
       _selected = index;
+      _loading = false;
       _albums = [];
       _error = null;
     });
@@ -77,7 +80,7 @@ class _HotScreenState extends State<HotScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('热播'),
+        title: const Text('热榜'),
         backgroundColor: Theme.of(context).colorScheme.surface,
       ),
       body: Column(
@@ -123,46 +126,15 @@ class _HotScreenState extends State<HotScreen> {
     if (_albums.isEmpty) {
       return const Center(child: Text('暂无榜单'));
     }
-    return ListView.builder(
+    return BookGrid(
       itemCount: _albums.length,
-      itemBuilder: (context, i) {
-        final a = _albums[i];
-        return ListTile(
-          leading: Stack(
-            alignment: Alignment.topLeft,
-            children: [
-              CoverImage(url: a.coverUrl, size: 64),
-              Container(
-                margin: const EdgeInsets.all(2),
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                decoration: BoxDecoration(
-                  color: Colors.orange.withValues(alpha: 0.9),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text('${i + 1}',
-                    style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white)),
-              ),
-            ],
-          ),
-          title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            [
-              if (a.author != null) a.author!,
-              if (a.chapterCount != null) '${a.chapterCount}集',
-            ].join(' · '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => AlbumScreen(album: a),
-            ),
-          ),
-        );
-      },
+      itemBuilder: (context, i) => BookTile(
+        album: _albums[i],
+        rank: i + 1,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => AlbumScreen(album: _albums[i])),
+        ),
+      ),
     );
   }
 }

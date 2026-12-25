@@ -25,17 +25,27 @@ final class Build245FeatureTests: XCTestCase {
         XCTAssertTrue(mine.contains("UIApplication.shared.open(u)"))
     }
 
-    // MARK: - 2. 播放器按钮「片头」
-
-    func testIntroSettingsRemainAvailableFromPlayer() throws {
-        let ios = try Self.source("tingshu/UI/Player/PlayerScreen.swift")
-        XCTAssertTrue(ios.contains("activeSheet = .settings"))
+    func testPlayerSettingsMovedToMine() throws {
+        let ios = try Self.source("tingshu/UI/Mine/MineScreen.swift")
+        XCTAssertTrue(ios.contains("PlayerSettingsSheet("))
         XCTAssertTrue(ios.contains("onIntroChange: { sec in pm.setIntroSkip(sec) }"))
         XCTAssertTrue(ios.contains("onOutroChange: { sec in pm.setOutroSkip(sec) }"))
-        let and = try Self.source("../../android_app/lib/ios_style/player_screen.dart")
-        XCTAssertTrue(and.contains("onPressed: () => _showSettings(context)"))
-        XCTAssertTrue(and.contains("片头跳过"))
-        XCTAssertTrue(and.contains("片尾跳过"))
+        let and = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
+        XCTAssertTrue(and.contains("showPlayerSettings(context)"))
+        let settings = try Self.source("../../android_app/lib/ios_style/player_settings.dart")
+        XCTAssertTrue(settings.contains("片头跳过"))
+        XCTAssertTrue(settings.contains("片尾跳过"))
+        for mine in [ios, and] {
+            XCTAssertTrue(mine.contains("播放器设置"))
+            XCTAssertFalse(mine.contains("备份与同步"))
+        }
+        for player in [try Self.source("tingshu/UI/Player/PlayerScreen.swift"),
+                       try Self.source("../../android_app/lib/ios_style/player_screen.dart")] {
+            XCTAssertTrue(player.contains("换源"))
+            for removed in ["书签", "睡前", "队列", "PlayerSettingsSheet(", "_showSettings("] {
+                XCTAssertFalse(player.contains(removed), removed)
+            }
+        }
     }
 
     // MARK: - 3. 开屏六形式随机（双端同构）
@@ -80,12 +90,12 @@ final class Build245FeatureTests: XCTestCase {
     func testVersionLanding245() throws {
         let yml = try Self.source("project.yml")
         XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.7.0"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 133"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 134"))
         let plist = try Self.source("tingshu/Info.plist")
         XCTAssertTrue(plist.contains("<string>2.7.0</string>"))
-        XCTAssertTrue(plist.contains("<string>133</string>"))
+        XCTAssertTrue(plist.contains("<string>134</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.7.0+82"))
+        XCTAssertTrue(pubspec.contains("version: 2.7.0+83"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
         XCTAssertTrue(meta.contains("version = '2.7.0'"))
     }

@@ -9,14 +9,12 @@ struct PlayerScreen: View {
     /// SwiftUI 已知限制（只有最后挂载的可靠生效），真机表现为倍速/章节按钮点不出弹窗。
     /// 官方推荐形态：单枚举驱动 `.sheet(item:)`，同一时刻最多呈现一个弹窗，行为确定。
     enum PlayerSheet: Identifiable, Equatable {
-        case speed, chapters, sleepTimer, settings
+        case speed, chapters, sleepTimer, editions
         var id: Self { self }
     }
 
     @AppStorage("seek_step") private var step = 15
     @State private var coverTint = Color.accentColor
-    @State private var night = false
-    @State private var alternatives = false
     @State private var activeSheet: PlayerSheet?
     @State private var isFavorite = false
     /// v2.4.6：播放失败计数去抖（同一条错误只记一次）。
@@ -29,33 +27,6 @@ struct PlayerScreen: View {
         guard let pm, pm.speed > 0 else { return 0 }
         return Int64(Double(max(0, pm.durationMs - pm.currentPositionMs)) / Double(pm.speed))
     }
-    @ViewBuilder private var bookmarks: some View {
-        if let pm, let album = pm.currentAlbum, pm.currentChapters.indices.contains(pm.currentChapterIdx) {
-            let chapter = pm.currentChapters[pm.currentChapterIdx]
-            let mark = ListeningMark(chapter: chapter.chapterId, title: chapter.title, position: pm.currentPositionMs)
-            let entries = ListeningLibrary.shared.bookmarks(album.listeningKey)
-            Menu {
-                Button("添加书签 · \(formatMs(mark.position))") {
-                    ListeningLibrary.shared.toggle(mark, in: album.listeningKey)
-                }.disabled(entries.contains { $0.id == mark.id })
-                ForEach(entries) { entry in
-                    Menu("\(entry.title) · \(formatMs(entry.position))") {
-                        Button("从这里播放") { pm.playBookmark(entry) }
-                            .disabled(!pm.currentChapters.contains { $0.chapterId == entry.chapter && $0.title == entry.title })
-                        Button("删除书签", role: .destructive) {
-                            ListeningLibrary.shared.toggle(entry, in: album.listeningKey)
-                        }
-                    }
-                }
-            } label: {
-                VStack(spacing: 3) {
-                    Image(systemName: "bookmark").font(.title2)
-                    Text("书签").font(.footnote)
-                }.frame(minWidth: 48, minHeight: 48)
-            }
-        }
-    }
-
     private var tools: some View {
         HStack(spacing: 8) {
             Button { activeSheet = .chapters } label: {
@@ -65,7 +36,12 @@ struct PlayerScreen: View {
                 }.frame(minWidth: 48, minHeight: 48)
             }
             Spacer()
-            bookmarks
+            Button { activeSheet = .editions } label: {
+                VStack(spacing: 3) {
+                    Image(systemName: "arrow.left.arrow.right").font(.title2)
+                    Text("换源").font(.footnote)
+                }.frame(minWidth: 48, minHeight: 48)
+            }.disabled(pm?.currentAlbum == nil)
             Spacer()
             Button { activeSheet = .sleepTimer } label: {
                 VStack(spacing: 3) {
@@ -92,9 +68,6 @@ struct PlayerScreen: View {
                                size: Self.coverSize(availableHeight: geo.size.height),
                                source: pm?.currentAlbum?.source, tint: $coverTint)
 
-                    if let pm {
-                        ListeningActions(pm: pm, night: $night, alternatives: $alternatives)
-                    }
                     VStack(spacing: 4) {
                         if let pm, !pm.currentChapters.isEmpty {
                             Text("第 \(pm.currentChapterIdx + 1) 章 / 共 \(pm.currentChapters.count) 章")
@@ -206,8 +179,6 @@ struct PlayerScreen: View {
                 }
                 .background(LinearGradient(colors: [coverTint.opacity(0.24), Color(.systemBackground)], startPoint: .top, endPoint: .center))
             }
-            .fullScreenCover(isPresented: $night) { if let pm { BedtimeView(pm: pm) } }
-            .sheet(isPresented: $alternatives) { if let pm { EditionPicker(pm: pm) } }
             .navigationTitle(pm?.currentAlbumTitle ?? "")
             .navigationBarTitleDisplayMode(.inline)
             // v2.4.6：新的播放失败（错误文案变化）记一次匿名计数，不含原文。
@@ -224,10 +195,6 @@ struct PlayerScreen: View {
                         Image(systemName: isFavorite ? "heart.fill" : "heart")
                             .foregroundStyle(isFavorite ? Color.pink : Color.secondary)
                     }.accessibilityLabel(isFavorite ? "取消收藏" : "收藏")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { activeSheet = .settings } label: { Image(systemName: "slider.horizontal.3") }
-                        .accessibilityLabel("播放设置与片头片尾")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") { dismiss() }
@@ -271,19 +238,8 @@ struct PlayerScreen: View {
                             ) { c in
                                 pm.applySleepTimer(config: c)
                             }
-                        case .settings:
-                            // build 21 · 反馈 1（Bug A）：设置面板接线——播放模式
-                            // （顺序/单曲循环/列表循环），逻辑在 PlaybackManager.chapterFinishedAction。
-                            // build 25（对齐安卓 v1.3.0 item 8）：新增片头/片尾跳过接线——
-                            // 读当前书秒数、拖动结束落值（按书持久化，换书自动刷新）。
-                            // build 27：设置面板删除播放模式入口（面板仅保留片头/片尾跳过）；
-                            // 播放模式枚举与决策逻辑保留在 PlaybackManager 不动。
-                            PlayerSettingsSheet(
-                                introSec: pm.introSkipSeconds,
-                                outroSec: pm.outroSkipSeconds,
-                                onIntroChange: { sec in pm.setIntroSkip(sec) },
-                                onOutroChange: { sec in pm.setOutroSkip(sec) }
-                            )
+                        case .editions:
+                            EditionPicker(pm: pm)
                         }
                     } else {
                         // build 26 诊断占位：真机上若出现此视图 = pm 在弹窗上下文为 nil

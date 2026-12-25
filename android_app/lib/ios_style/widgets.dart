@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 
 import 'playback_manager.dart';
 import 'listening.dart';
+import 'models.dart';
+import 'source_registry.dart';
 
 String formatMs(int ms) {
   final sec = ms ~/ 1000;
@@ -253,6 +255,110 @@ class MiniPlayerBar extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 同一套列宽用于所有音源、榜单、搜索和书架。大字号减少列数。
+class BookGrid extends StatelessWidget {
+  const BookGrid({super.key, required this.itemCount, required this.itemBuilder});
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final scale = MediaQuery.textScalerOf(context);
+      final columns = scale.scale(14) > 21 || box.maxWidth < 310
+          ? 2 : box.maxWidth < 600 ? 3 : 5;
+      final width = (box.maxWidth - 24 - 12 * (columns - 1)) / columns;
+      return GridView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(12),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 14,
+          mainAxisExtent: width + 10 + scale.scale(14) * 2.6 + scale.scale(12) * 2.7,
+        ),
+        itemCount: itemCount,
+        itemBuilder: itemBuilder,
+      );
+    },
+  );
+}
+
+class BookTile extends StatelessWidget {
+  const BookTile({
+    super.key, required this.album, required this.onTap,
+    this.rank, this.action, this.label, this.detail, this.onLongPress,
+    this.showSource = false,
+  });
+  final AppAlbum album;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final int? rank;
+  final Widget? action;
+  final String? label;
+  final String? detail;
+  final bool showSource;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final info = [
+      if (showSource) SourceRegistry.displayName(album.source),
+      if (album.teller?.isNotEmpty == true) album.teller!
+      else if (album.author?.isNotEmpty == true) album.author!,
+      if (album.chapterCount != null) '${album.chapterCount}集',
+      if (album.status == 0) '已完结',
+      if (album.source == SourceRegistry.ytysxs && (album.playCount ?? 0) > 0)
+        '${album.playCount}次浏览',
+    ];
+    return InkWell(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      borderRadius: BorderRadius.circular(10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                LayoutBuilder(builder: (_, box) => Center(child: CoverImage(
+                  url: album.coverUrl, size: box.biggest.shortestSide, radius: 10,
+                ))),
+                if (rank != null || label != null)
+                  Positioned(
+                    left: 3, top: 3, right: 3,
+                    child: Align(alignment: Alignment.topLeft, child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: rank != null && rank! <= 3 ? Colors.deepOrange : Colors.black.withValues(alpha: .72),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        child: Text(label ?? '$rank', maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                      ),
+                    )),
+                  ),
+                if (action != null)
+                  Positioned(right: 2, bottom: 2, child: Material(
+                    color: colors.surface.withValues(alpha: .93), shape: const CircleBorder(), child: action,
+                  )),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(album.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 14, height: 1.3, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 3),
+          Text(detail ?? info.join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, height: 1.35, color: colors.onSurfaceVariant)),
+        ],
       ),
     );
   }

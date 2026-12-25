@@ -22,48 +22,37 @@ struct SourceManageScreen: View {
     @State private var didAutoProbe = false
 
     var body: some View {
-        List {
-            Section {
+        ScrollView {
+            Text("选择搜索时使用的音源").font(.subheadline).foregroundStyle(.secondary)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
                 ForEach(SourceRegistry.visible(model.rows.map(\.id)).compactMap { id in
                     model.rows.first(where: { $0.id == id })
                 }) { row in
-                    Toggle(isOn: Binding(
-                        get: { model.isEnabled(row.id) },
-                        set: { model.setEnabled(row.id, $0) }
-                    )) {
-                        HStack(spacing: 6) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(row.name)
-                                if row.id != SourceRegistry.IMPORT {
-                                    if let ms = SearchLatency.shared.milliseconds[row.id] {
-                                        Text(ms < 0 ? "上次搜索不可用" : "上次搜索 \(ms) ms")
-                                            .font(.caption2)
-                                            .foregroundStyle(ms < 0 ? Color.red : ms >= 2000 ? Color.orange : Color.secondary)
-                                    } else {
-                                        Text("尚未搜索").font(.caption2).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                            if let note = row.note {
-                                Text("（\(note)）")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            probeBadge(row.id)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Toggle(row.name, isOn: Binding(
+                            get: { model.isEnabled(row.id) },
+                            set: { model.setEnabled(row.id, $0) }
+                        )).font(.subheadline.bold()).disabled(row.id == SourceRegistry.IMPORT)
+                        if let note = row.note { Text(note).font(.caption2).foregroundStyle(.secondary) }
+                        probeBadge(row.id)
+                        if row.id != SourceRegistry.IMPORT {
+                            if let ms = SearchLatency.shared.milliseconds[row.id] {
+                                Text(ms < 0 ? "上次搜索不可用" : "上次搜索 \(ms) ms")
+                                    .font(.caption2)
+                                    .foregroundStyle(ms < 0 ? Color.red : ms >= 2000 ? Color.orange : Color.secondary)
+                            } else { Text("尚未搜索").font(.caption2).foregroundStyle(.secondary) }
                         }
-                    }
+                    }.padding(12).frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
+                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
                 }
-            } header: {
-                Text("选择搜索时使用的音源")
-            } footer: {
-                if model.lastToggleRejected {
-                    Text("至少保留一个音源")
-                } else {
-                    Text("检测为瞬时状态，重新点右上角「检测」可重测")
-                }
+            }.padding(.horizontal)
+            if model.lastToggleRejected {
+                Text("至少保留一个音源").foregroundStyle(.red)
+            } else {
+                Text("检测为瞬时状态，重新点右上角「检测」可重测").font(.caption).foregroundStyle(.secondary)
             }
-        }
+            Color.clear.frame(height: 80)
+        }.background(Color(.systemGroupedBackground))
         .navigationTitle("音源管理")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

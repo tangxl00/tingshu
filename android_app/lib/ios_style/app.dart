@@ -15,7 +15,7 @@ import '../services/usage_tracker.dart';
 import '../services/wuyu_gateway.dart';
 import 'audio_handler.dart';
 import 'discover_screen.dart';
-import 'home_screen.dart';
+import 'hot_screen.dart';
 import 'mine_screen.dart';
 import 'playback_manager.dart';
 import 'player_screen.dart';
@@ -164,11 +164,6 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tab = LocalStore.instance.startup;
-  final discover=GlobalKey<DiscoverScreenState>();
-  void _find(){
-    setState(()=>_tab=1);
-    WidgetsBinding.instance.addPostFrameCallback((_){discover.currentState?.focusSearch();});
-  }
   /// v2.1.5：启动自动检测到更新 → 主动弹窗提示；「我的」Tab 红点。
   String _availableVersion = '';
 
@@ -233,11 +228,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       body: IndexedStack(
         index: _tab,
         children: [
-          ListeningHome(onDiscover:_find,onPlayer:_openPlayer,onShelf:()=>setState(()=>_tab=2)),
-          DiscoverScreen(key:discover),
-          ShelfScreen(onOpenPlayer:_openPlayer),
+          ShelfScreen(onOpenPlayer: _openPlayer),
+          const DiscoverScreen(),
+          const HotScreen(),
           MineScreen(
-            onOpenShelf: () => setState(() => _tab = 2),
+            onOpenShelf: () => setState(() => _tab = 0),
           ),
         ],
       ),
@@ -249,12 +244,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             selectedIndex: _tab,
             onDestinationSelected: (i) => setState(() => _tab = i),
             destinations: [
-              const NavigationDestination(icon:Icon(Icons.home_outlined),selectedIcon:Icon(Icons.home),label:'首页'),
+              const NavigationDestination(icon:Icon(Icons.menu_book_outlined),selectedIcon:Icon(Icons.menu_book),label:'书架'),
               NavigationDestination(
                   icon: Icon(Icons.explore_outlined),
                   selectedIcon: Icon(Icons.explore),
                   label: '发现'),
-              const NavigationDestination(icon:Icon(Icons.menu_book_outlined),selectedIcon:Icon(Icons.menu_book),label:'书架'),
+              const NavigationDestination(icon:Icon(Icons.local_fire_department_outlined),selectedIcon:Icon(Icons.local_fire_department),label:'热榜'),
               NavigationDestination(
                   icon: _hasUpdateBadge
                       ? const Badge(child: Icon(Icons.person_outline))

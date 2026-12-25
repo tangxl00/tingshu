@@ -1,12 +1,12 @@
 import SwiftUI
 
-/// v2.0.12：热播 Tab——独立榜单页，四个榜单分段切换。
+/// v2.0.12：热榜 Tab——独立榜单页，四个榜单分段切换。
 /// 数据全部复用听友FM现有 rank section，不新增音源接口：
 /// - 热播榜 hot（服务端按播放量排序）
 /// - 上升榜 new（服务端按最新上架排序）
 /// - 完本榜 hot + 本地 status==0 过滤（filters 接口实测 0=已完结 / 1=连载中）
 /// - 追更榜 serial（服务端连载榜）
-/// 排版对齐发现页 AlbumRow（封面 70 + 标题 + 作者 + 集数），仅保留排名角标。
+/// 保留原榜单和排名角标，与其他音源共用宫格。
 struct HotScreen: View {
     @Environment(\.appContainer) private var container
     @State private var viewModel = DiscoverViewModel()
@@ -34,7 +34,7 @@ struct HotScreen: View {
 
                 content
             }
-            .navigationTitle("热播")
+            .navigationTitle("热榜")
             .navigationBarTitleDisplayMode(.inline)
             .task {
                 guard let container else { return }
@@ -65,40 +65,15 @@ struct HotScreen: View {
                 description: Text("稍后再试或更换网络")
             )
         } else {
-            List {
-                ForEach(Array(displayedAlbums.enumerated()), id: \.element.id) { idx, album in
-                    NavigationLink {
-                        AlbumScreen(album: album)
-                    } label: {
-                        HStack(spacing: 12) {
-                            // 排名角标叠在封面上（保持发现页 AlbumRow 的 70pt 封面规格）
-                            ZStack(alignment: .topLeading) {
-                                CoverImage(url: album.coverUrl, size: 70, source: album.source)
-                                Text("\(idx + 1)")
-                                    .font(.caption2.bold())
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 1)
-                                    .background(Color.orange.opacity(0.9))
-                                    .clipShape(Capsule())
-                                    .padding(3)
-                            }
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(album.title).lineLimit(2).font(.subheadline)
-                                if let author = album.author, !author.isEmpty {
-                                    Text(author).lineLimit(1).font(.caption).foregroundStyle(.secondary)
-                                }
-                                if let count = album.chapterCount {
-                                    Text("\(count)集").font(.caption2).foregroundStyle(.secondary)
-                                }
-                            }
-                            Spacer()
+            ScrollView {
+                BookGrid {
+                    ForEach(Array(displayedAlbums.enumerated()), id: \.element.id) { idx, album in
+                        NavigationLink { AlbumScreen(album: album) } label: {
+                            BookTile(book: album, rank: idx + 1)
                         }
-                        .padding(.vertical, 4)
                     }
-                }
-            }
-            .listStyle(.plain)
+                }.padding(.horizontal).padding(.bottom, 84)
+            }.refreshable { await load() }
         }
     }
 

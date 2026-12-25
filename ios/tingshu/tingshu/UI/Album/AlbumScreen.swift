@@ -248,11 +248,16 @@ struct AlbumScreen: View {
         }
         .navigationTitle(album.title)
         .toolbar {
+            let queued = ListeningLibrary.shared.queue.contains { $0.listeningKey == album.listeningKey }
             Button {
-                ListeningLibrary.shared.enqueue(album)
+                if queued {
+                    ListeningLibrary.shared.queue.removeAll { $0.listeningKey == album.listeningKey }
+                } else {
+                    ListeningLibrary.shared.enqueue(album)
+                }
             } label: {
-                Image(systemName: ListeningLibrary.shared.queue.contains(where: { $0.listeningKey == album.listeningKey }) ? "checkmark.circle" : "text.badge.plus")
-            }.accessibilityLabel("加入播放队列")
+                Image(systemName: queued ? "checkmark.circle" : "text.badge.plus")
+            }.accessibilityLabel(queued ? "移出播放队列" : "加入播放队列")
         }
         .navigationBarTitleDisplayMode(.large)
         // v2.2.5：章节加载改非结构化 Task——`.task` 会随视图重渲染/滚动取消，

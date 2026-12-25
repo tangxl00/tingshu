@@ -1,26 +1,5 @@
 import SwiftUI
 
-struct ListeningActions: View {
-    let pm: PlaybackManager
-    @Binding var night: Bool
-    @Binding var alternatives: Bool
-    var body: some View {
-        HStack(spacing: 16) {
-            Button("睡前", systemImage: "moon.stars") { night = true }
-            Menu {
-                let queue = ListeningLibrary.shared.queue
-                if queue.isEmpty { Text("请在书籍详情页加入下一本书") }
-                ForEach(queue, id: \.listeningKey) { book in
-                    Button("移除 · \(book.title)", role: .destructive) {
-                        ListeningLibrary.shared.queue.removeAll { $0.listeningKey == book.listeningKey }
-                    }
-                }
-            } label: { Label("队列 \(ListeningLibrary.shared.queue.count)", systemImage: "text.line.first.and.arrowtriangle.forward") }
-            Button("换源", systemImage: "arrow.left.arrow.right") { alternatives = true }
-        }.font(.subheadline)
-    }
-}
-
 struct SleepReadout: View {
     let pm: PlaybackManager
     var body: some View {
@@ -29,43 +8,6 @@ struct SleepReadout: View {
         } else if pm.sleepConfig.mode != .off, let date = pm.sleepDeadline {
             Text(date, style: .timer).monospacedDigit().frame(maxWidth: 78)
         } else { Text("定时") }
-    }
-}
-
-struct BedtimeView: View {
-    let pm: PlaybackManager
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            ScrollView {
-                VStack(spacing: 24) {
-                    Button("退出睡前模式") { dismiss() }
-                    CoverImage(url: pm.coverUrl, size: 140, source: pm.currentAlbum?.source).opacity(0.32)
-                    Text(pm.currentAlbumTitle).foregroundStyle(.secondary)
-                    Text(pm.currentChapterTitle).font(.title2.bold()).multilineTextAlignment(.center)
-                    Button { pm.togglePlayPause() } label: {
-                        Image(systemName: pm.isPlaying ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 100))
-                    }
-                    SleepReadout(pm: pm)
-                    HStack(spacing: 18) {
-                        ForEach(1...3, id: \.self) { n in
-                            Button("\(n) 章") { pm.applySleepTimer(config: SleepTimerConfig(mode: .endOfChapter, chapters: n)) }
-                        }
-                        Button("30 分钟") { pm.applySleepTimer(config: SleepTimerConfig(mode: .countdown, minutes: 30)) }
-                        Button("关闭") { pm.applySleepTimer(config: SleepTimerConfig()) }
-                    }
-                    if let key = pm.currentAlbum?.listeningKey, key == UserDefaults.standard.string(forKey: "sleep_album"),
-                       let data = UserDefaults.standard.data(forKey: "sleep_mark"),
-                       let point = try? JSONDecoder().decode(ListeningMark.self, from: data) {
-                        Button("回到睡前 · \(point.title)") {
-                            pm.applySleepTimer(config: SleepTimerConfig())
-                            pm.playBookmark(point)
-                        }
-                    }
-                }.padding(24).foregroundStyle(Color.white.opacity(0.65))
-            }
-        }.preferredColorScheme(.dark)
     }
 }
 
@@ -98,8 +40,11 @@ struct EditionPicker: View {
                     }
                 } else {
                     if !message.isEmpty { Text(message).foregroundStyle(.secondary) }
-                    ForEach(books, id: \.listeningKey) { b in
-                        Button { Task { await select(b) } } label: { AlbumRow(album: b) }.disabled(busy)
+                    BookGrid {
+                        ForEach(books, id: \.listeningKey) { b in
+                            Button { Task { await select(b) } } label: { BookTile(book: b, showSource: true) }
+                                .buttonStyle(.plain).disabled(busy)
+                        }
                     }
                 }
             }

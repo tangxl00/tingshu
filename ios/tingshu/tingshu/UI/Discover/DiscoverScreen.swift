@@ -35,23 +35,21 @@ struct DiscoverScreen: View {
     @State private var sample: Album?
     @Query private var favorites: [FavoriteModel]
     @Query private var listened: [HistoryModel]
-    private func editionRow(_ album: Album) -> some View {
-        HStack {
+    private func editionTile(_ album: Album) -> some View {
+        VStack(spacing: 2) {
             NavigationLink { AlbumScreen(album: album) } label: {
-                VStack(alignment: .leading) {
-                    AlbumRow(album: album)
-                    HStack {
-                        if favorites.contains(where: { $0.src == album.source && $0.albumId == album.albumId }) { Text("已收藏") }
-                        if listened.contains(where: { $0.src == album.source && $0.albumId == album.albumId }) { Text("听过") }
-                    }.font(.caption).foregroundStyle(Color.accentColor)
-                }
+                BookTile(book: album, showSource: true)
+                    .overlay(alignment: .topTrailing) {
+                        VStack(spacing: 2) {
+                            if favorites.contains(where: { $0.src == album.source && $0.albumId == album.albumId }) { Text("已收藏") }
+                            if listened.contains(where: { $0.src == album.source && $0.albumId == album.albumId }) { Text("听过") }
+                        }.font(.caption2).foregroundStyle(.white).background(.black.opacity(0.66))
+                    }
             }
             Button { sample = album } label: {
-                VStack {
-                    Image(systemName: "headphones")
-                    Text("试听 30 秒").font(.caption2)
-                }.frame(minWidth: 52, minHeight: 48)
-            }.buttonStyle(.borderless)
+                Label("试听 30 秒", systemImage: "headphones").font(.caption2)
+                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+            }.foregroundStyle(Color.accentColor)
         }
     }
 
@@ -206,11 +204,6 @@ struct DiscoverScreen: View {
                         focused: $searchFieldFocused,
                         onSubmit: { performSearch(initial: true) }
                     )
-                    if keyword.isEmpty {
-                        NavigationLink { HotScreen() } label: {
-                            Label("热播榜", systemImage: "flame.fill").font(.subheadline)
-                        }.fixedSize()
-                    }
                     if !keyword.isEmpty {
                         Button(action: {
                             searchRevision = UUID()
@@ -465,7 +458,7 @@ struct DiscoverScreen: View {
             }
             Spacer()
         } else {
-            List {
+            ScrollView {
                 if !failedSources.isEmpty {
                     Text("以下音源本次搜索不可用：\(failedSources.joined(separator: "、"))")
                         .font(.caption)
@@ -476,29 +469,32 @@ struct DiscoverScreen: View {
                 filters
                 if !failedSources.isEmpty { Button("仅重试失败音源") { retrySources() }.disabled(isSearching) }
                 if editions.isEmpty { Text("请调整筛选条件") }
-                ForEach(Array(editions.enumerated()), id: \.element.id) { idx, group in
-                    if group.books.count > 1 {
-                        DisclosureGroup {
-                            ForEach(group.books, id: \.listeningKey) { book in
-                                editionRow(book)
-                            }
-                        } label: {
-                            VStack(alignment: .leading) {
-                                Text(group.first.title).font(.headline)
-                                Text("\(group.first.author ?? "") · \(group.books.count) 个版本").font(.caption)
-                            }
+                BookGrid {
+                    ForEach(Array(editions.enumerated()), id: \.element.id) { idx, group in
+                        if group.books.count > 1 {
+                            NavigationLink {
+                                ScrollView {
+                                    BookGrid {
+                                        ForEach(group.books, id: \.listeningKey) { book in editionTile(book) }
+                                    }.padding().padding(.bottom, 80)
+                                }.navigationTitle("选择版本")
+                            } label: {
+                                VStack {
+                                    BookTile(book: group.first)
+                                    Text("\(group.books.count) 个版本 ›").font(.caption.bold())
+                                        .foregroundStyle(Color.accentColor).frame(minHeight: 44)
+                                }
+                            }.accessibilityIdentifier("discover_search_row_\(idx)")
+                        } else {
+                            editionTile(group.first).accessibilityIdentifier("discover_search_row_\(idx)")
                         }
-                    } else {
-                        editionRow(group.first)
-                            .accessibilityIdentifier("discover_search_row_\(idx)")
                     }
-                }
+                }.padding(.horizontal).padding(.bottom, 72)
                 if searchHasMore {
                     ProgressView()
                         .onAppear { performSearch(initial: false) }
                 }
             }
-            .listStyle(.plain)
             .scrollDismissesKeyboard(.immediately)
             // build 41：List 本体不挂手势——收焦统一由内容区外层容器级
             // simultaneousGesture 处理（resignFirstResponder 零重渲染）。
@@ -679,7 +675,7 @@ struct DiscoverScreen: View {
                 // 全局 window 级 recognizer 兜底（sim 删除后「重试」Button 照常）。
             } else {
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: selectedCategoryId == "hot" ? 3 : 1), spacing: 16) {
+                    BookGrid {
                     // build 42 · 任务一：行 identifier 供 DiscoverNavigationUITests
                     // 真实点击复现「点书不导航」——冷启动场景（用例 A）即点击
                     // discover_album_row_0，断言 AlbumScreen 推入。
@@ -687,15 +683,11 @@ struct DiscoverScreen: View {
                         NavigationLink {
                             AlbumScreen(album: album)
                         } label: {
-                            if selectedCategoryId == "hot" {
-                                BookTile(book: album)
-                            } else {
-                                AlbumRow(album: album)
-                            }
+                            BookTile(book: album)
                         }.buttonStyle(.plain)
                         .accessibilityIdentifier("discover_album_row_\(idx)")
                     }
-                    }.padding(.horizontal)
+                    }.padding(.horizontal).padding(.bottom, 72)
                     if viewModel.loadMoreFailed {
                         // build 24（存量 P2）：加载更多失败的轻量反馈——不弹窗打断，
                         // 列表尾部一行提示 + 重试入口（成功后回到自动加载态）
