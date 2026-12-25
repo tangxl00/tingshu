@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 struct ShelfScreen: View {
     @Query(sort: \FavoriteModel.createdAt, order: .reverse) private var favorites: [FavoriteModel]
     @Query(sort: \HistoryModel.updatedAt, order: .reverse) private var histories: [HistoryModel]
-    @State private var layout: Int = 0
+    @AppStorage("shelf_layout") private var layout: Int = 0
     @State private var selectedTab = 0
     @State private var showClearConfirm = false
     @State private var showOnlineImport = false
@@ -23,9 +23,72 @@ struct ShelfScreen: View {
     @Environment(\.modelContext) private var modelContext
 
     let onOpenPlayer: () -> Void
+    var onDiscover: (() -> Void)? = nil
+    @State private var showRanks = false
+    @State private var unavailable = false
+    @State private var resumeRequest = UUID()
+
+    private var home: some View {
+        List {
+            if let recent = histories.first {
+                Section("继续收听") {
+                    Button {
+                        if let pm = container?.playbackManager, pm.currentAlbum?.listeningKey == recent.toAlbum().listeningKey {
+                            if !pm.isPlaying { pm.play() }
+                            onOpenPlayer()
+                        } else { resumeHistory(recent) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            CoverImage(url: recent.coverUrl, size: 84, source: recent.src)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(recent.albumTitle).font(.headline).lineLimit(2)
+                                Text(recent.chapterProgressText).font(.caption).foregroundStyle(.secondary)
+                                if recent.durationMs > 0 {
+                                    ProgressView(value: min(1, max(0, Double(recent.positionMs) / Double(recent.durationMs))))
+                                }
+                            }
+                            Spacer()
+                            Image(systemName: "play.circle.fill").font(.largeTitle)
+                        }.padding(.vertical, 8)
+                    }.listRowBackground(Color.accentColor.opacity(0.1))
+                }
+            }
+            Button { onDiscover?() } label: {
+                Label("搜索书名、作者或主播", systemImage: "magnifyingglass")
+            }
+            if histories.count > 1 {
+                Section("最近收听") {
+                    ForEach(Array(histories.dropFirst().prefix(6))) { h in
+                        Button { resumeHistory(h) } label: { HistoryRow(history: h) }
+                    }
+                }
+            }
+            if !favorites.isEmpty {
+                Section("最近收藏") {
+                    ForEach(Array(favorites.prefix(5))) { f in
+                        NavigationLink { AlbumScreen(album: f.toAlbum()) } label: {
+                            FavoriteRow(favorite: f, history: historyForFavorite(f))
+                        }
+                    }
+                }
+            }
+            Color.clear.frame(height: 64).listRowBackground(Color.clear)
+        }
+        .navigationTitle("听书")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showRanks = true } label: { Label("热播榜", systemImage: "flame") }
+            }
+        }
+        .sheet(isPresented: $showRanks) { HotScreen().presentationDragIndicator(.visible) }
+    }
+
 
     var body: some View {
         NavigationStack {
+            if onDiscover != nil {
+                home
+            } else {
             VStack(spacing: 0) {
                 // Tab + More menu
                 HStack(spacing: 0) {
@@ -118,6 +181,10 @@ struct ShelfScreen: View {
             }
             // build 48 · 需求 3：navigationDestination(navToAlbum) 挂载随导入 tab
             // 一并移除——openImportedAlbum 导入页跳转链已无调用者。
+            }
+        }
+        .alert("原章节已变更，请从目录重新选择", isPresented: $unavailable) {
+            Button("知道了") {}
         }
     }
 
@@ -225,6 +292,8 @@ struct ShelfScreen: View {
     /// 现改为：用历史里的 src/albumId/detailPath 拉取完整章节列表后入队；
     /// 拉取失败降级为旧的单章行为并打日志（不打断恢复）。
     private func resumeHistory(_ h: HistoryModel) {
+        let request = UUID()
+        resumeRequest = request
         let album = Album(
             albumId: h.albumId, title: h.albumTitle, author: nil, teller: nil,
             coverUrl: h.coverUrl, intro: nil, category: nil, categoryId: nil,
@@ -242,6 +311,7 @@ struct ShelfScreen: View {
                 src: h.src, albumId: h.albumId, detailPath: h.detailPath,
                 chapterIdx: h.chapterIdx, chapterTitle: h.chapterTitle
             )
+            guard request == resumeRequest else { return }
             switch outcome {
             // build 54 · 需求 b / c（1 基源早一章缺陷修复）：
             // `HistoryResumePlanner.locate` 输出的是**数组位置（0 基）**，而旧实现传
@@ -249,6 +319,10 @@ struct ShelfScreen: View {
             // 上位置 k-1 命中章号 k-1，恢复稳定早一章（跨端续播在主力源上不可用）。
             // 现走 `startArrayPosition:` 直接按位置装载，不做二次猜测。
             case .fullQueue(let chapters, let startIdx):
+                guard chapters.indices.contains(startIdx), chapters[startIdx].title == h.chapterTitle else {
+                    unavailable = true
+                    return
+                }
                 container?.playbackManager.playQueue(
                     album: album, chapters: chapters,
                     startArrayPosition: startIdx, startPosMs: h.positionMs
@@ -283,6 +357,9 @@ struct ShelfScreen: View {
     }
 
     private func deleteHistories(at offsets: IndexSet) {
+        for idx in offsets where histories.indices.contains(idx) {
+            ListeningLibrary.shared.clear(histories[idx].toAlbum().listeningKey)
+        }
         let targets = offsets.compactMap { histories.indices.contains($0) ? histories[$0] : nil }
         guard let repo = container?.albumRepository else {
             for idx in offsets where histories.indices.contains(idx) { modelContext.delete(histories[idx]) }
@@ -297,6 +374,7 @@ struct ShelfScreen: View {
     }
 
     private func clearAllHistory() {
+        ListeningLibrary.shared.clear()
         guard let repo = container?.albumRepository else {
             for h in histories { modelContext.delete(h) }
             do { try modelContext.save() } catch { print("clearAllHistory save failed: \(error)") }
@@ -416,7 +494,7 @@ struct HistoryRow: View {
 
     var progressText: String {
         let pct = history.durationMs > 0 ? Int(Double(history.positionMs) / Double(history.durationMs) * 100) : 0
-        return "\(history.chapterProgressText) · 已播 \(pct)%"
+        return "\(history.chapterProgressText) · 本章已播 \(pct)%"
     }
 }
 
@@ -455,7 +533,7 @@ struct FavoriteRow: View {
     private var progressCaption: String {
         guard let h = history else { return "未开始" }
         let pct = h.durationMs > 0 ? Int(Double(h.positionMs) / Double(h.durationMs) * 100) : 0
-        return "\(h.chapterProgressText) · 已播 \(pct)%"
+        return "\(h.chapterProgressText) · 本章已播 \(pct)%"
     }
 }
 

@@ -3,7 +3,7 @@ import SwiftData
 import UIKit
 
 struct ContentView: View {
-    @State private var selectedTab = 1
+    @State private var selectedTab = UserDefaults.standard.integer(forKey: "start_tab")
     @State private var showPlayer = false
     @Environment(\.appContainer) private var container
     /// v2.1.9：从后台恢复前台时触发短节流更新检测（冷启动走 .task 无条件检测）。
@@ -28,14 +28,9 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             TabView(selection: $selectedTab) {
-                ShelfScreen(
-                    onOpenPlayer: { showPlayer = true }
-                )
-                .tabItem {
-                    Image(systemName: "books.vertical")
-                    Text("书架")
-                }
-                .tag(0)
+                ShelfScreen(onOpenPlayer: { showPlayer = true }, onDiscover: { selectedTab = 1 })
+                    .tabItem { Label("首页", systemImage: "house") }
+                    .tag(0)
 
                 DiscoverScreen(
                     onOpenAlbum: { _ in },
@@ -47,12 +42,9 @@ struct ContentView: View {
                 }
                 .tag(1)
 
-                HotScreen()
-                .tabItem {
-                    Image(systemName: "flame")
-                    Text("热播")
-                }
-                .tag(2)
+                ShelfScreen(onOpenPlayer: { showPlayer = true })
+                    .tabItem { Label("书架", systemImage: "books.vertical") }
+                    .tag(2)
 
                 // v2.3.0：更新红点改用 iOS 17 原生 `.badge`，挂在 tab 内容视图上。
                 // 旧实现在 tabItem 的 Image 上 .overlay + .offset(x:5,y:-4) 画 Circle：
@@ -217,11 +209,14 @@ struct ContentView: View {
         // 给出的是**数组位置（0 基）**，旧实现传 `startIdx:` 会被当成「章 index 值」
         // 再匹配一次——1 基源上位置 k-1 命中章号 k-1，启动恢复稳定早一章。
         // 现显式走 `start:` 的 `.arrayPosition`，不做二次猜测。
+        guard container.playbackManager.currentAlbum == nil else { return }
         switch outcome {
         // build 54 · 需求 c：启动恢复同样 silentWrite——恢复是「读取历史」而非「产生进度」，
         // 若照写会把本书 updatedAt 顶成「现在」，覆盖用户上次真实收听的位置，
         // 下次打开书就会定位到本次装载点而非上次收听点。用户真点播放才落历史。
         case .fullQueue(let chapters, let startIdx):
+            guard chapters.indices.contains(startIdx),
+                  chapters[startIdx].title == latest.chapterTitle else { return }
             container.playbackManager.prepareQueue(
                 album: album, chapters: chapters,
                 start: .arrayPosition(startIdx), startPosMs: latest.positionMs,

@@ -22,6 +22,7 @@ struct AlbumScreen: View {
     @State private var resumePlan: OpenResumePlan?
     /// UI 增强：章节目录正序/倒序（仅展示顺序，不改变播放队列与 chapterIdx 口径）
     @State private var chaptersReversed = false
+    @State private var chapterQuery = ""
     @Environment(\.appContainer) private var container
     @Environment(\.modelContext) private var modelContext
     @Environment(\.openPlayer) private var openPlayer
@@ -32,7 +33,8 @@ struct AlbumScreen: View {
     /// UI 增强：章节展示顺序。倒序仅作用于本页 ForEach，playChapter 仍传原 chapters，
     /// 保证播放队列下标与 chapterIdx 口径不变（abts 同为纯展示层顺序切换）。
     private var displayedChapters: [Chapter] {
-        chaptersReversed ? chapters.reversed() : chapters
+        let selected = ListeningLibrary.matches(chapters, query: chapterQuery).map { chapters[$0] }
+        return chaptersReversed ? Array(selected.reversed()) : selected
     }
 
     /// v2.0.10：相关推荐候选 = 本地收藏 + 历史（去重），纯函数打分。
@@ -60,18 +62,8 @@ struct AlbumScreen: View {
         return RecommendationService.related(to: selfCandidate, from: candidates)
     }
 
-    /// UI 增强：已听章节的位置上界（数组 0 基，不含当前章）。
-    /// 数据源为本书历史的最新一条（每书单条 upsert），语义为「当前进度之前的章节视为已听」。
-    /// 局限：无法识别跳听（先听第 9 章再回听第 2 章时，第 2~8 章会被误标已听）——
-    /// 这是单条历史模型的固有限制，与 abts 逐章 done 记录不等价，需逐章记录落地后升级。
-    private var listenedBeforePosition: Int? {
-        if let pm = container?.playbackManager,
-           pm.currentAlbum?.albumId == album.albumId,
-           pm.currentAlbum?.source == album.source,
-           pm.currentChapters.indices.contains(pm.currentChapterIdx) {
-            return pm.currentChapterIdx
-        }
-        return resumePlan?.arrayPosition
+    private var completed: Set<Int64> {
+        ListeningLibrary.shared.completed(album.listeningKey)
     }
 
     var body: some View {
@@ -130,10 +122,8 @@ struct AlbumScreen: View {
                     HStack(spacing: 8) {
                         Text("目录（\(chapters.count) 章）")
                             .font(.subheadline.weight(.semibold))
-                        if (listenedBeforePosition ?? 0) > 0 {
-                            Text("已听 \(min(max(0, listenedBeforePosition ?? 0), chapters.count))")
-                                .font(.caption)
-                                .foregroundStyle(Color.accentColor)
+                        if !completed.isEmpty {
+                            Text("已听完 \(completed.count)").font(.caption).foregroundStyle(Color.accentColor)
                         }
                         Spacer()
                         Button {
@@ -146,6 +136,8 @@ struct AlbumScreen: View {
                         .buttonStyle(.borderless)
                         .accessibilityIdentifier("album_chapter_order_toggle")
                     }
+                    TextField("输入章号或章节名", text: $chapterQuery)
+                        .textFieldStyle(.roundedBorder)
                     ForEach(displayedChapters) { ch in
                         Button {
                             startPlayback(ch)
@@ -338,12 +330,8 @@ struct AlbumScreen: View {
         return false
     }
 
-    /// UI 增强：该章是否已听（数组位置上早于当前进度章）。
-    /// 当前章不算已听（避免与高亮/喇叭冲突）；无历史时全部未听。
     private func isChapterListened(_ ch: Chapter) -> Bool {
-        guard let position = listenedBeforePosition else { return false }
-        guard let idx = chapters.firstIndex(where: { $0.chapterId == ch.chapterId }) else { return false }
-        return idx < position
+        completed.contains(ch.chapterId)
     }
 
     /// UI 增强：章节标题是否自带序号——纯函数见 `ChapterTitleFormatting.hasOwnIndex`，

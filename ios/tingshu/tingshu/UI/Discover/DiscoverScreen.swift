@@ -31,6 +31,7 @@ struct DiscoverScreen: View {
     @FocusState private var searchFieldFocused: Bool
     @State private var keyword = ""
     @State private var searchMode = false
+    @State private var searchRevision = UUID()
     @State private var searchResults: [Album] = []
     @State private var isSearching = false
     @State private var searchError: String?
@@ -125,6 +126,7 @@ struct DiscoverScreen: View {
                     )
                     if !keyword.isEmpty {
                         Button(action: {
+                            searchRevision = UUID()
                             keyword = ""
                             searchMode = false
                             searchResults = []
@@ -380,13 +382,22 @@ struct DiscoverScreen: View {
                 }
                 // build 42 · 任务一：行 identifier 供 DiscoverNavigationUITests
                 // 真实点击复现「点书不导航」（键盘弹起 / 冷启动两场景）。
-                ForEach(Array(searchResults.enumerated()), id: \.element.id) { idx, album in
-                    NavigationLink {
-                        AlbumScreen(album: album)
-                    } label: {
-                        AlbumRow(album: album)
+                ForEach(Array(EditionGroup.make(searchResults).enumerated()), id: \.element.id) { idx, group in
+                    if group.books.count > 1 {
+                        DisclosureGroup {
+                            ForEach(group.books, id: \.listeningKey) { book in
+                                NavigationLink { AlbumScreen(album: book) } label: { AlbumRow(album: book) }
+                            }
+                        } label: {
+                            VStack(alignment: .leading) {
+                                Text(group.first.title).font(.headline)
+                                Text("\(group.first.author ?? "") · \(group.books.count) 个版本").font(.caption)
+                            }
+                        }
+                    } else {
+                        NavigationLink { AlbumScreen(album: group.first) } label: { AlbumRow(album: group.first) }
+                            .accessibilityIdentifier("discover_search_row_\(idx)")
                     }
-                    .accessibilityIdentifier("discover_search_row_\(idx)")
                 }
                 if searchHasMore {
                     ProgressView()
@@ -652,9 +663,12 @@ struct DiscoverScreen: View {
             history = historyStore.all
         } else if !searchHasMore { return }
 
+        let revision = UUID()
+        searchRevision = revision
         // build 27（闪退修复）：Task 闭包内直接改 @State 属非主线程改状态（未定义行为，
         // 录屏中验证流程触发崩溃疑似此因）——显式 @MainActor 隔离整块搜索状态更新。
         Task { @MainActor in
+            guard revision == searchRevision else { return }
             let searcher = AggregateSearcher(
                 searcher: container.sourceRouter,
                 enabledStore: container.sourceEnabledStore)
@@ -668,9 +682,11 @@ struct DiscoverScreen: View {
             }
             // build 51 · P1-1（质检必修）：增量回填——先到的源先上屏
             let outcome = await searcher.search(keyword: kw) { partial in
+                guard revision == searchRevision else { return }
                 searchResults = partial.albums
                 failedSources = partial.failedSourceNames
             }
+            guard revision == searchRevision else { return }
             searchResults = outcome.albums
             failedSources = outcome.failedSourceNames
             searchHasMore = false // 多源聚合首页后不再翻页（与旧行为一致）
@@ -726,6 +742,31 @@ struct DiscoverScreen: View {
     }
 }
 
+struct EditionGroup: Identifiable {
+    let id: String
+    let first: Album
+    var books: [Album]
+
+    static func make(_ albums: [Album]) -> [EditionGroup] {
+        var result: [EditionGroup] = []
+        var indices: [String: Int] = [:]
+        var seen: Set<String> = []
+        for book in albums where seen.insert(book.listeningKey).inserted {
+            let title = book.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let author = (book.author ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let unknown = title.isEmpty || ["", "未知", "未知作者", "佚名", "无"].contains(author)
+            let key = unknown ? "id:" + book.listeningKey : "work:\(title.count):\(title):\(author)"
+            if let n = indices[key] {
+                result[n].books.append(book)
+            } else {
+                indices[key] = result.count
+                result.append(EditionGroup(id: key, first: book, books: [book]))
+            }
+        }
+        return result
+    }
+}
+
 struct AlbumRow: View {
     let album: Album
     var body: some View {
@@ -736,6 +777,8 @@ struct AlbumRow: View {
                 if let author = album.author {
                     Text(author).lineLimit(1).font(.caption).foregroundStyle(.secondary)
                 }
+                Text([SourceRegistry.displayName(src: album.source), album.teller ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .lineLimit(1).font(.caption).foregroundStyle(.secondary)
                 if let count = album.chapterCount {
                     Text("\(count)集").font(.caption2).foregroundStyle(.secondary)
                 }

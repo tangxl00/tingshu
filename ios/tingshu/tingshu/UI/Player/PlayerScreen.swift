@@ -20,19 +20,51 @@ struct PlayerScreen: View {
 
     private var pm: PlaybackManager? { container?.playbackManager }
 
+    private var bookKey: String { pm?.currentAlbum?.listeningKey ?? "" }
+    private var remaining: Int64 {
+        guard let pm, pm.speed > 0 else { return 0 }
+        return Int64(Double(max(0, pm.durationMs - pm.currentPositionMs)) / Double(pm.speed))
+    }
+    @ViewBuilder private var bookmarks: some View {
+        if let pm, let album = pm.currentAlbum, pm.currentChapters.indices.contains(pm.currentChapterIdx) {
+            let chapter = pm.currentChapters[pm.currentChapterIdx]
+            let mark = ListeningMark(chapter: chapter.chapterId, title: chapter.title, position: pm.currentPositionMs)
+            let entries = ListeningLibrary.shared.bookmarks(album.listeningKey)
+            Menu {
+                Button("添加书签 · \(formatMs(mark.position))") {
+                    ListeningLibrary.shared.toggle(mark, in: album.listeningKey)
+                }.disabled(entries.contains { $0.id == mark.id })
+                ForEach(entries) { entry in
+                    Menu("\(entry.title) · \(formatMs(entry.position))") {
+                        Button("从这里播放") { pm.playBookmark(entry) }
+                            .disabled(!pm.currentChapters.contains { $0.chapterId == entry.chapter && $0.title == entry.title })
+                        Button("删除书签", role: .destructive) {
+                            ListeningLibrary.shared.toggle(entry, in: album.listeningKey)
+                        }
+                    }
+                }
+            } label: {
+                Label("书签", systemImage: "bookmark")
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack {
-            // 播放器页面调整：一页完整展示、不滚动。用 GeometryReader 取可用高度，
-            // 封面按剩余空间自适应，保证小屏也不溢出。
             GeometryReader { geo in
-                VStack(spacing: 16) {
+                ScrollView {
+                VStack(spacing: 14) {
                     CoverImage(url: pm?.coverUrl,
                                size: Self.coverSize(availableHeight: geo.size.height),
                                source: pm?.currentAlbum?.source)
 
                     VStack(spacing: 4) {
-                        Text(pm?.currentAlbumTitle ?? "").font(.headline).lineLimit(1)
-                        Text(pm?.currentChapterTitle ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        if let pm, !pm.currentChapters.isEmpty {
+                            Text("第 \(pm.currentChapterIdx + 1) 章 / 共 \(pm.currentChapters.count) 章")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Text(pm?.currentChapterTitle ?? "").font(.title2.bold()).lineLimit(2)
+                            .multilineTextAlignment(.center).padding(.horizontal)
                     }
 
                     // v2.0.0：封面缩至 3/4 后整体布局上移，进度条落在屏幕中间偏下
@@ -82,6 +114,10 @@ struct PlayerScreen: View {
                         Text(formatMs(pm?.currentPositionMs ?? 0)).font(.caption).monospacedDigit()
                             .accessibilityIdentifier("player_time_label")
                         Spacer()
+                        if (pm?.durationMs ?? 0) > 0 {
+                            Text("还需 \(formatMs(remaining))").font(.caption).monospacedDigit()
+                            Spacer()
+                        }
                         Text(formatMs(pm?.durationMs ?? 0)).font(.caption).monospacedDigit()
                     }
                     .padding(.horizontal)
@@ -122,7 +158,7 @@ struct PlayerScreen: View {
                     .foregroundStyle(.primary)
 
                     // 播放器页面调整：倍速入口统一收到底部一行。
-                    HStack(spacing: 32) {
+                    HStack(spacing: 22) {
                         Button { activeSheet = .chapters } label: {
                             VStack(spacing: 2) {
                                 Image(systemName: "list.bullet").font(.title2)
@@ -150,7 +186,7 @@ struct PlayerScreen: View {
 
                         Button { activeSheet = .speed } label: {
                             VStack(spacing: 2) {
-                                Text("\(String(format: "%.1f", pm?.speed ?? 1.0))x")
+                                Text(ListeningLibrary.rate(pm?.speed ?? 1.0))
                                     .font(.caption).monospacedDigit()
                                 Text("倍速").font(.caption)
                             }
@@ -159,7 +195,7 @@ struct PlayerScreen: View {
                         Button { activeSheet = .settings } label: {
                             VStack(spacing: 2) {
                                 Image(systemName: "gearshape").font(.title2)
-                                Text("片头").font(.caption)
+                                Text("跳过").font(.caption)
                             }
                         }
                         .buttonStyle(.pressable)
@@ -170,9 +206,11 @@ struct PlayerScreen: View {
                     Spacer(minLength: 0)
                         .frame(maxHeight: 36)
                 }
-                .frame(width: geo.size.width, height: geo.size.height)
+                .frame(width: geo.size.width).frame(minHeight: geo.size.height)
+                }
+                .background(LinearGradient(colors: [Color.accentColor.opacity(0.12), Color(.systemBackground)], startPoint: .top, endPoint: .center))
             }
-            .navigationTitle("")
+            .navigationTitle(pm?.currentAlbumTitle ?? "")
             .navigationBarTitleDisplayMode(.inline)
             // v2.4.6：新的播放失败（错误文案变化）记一次匿名计数，不含原文。
             .onChange(of: pm?.playbackError) { _, err in
@@ -183,6 +221,7 @@ struct PlayerScreen: View {
                 UsageTracker.shared.recordPlayFailure(code)
             }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) { bookmarks }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") { dismiss() }
                 }
@@ -209,7 +248,8 @@ struct PlayerScreen: View {
                             ChapterListSheet(
                                 chapters: pm.currentChapters,
                                 // 用真实章序号定位当前项（原按标题匹配，同名章节会错位）
-                                currentIdx: pm.currentChapterIdx
+                                currentIdx: pm.currentChapterIdx,
+                                completed: ListeningLibrary.shared.completed(bookKey)
                             ) { idx in
                                 pm.playChapter(at: idx)
                             }
@@ -285,7 +325,7 @@ struct PlayerScreen: View {
     /// 夹在 120–280pt 之间，避免小屏溢出或大屏封面过大。
     private static func coverSize(availableHeight h: CGFloat) -> CGFloat {
         // v2.0.0：封面缩小到原先的 3/4（280→210，上限同步收敛）
-        min(210, max(90, (h - 340) * 3 / 4))
+        min(230, max(100, h - 435))
     }
 
     func formatMs(_ ms: Int64) -> String {

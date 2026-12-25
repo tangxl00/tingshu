@@ -25,7 +25,7 @@ struct SpeedSheet: View {
                         }
                     } label: {
                         HStack {
-                            Text("\(String(format: "%.1f", s))x")
+                            Text("\(ListeningLibrary.rate(s))")
                                 .foregroundStyle(selected ? Color.accentColor : .primary)
                             Spacer()
                             if selected {
@@ -44,7 +44,7 @@ struct SpeedSheet: View {
             }
             // build 26（写入确认反馈）：底部常驻显示当前生效值（Binding 实时读）。
             .safeAreaInset(edge: .bottom) {
-                Text("当前：\(String(format: "%.1f", speed))x")
+                Text("当前：\(ListeningLibrary.rate(speed))")
                     .font(.footnote.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
@@ -77,6 +77,11 @@ struct ChapterListSheet: View {
     static let pageSize = 60
     let chapters: [Chapter]
     let currentIdx: Int
+    let completed: Set<Int64>
+    @State private var query = ""
+    private var indices: [Int] {
+        query.isEmpty ? Array(chapters.indices.prefix(visibleCount)) : ListeningLibrary.matches(chapters, query: query)
+    }
     let onSelect: (Int) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var visibleCount = pageSize
@@ -86,16 +91,16 @@ struct ChapterListSheet: View {
             // 播放器章节面板对齐发现页书籍章节列表：当前播放章居中显示（上下都有章节），
             // 当前章后带音量标志，当前章之前的章节带 ✓。
             ScrollViewReader { proxy in
-                List(chapters.indices.prefix(visibleCount), id: \.self) { i in
+                List(indices, id: \.self) { i in
                     let isCurrent = i == currentIdx
-                    let isListened = i < currentIdx
+                    let isListened = completed.contains(chapters[i].chapterId)
                     Button {
                         onSelect(i)
                         dismiss()
                     } label: {
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("\(chapters[i].index). \(chapters[i].title)")
+                                Text("\(i + 1). \(chapters[i].title)")
                                     .font(.body)
                                     .foregroundStyle(isCurrent ? Color.accentColor : .primary)
                                 if let dur = chapters[i].durationSec {
@@ -126,18 +131,14 @@ struct ChapterListSheet: View {
                         Group { if isCurrent { Color.accentColor.opacity(0.12) } }
                     )
                     .id(i)
-                }
-                // v2.4.2：滚动到尾部加载下一页；当前章在更后面时先扩展可见范围。
-                Group {
-                    if visibleCount < chapters.count {
-                        HStack {
-                            ProgressView()
-                            Text("加载更多章节").font(.caption).foregroundStyle(.secondary)
-                        }
-                        .onAppear {
+                    .onAppear {
+                        if query.isEmpty && i == visibleCount - 1 && visibleCount < chapters.count {
                             visibleCount = min(chapters.count, visibleCount + Self.pageSize)
                         }
                     }
+                }
+                .onChange(of: query) { _, text in
+                    if text.isEmpty { proxy.scrollTo(currentIdx, anchor: .center) }
                 }
                 .onAppear {
                     if currentIdx >= visibleCount {
@@ -151,6 +152,7 @@ struct ChapterListSheet: View {
                     }
                 }
             }
+            .searchable(text: $query, prompt: "输入章号或章节名")
             .navigationTitle("章节列表")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

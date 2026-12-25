@@ -10,6 +10,7 @@ struct MineScreen: View {
     @State private var checkingUpdate = false
     /// v2.0.13：检查更新发现新版本后记住目标版本，在「检查更新」行常驻「有更新」提示。
     /// 值等于当前版本时提示自动消失（升级完成后无需手动清除）。
+    @AppStorage("start_tab") private var startup = 0
     @AppStorage("updateAvailableVersion") private var updateAvailableVersion = ""
     @State private var updateInfo: UpdateInfo?
     @State private var showUpdateDialog = false
@@ -68,6 +69,12 @@ struct MineScreen: View {
 
                 // v2.4.8 · 7 个单条目分组压为「常用」「关于」两组。
                 Section("常用") {
+                    Picker("启动页面", selection: $startup) {
+                        Text("首页").tag(0)
+                        Text("发现").tag(1)
+                        Text("书架").tag(2)
+                        Text("我的").tag(3)
+                    }
                     NavigationLink("外观模式") {
                         ThemePickerScreen()
                     }

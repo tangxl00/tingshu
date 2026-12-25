@@ -811,7 +811,11 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
             _speed = newValue
             // build 27：统一走 applyRate（倍速间歇性失效加固——见 applyRate 注释）
             applyRate()
-            UserDefaults.standard.set(newValue, forKey: "playback_speed")
+            if let album = currentAlbum {
+                UserDefaults.standard.set(newValue, forKey: "speed_" + album.listeningKey)
+            } else {
+                UserDefaults.standard.set(newValue, forKey: "playback_speed")
+            }
         }
     }
 
@@ -1107,6 +1111,9 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     func prepareQueue(album: Album, chapters: [Chapter], start: ChapterStart,
                       startPosMs: Int64 = 0, silentWrite: Bool = false) {
         currentAlbum = album
+        let saved = UserDefaults.standard.float(forKey: "speed_" + album.listeningKey)
+        let fallback = UserDefaults.standard.float(forKey: "playback_speed")
+        _speed = (0.5...4.0).contains(saved) ? saved : ((0.5...4.0).contains(fallback) ? fallback : 1)
         currentChapters = chapters
         switch start {
         case .indexValue(let idx):
@@ -2074,7 +2081,20 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         seek(to: currentPositionMs + deltaMs)
     }
 
+    func playBookmark(_ mark: ListeningMark) {
+        let matches = currentChapters.indices.filter {
+            currentChapters[$0].chapterId == mark.chapter && currentChapters[$0].title == mark.title
+        }
+        guard matches.count == 1, let n = matches.first else { return }
+        pause()
+        currentChapterIdx = n
+        loadCurrentChapter(startPosMs: mark.position, autoPlay: true)
+    }
+
     private func onChapterFinished() {
+        if !historyWriteSuppressed, let album = currentAlbum, currentChapters.indices.contains(currentChapterIdx) {
+            ListeningLibrary.shared.finish(currentChapters[currentChapterIdx].chapterId, in: album.listeningKey)
+        }
         if sleepConfig.mode == .endOfChapter {
             pause()
             sleepConfig.mode = .off
