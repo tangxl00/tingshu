@@ -69,18 +69,32 @@ Future<void> switchEdition(
               (b.author != null && b.author == original.author ? 2 : 0) +
               (b.teller != null && b.teller == original.teller ? 1 : 0);
           list.sort((a, b) => score(b).compareTo(score(a)));
-          if (list.isEmpty) {
-            return const Center(child: Text('未找到同名版本，可在音源管理中检查已启用的音源'));
-          }
-          return Column(children: [
-            ListTile(title: const Text('其他音源'), subtitle: Text('当前播放 · ${chapter.title}')),
-            Expanded(child: BookGrid(
-              itemCount: list.length,
-              itemBuilder: (_, i) => BookTile(
-                album: list[i], showSource: true, onTap: () => Navigator.pop(c, list[i]),
+          return ListView(
+            shrinkWrap: true,
+            children: [
+              ListTile(
+                title: const Text('其他音源'),
+                subtitle: Text(
+                  list.isEmpty
+                      ? '未找到同名版本，可在音源管理中检查已启用的音源'
+                      : '当前播放 · ${chapter.title}',
+                ),
               ),
-            )),
-          ]);
+              for (final b in list)
+                ListTile(
+                  title: Text(b.title),
+                  subtitle: Text(
+                    [
+                      SourceRegistry.displayName(b.source),
+                      b.author,
+                      b.teller,
+                      if (b.chapterCount != null) '${b.chapterCount} 集',
+                    ].whereType<String>().join(' · '),
+                  ),
+                  onTap: () => Navigator.pop(c, b),
+                ),
+            ],
+          );
         },
       ),
     ),

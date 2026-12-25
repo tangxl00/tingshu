@@ -34,20 +34,26 @@ struct BookTile: View {
                         .padding(4)
                 }
             }
-            Text(book.title).font(.subheadline.weight(.medium)).lineLimit(2, reservesSpace: true)
-            Text(book.teller ?? book.author ?? SourceRegistry.displayName(src: book.source))
-                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            if showSource {
-                Text(SourceRegistry.displayName(src: book.source)).font(.caption2)
-                    .foregroundStyle(Color.accentColor).lineLimit(1)
-            }
-            HStack(spacing: 4) {
-                if let count = book.chapterCount { Text("\(count)集") }
-                if book.status == 0 { Text("完结") }
-                if book.source == SourceRegistry.YTYSXS, let plays = book.playCount, plays > 0 {
-                    Text("\(plays)次")
+            Text(book.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+            HStack(spacing: 3) {
+                Text(book.teller ?? book.author ?? SourceRegistry.displayName(src: book.source))
+                    .lineLimit(1)
+                if let count = book.chapterCount {
+                    Text("· \(count)集").lineLimit(1).layoutPriority(1)
                 }
-            }.font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }.font(.caption).foregroundStyle(.secondary)
+            if showSource || book.status == 0 || (book.source == SourceRegistry.YTYSXS && (book.playCount ?? 0) > 0) {
+                HStack(spacing: 4) {
+                    if showSource {
+                        Text(SourceRegistry.displayName(src: book.source))
+                            .foregroundStyle(Color.accentColor).layoutPriority(1)
+                    }
+                    if book.status == 0 { Text("完结") }
+                    if book.source == SourceRegistry.YTYSXS, let plays = book.playCount, plays > 0 {
+                        Text("\(plays)次")
+                    }
+                }.font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
         }.contentShape(Rectangle())
     }
 }

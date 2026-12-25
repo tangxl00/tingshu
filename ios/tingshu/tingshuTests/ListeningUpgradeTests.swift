@@ -2,6 +2,29 @@ import XCTest
 @testable import tingshu
 
 final class ListeningUpgradeTests: XCTestCase {
+    func testGridAppliesToBooksAndNotActionsOnBothPlatforms() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+        for (base, books, lists) in [
+            ("tingshu/UI/", ["Shelf/ShelfScreen.swift", "Discover/DiscoverScreen.swift", "Hot/HotScreen.swift"],
+             ["Components/SpeedSheet.swift", "Player/ListeningActions.swift", "Mine/MineScreen.swift", "Mine/SourceManageScreen.swift"]),
+            ("../../android_app/lib/ios_style/", ["shelf_screen.dart", "discover_screen.dart", "hot_screen.dart"],
+             ["chapter_picker.dart", "listening_tools.dart", "mine_screen.dart", "source_manage_screen.dart"])
+        ] {
+            for file in books + lists {
+                let code = try String(contentsOf: root.appendingPathComponent(base + file), encoding: .utf8)
+                XCTAssertEqual(code.contains("BookGrid"), books.contains(file), file)
+                if lists.contains(file) {
+                    XCTAssertFalse(code.contains("GridView"), file)
+                    XCTAssertFalse(code.contains("LazyVGrid"), file)
+                }
+                if file == books[1] {
+                    XCTAssertFalse(code.contains("HotScreen("), file)
+                }
+            }
+        }
+    }
+
     private let chapters = [
         Chapter(chapterId: 104, index: 1, title: "序章", durationSec: 100),
         Chapter(chapterId: 105, index: 2, title: "重逢", durationSec: 110),

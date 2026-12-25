@@ -25,7 +25,16 @@ class _ShelfScreenState extends State<ShelfScreen> {
   String? group;
   int sort = 0;
   int state = 0;
+  bool managing = false;
   final selected = <String>{};
+  static const filters = ['全部', '在听', '待听', '已听完', '追更', '隐藏已听完'];
+  static const sorts = ['添加时间', '最近收听', '书名'];
+
+  void _finishManaging() {
+    managing = false;
+    selected.clear();
+  }
+
   Future<void> _organize(LocalStore store) async {
     var name = '';
     final groups = store.favorites
@@ -94,13 +103,14 @@ class _ShelfScreenState extends State<ShelfScreen> {
     }
     if (mounted) {
       setState(() {
-        selected.clear();
+        _finishManaging();
         group = null;
       });
     }
   }
 
   void _select(String key) => setState(() {
+    managing = true;
     if (!selected.add(key)) selected.remove(key);
   });
 
@@ -295,9 +305,9 @@ class _ShelfScreenState extends State<ShelfScreen> {
     final store = context.watch<LocalStore>();
     return Scaffold(
       appBar: AppBar(
-        title: Text(selected.isEmpty ? '书架' : '已选 ${selected.length} 本'),
+        title: Text(managing ? '已选 ${selected.length} 本' : '书架'),
         actions: [
-          if (selected.isEmpty) ...[
+          if (!managing) ...[
             IconButton(
               tooltip: '导入书籍',
               onPressed: () => showModalBottomSheet(
@@ -329,12 +339,12 @@ class _ShelfScreenState extends State<ShelfScreen> {
             _moreMenu(),
           ] else ...[
             TextButton(
-              onPressed: () => _organize(store),
+              onPressed: selected.isEmpty ? null : () => _organize(store),
               child: const Text('管理'),
             ),
             IconButton(
               tooltip: '取消选择',
-              onPressed: () => setState(selected.clear),
+              onPressed: () => setState(_finishManaging),
               icon: const Icon(Icons.close),
             ),
           ],
@@ -342,106 +352,112 @@ class _ShelfScreenState extends State<ShelfScreen> {
       ),
       body: Column(
         children: [
-          // v2.0.1 · 需求 4：书架布局对齐 iOS——分段控件与「更多」菜单同一行，
-          // 纵向 padding 8（iOS .padding(.vertical, 8) 口径）。
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SegmentedButton<int>(
-                    segments: [
-                      ButtonSegment(
-                        value: 0,
-                        label: Text('收藏 (${store.favorites.length})'),
-                      ),
-                      ButtonSegment(
-                        value: 1,
-                        label: Text('历史 (${store.histories.length})'),
-                      ),
-                    ],
-                    selected: {_tab},
-                    onSelectionChanged: (s) => setState(() {
-                      _tab = s.first;
-                      selected.clear();
-                    }),
-                  ),
-                ),
-                if (_tab == 0)
-                  PopupMenuButton<int>(
-                    tooltip: '排序',
-                    icon: const Icon(Icons.sort),
-                    initialValue: sort,
-                    onSelected: (v) => setState(() => sort = v),
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 0, child: Text('最近收藏')),
-                      PopupMenuItem(value: 1, child: Text('最近收听')),
-                      PopupMenuItem(value: 2, child: Text('书名')),
-                    ],
-                  ),
-              ],
-            ),
+          BookSegments(
+            labels: ['收藏 (${store.favorites.length})', '历史 (${store.histories.length})'],
+            selected: _tab,
+            onChanged: (tab) => setState(() {
+              _tab = tab;
+              _finishManaging();
+            }),
           ),
-          if (_tab == 0 && store.favorites.isNotEmpty)
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: 16, bottom: 8),
-              child: Row(
-                children: [
-                  for (final pair in [
-                    '全部',
-                    '在听',
-                    '待听',
-                    '已听完',
-                    '追更',
-                    '隐藏已听完',
-                  ].indexed)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: Text(pair.$2),
-                        selected: state == pair.$1 && group == null,
-                        onSelected: (_) => setState(() {
-                          state = pair.$1;
-                          group = null;
-                        }),
-                      ),
-                    ),
-                  for (final g
-                      in store.favorites
-                          .map((f) => store.group(f.key))
-                          .where((v) => v.isNotEmpty)
-                          .toSet())
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: Text(g),
-                        selected: group == g,
-                        onSelected: (_) => setState(() {
-                          group = g;
-                          state = 0;
-                        }),
-                      ),
-                    ),
-                ],
+          if (_tab == 0 && !managing) _controls(store),
+          if (store.favorites.isNotEmpty)
+            Offstage(
+              offstage: _tab != 0 || state != 4 || group != null || managing,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16),
+                child: ShelfUpdates(),
               ),
             ),
-          if (store.favorites.isNotEmpty)
-            Offstage(offstage: _tab != 0 || state != 4 || group != null, child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16), child: ShelfUpdates(),
-            )),
           Expanded(child: _tab == 0 ? _favorites(store) : _histories(store)),
         ],
       ),
     );
   }
 
-  /// v2.0.1 · 需求 4：原 AppBar actions 的「更多」菜单迁到分段控件同一行，
-  /// 与 iOS ShelfScreen 的 Picker + ellipsis.circle 布局对齐。
+  Widget _menuLabel(String text, {bool accent = false}) {
+    final colors = Theme.of(context).colorScheme;
+    final color = accent ? colors.primary : colors.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: accent ? colors.primary.withValues(alpha: .1) : colors.surfaceContainer,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: color, fontWeight: FontWeight.w600))),
+          const SizedBox(width: 4),
+          Icon(Icons.keyboard_arrow_down, size: 16, color: color),
+        ],
+      ),
+    );
+  }
+
+  Widget _controls(LocalStore store) {
+    final groups = store.favorites
+        .map((f) => store.group(f.key))
+        .where((name) => name.isNotEmpty)
+        .toSet().toList()..sort();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: PopupMenuButton<int>(
+                    tooltip: '筛选',
+                    onSelected: (index) => setState(() {
+                      state = index < filters.length ? index : 0;
+                      group = index < filters.length ? null : groups[index - filters.length];
+                    }),
+                    itemBuilder: (_) => [
+                      for (final (index, name) in [...filters, ...groups].indexed)
+                        PopupMenuItem(value: index, child: Text(name)),
+                    ],
+                    child: _menuLabel(group ?? filters[state], accent: true),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: PopupMenuButton<int>(
+                    tooltip: '排序',
+                    initialValue: sort,
+                    onSelected: (value) => setState(() => sort = value),
+                    itemBuilder: (_) => [
+                      for (final (index, name) in sorts.indexed)
+                        PopupMenuItem(value: index, child: Text(name)),
+                    ],
+                    child: _menuLabel(sorts[sort]),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: store.favorites.isEmpty ? null : () => setState(() => managing = true),
+            child: const Text('管理'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _moreMenu() {
     return PopupMenuButton<String>(
       onSelected: (value) {
         switch (value) {
+          case 'updates':
+            setState(() {
+              _tab = 0;
+              group = null;
+              state = 4;
+            });
+            break;
           case 'local':
             _pickLocalFiles();
             break;
@@ -454,6 +470,8 @@ class _ShelfScreenState extends State<ShelfScreen> {
         }
       },
       itemBuilder: (_) => [
+        if (context.read<LocalStore>().favorites.isNotEmpty)
+          const PopupMenuItem(value: 'updates', child: Text('收藏追更')),
         const PopupMenuItem(value: 'local', child: Text('本地导入')),
         const PopupMenuItem(value: 'online', child: Text('在线导入')),
         const PopupMenuItem(value: 'imported', child: Text('导入书籍')),
@@ -509,10 +527,10 @@ class _ShelfScreenState extends State<ShelfScreen> {
           : h?.chapterProgressText ?? '未开始';
       final checked = selected.contains(f.key);
       void tap() =>
-          selected.isNotEmpty ? _select(f.key) : _openAlbum(f.toAlbum());
+          managing ? _select(f.key) : _openAlbum(f.toAlbum());
       return Dismissible(
         key: ValueKey(f.key),
-        direction: selected.isEmpty
+        direction: !managing
             ? DismissDirection.endToStart
             : DismissDirection.none,
         background: Container(
@@ -534,7 +552,9 @@ class _ShelfScreenState extends State<ShelfScreen> {
         },
         child: BookTile(
           album: f.toAlbum(),
-          label: selected.isNotEmpty ? (checked ? '✓ 已选' : '未选') : store.pinned(f.key) ? '置顶' : null,
+          label: managing
+              ? (checked ? '✓ 已选' : '未选')
+              : store.pinned(f.key) ? '置顶' : null,
           detail: [caption, if (h != null) h.progressLabel].join(' · '),
           onTap: tap,
           onLongPress: () => _select(f.key),
@@ -590,6 +610,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
         ),
         Expanded(
           child: BookGrid(
+            extraDetailLine: true,
             itemCount: store.histories.length,
             itemBuilder: (context, i) {
               final h = store.histories[i];

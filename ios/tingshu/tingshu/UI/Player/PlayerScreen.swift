@@ -45,7 +45,7 @@ struct PlayerScreen: View {
             Spacer()
             Button { activeSheet = .sleepTimer } label: {
                 VStack(spacing: 3) {
-                    Image(systemName: "moon.fill").font(.title2)
+                    Image(systemName: "clock").font(.title2)
                     if let pm { SleepReadout(pm: pm).font(.footnote) }
                 }.frame(minWidth: 48, minHeight: 48)
             }

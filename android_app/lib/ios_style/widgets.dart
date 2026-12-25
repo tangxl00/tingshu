@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/cupertino.dart' show CupertinoSlidingSegmentedControl;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -260,10 +261,64 @@ class MiniPlayerBar extends StatelessWidget {
   }
 }
 
+/// 书架和热榜共用全宽分段选择器，四个分榜在窄屏也能同时看见。
+class BookSegments extends StatelessWidget {
+  const BookSegments({
+    super.key,
+    required this.labels,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final List<String> labels;
+  final int selected;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    child: SizedBox(
+      width: double.infinity,
+      child: CupertinoSlidingSegmentedControl<int>(
+        groupValue: selected,
+        onValueChanged: (index) {
+          if (index != null && index != selected) onChanged(index);
+        },
+        children: {
+          for (final (index, label) in labels.indexed)
+            index: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: index == selected ? FontWeight.w600 : FontWeight.normal,
+                    color: index == selected
+                        ? Theme.of(context).colorScheme.onSurface
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+        },
+      ),
+    ),
+  );
+}
+
 /// 同一套列宽用于所有音源、榜单、搜索和书架。大字号减少列数。
 class BookGrid extends StatelessWidget {
-  const BookGrid({super.key, required this.itemCount, required this.itemBuilder, this.embedded = false});
-  final bool embedded;
+  const BookGrid({
+    super.key,
+    required this.itemCount,
+    required this.itemBuilder,
+    this.extraDetailLine = false,
+  });
+
+  final bool extraDetailLine;
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
 
@@ -273,17 +328,17 @@ class BookGrid extends StatelessWidget {
       final scale = MediaQuery.textScalerOf(context);
       final columns = scale.scale(14) > 21 || box.maxWidth < 310
           ? 2 : box.maxWidth < 600 ? 3 : 5;
-      final width = (box.maxWidth - 24 - 12 * (columns - 1)) / columns;
+      final width = (box.maxWidth - 32 - 12 * (columns - 1)) / columns;
+      final caption = scale.scale(12) * 1.35;
+      final textHeight = scale.scale(14) * 2.6 + caption * (extraDetailLine ? 2 : 1);
       return GridView.builder(
-        shrinkWrap: embedded,
-        primary: embedded ? false : null,
-        physics: embedded ? const NeverScrollableScrollPhysics() : const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(12),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: columns,
           crossAxisSpacing: 12,
-          mainAxisSpacing: 14,
-          mainAxisExtent: width + 10 + scale.scale(14) * 2.6 + scale.scale(12) * 2.7,
+          mainAxisSpacing: 10,
+          mainAxisExtent: width + 12 + textHeight.ceilToDouble(),
         ),
         itemCount: itemCount,
         itemBuilder: itemBuilder,
@@ -326,13 +381,14 @@ class BookTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
+          AspectRatio(
+            aspectRatio: 1,
             child: Stack(
               fit: StackFit.expand,
               children: [
-                LayoutBuilder(builder: (_, box) => Center(child: CoverImage(
-                  url: album.coverUrl, size: box.biggest.shortestSide, radius: 10,
-                ))),
+                LayoutBuilder(builder: (_, box) => CoverImage(
+                  url: album.coverUrl, size: box.maxWidth, radius: 10,
+                )),
                 if (rank != null || label != null)
                   Positioned(
                     left: 3, top: 3, right: 3,
@@ -359,65 +415,15 @@ class BookTile extends StatelessWidget {
           Text(album.title, maxLines: 2, overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 14, height: 1.3, fontWeight: FontWeight.w600)),
           const SizedBox(height: 3),
-          Text(detail ?? info.join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, height: 1.35, color: colors.onSurfaceVariant)),
-        ],
-      ),
-    );
-  }
-}
-
-class ChapterTile extends StatelessWidget {
-  const ChapterTile({
-    super.key, required this.chapter, required this.ordinal, required this.current,
-    required this.heard, required this.onTap, required this.onLongPress, this.onMark,
-  });
-
-  final AppChapter chapter;
-  final int ordinal;
-  final bool current, heard;
-  final VoidCallback onTap, onLongPress;
-  final VoidCallback? onMark;
-
-  static SliverGridDelegateWithFixedCrossAxisCount grid(BuildContext context) {
-    final media = MediaQuery.of(context);
-    return SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: media.size.width >= 600 ? 4 : 2,
-      mainAxisSpacing: 10, crossAxisSpacing: 10,
-      mainAxisExtent: 68 + media.textScaler.scale(38),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final icon = Icon(current ? Icons.volume_up : heard ? Icons.check_circle : Icons.circle_outlined,
-        size: 18, color: current || heard ? colors.primary : colors.outline);
-    return Material(
-      color: current ? colors.primaryContainer : colors.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap, onLongPress: onLongPress, borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              SizedBox(height: 48, child: Row(children: [
-                Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
-                  child: Text('第 $ordinal 章', style: const TextStyle(fontSize: 12)))),
-                if (chapter.durationSec != null)
-                  Flexible(child: FittedBox(fit: BoxFit.scaleDown,
-                    child: Text(formatDuration(chapter.durationSec!), style: const TextStyle(fontSize: 11)))),
-                if (onMark != null)
-                  IconButton(tooltip: heard ? '标为未听' : '标为已听', onPressed: onMark, icon: icon)
-                else if (current || heard) icon,
-              ])),
-              Text(chapter.title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, height: 1.3,
-                  color: current ? colors.onPrimaryContainer : heard ? colors.onSurfaceVariant : colors.onSurface)),
-            ],
+          Flexible(
+            child: Text(
+              detail ?? info.join(' · '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, height: 1.35, color: colors.onSurfaceVariant),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

@@ -70,8 +70,7 @@ struct AlbumScreen: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+        List {
             Section {
                 HStack(spacing: 12) {
                     CoverImage(url: album.coverUrl, size: 90, source: album.source)
@@ -159,32 +158,40 @@ struct AlbumScreen: View {
                             }
                         }
                     }.buttonStyle(.borderless)
-                    ChapterGrid {
                     ForEach(displayedChapters) { ch in
                         Button {
                             startPlayback(ch)
                         } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    if !chapterTitleHasOwnIndex(ch.title) {
-                                        Text("第 \(ch.index) 章").font(.caption)
-                                    }
-                                    if isActivelyPlaying(ch) {
-                                        Image(systemName: "speaker.wave.2.fill").font(.caption)
-                                    } else if isChapterListened(ch) && !isCurrentChapter(ch) {
-                                        Image(systemName: "checkmark").font(.caption)
-                                            .accessibilityIdentifier("album_chapter_done_\(ch.index)")
-                                    }
-                                    Spacer(minLength: 2)
-                                    if let dur = ch.durationSec {
-                                        Text(formatDuration(dur)).font(.caption2).foregroundStyle(.secondary)
-                                    }
-                                }.lineLimit(1).minimumScaleFactor(0.7).frame(minHeight: 16)
-                                Text(ch.title).font(.subheadline).lineLimit(2, reservesSpace: true)
+                            HStack {
+                                // UI 增强：标题自带序号时不重复编号（avoid "0. P1 绪论"）
+                                if chapterTitleHasOwnIndex(ch.title) {
+                                    Circle().fill(Color.secondary.opacity(isChapterListened(ch) ? 0.25 : 0.5))
+                                        .frame(width: 5, height: 5)
+                                        .frame(width: 28, alignment: .trailing)
+                                } else {
+                                    Text("\(ch.index).").font(.caption).foregroundStyle(.secondary)
+                                        .frame(width: 28, alignment: .trailing)
+                                }
+                                Text(ch.title).lineLimit(1)
+                                if isActivelyPlaying(ch) {
+                                    // build 36 · 反馈 6：当前正在播放的章节高亮标识
+                                    Image(systemName: "speaker.wave.2.fill")
+                                        .font(.caption2)
+                                        .foregroundStyle(Color.accentColor)
+                                }
+                                Spacer()
+                                // UI 增强：已听章节 ✓（当前章不显示，避免与高亮冲突）
+                                if isChapterListened(ch) && !isCurrentChapter(ch) {
+                                    Image(systemName: "checkmark")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityIdentifier("album_chapter_done_\(ch.index)")
+                                }
+                                if let dur = ch.durationSec {
+                                    Text(formatDuration(dur)).font(.caption2).foregroundStyle(.tertiary)
+                                }
                             }
-                            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(isCurrentChapter(ch) ? Color.accentColor.opacity(0.12) : Color(.secondarySystemBackground),
-                                        in: RoundedRectangle(cornerRadius: 12))
+                            // v2.6.2：整行热区，Spacer 空白处也可点
                             .contentShape(Rectangle())
                         }
                         .foregroundStyle(isCurrentChapter(ch) ? Color.accentColor : (isChapterListened(ch) ? Color.secondary : Color.primary))
@@ -202,12 +209,10 @@ struct AlbumScreen: View {
                                 }
                             }
                         }
-                        .buttonStyle(.plain)
                         .id(ch.id)
                         // build 45.2：章节行稳定锚（用例 H 点第一集；B站分P标题是
                         // UP 自定义名，BEGINSWITH 'P1' 匹配不可靠——CI 第二轮实证）
                         .accessibilityIdentifier("album_chapter_row_\(ch.index)")
-                    }
                     }
                 }
             } header: {
@@ -217,21 +222,29 @@ struct AlbumScreen: View {
             // v2.0.10：相关推荐（基于本地收藏/历史的作者/播音/音源匹配）
             if !relatedAlbums.isEmpty {
                 Section("相关推荐") {
-                    BookGrid {
-                        ForEach(relatedAlbums, id: \.id) { c in
-                            let book = Album(
+                    ForEach(relatedAlbums, id: \.id) { c in
+                        NavigationLink {
+                            AlbumScreen(album: Album(
                                 albumId: c.albumId, title: c.title, author: c.author,
                                 teller: c.teller, coverUrl: c.coverUrl, intro: nil,
                                 category: c.category, categoryId: nil, type: nil,
                                 typeId: nil, status: nil, chapterCount: nil,
                                 updatedAt: nil, playCount: nil, available: nil,
-                                source: c.src, detailPath: nil)
-                            NavigationLink { AlbumScreen(album: book) } label: { BookTile(book: book) }
+                                source: c.src, detailPath: nil))
+                        } label: {
+                            HStack {
+                                CoverImage(url: c.coverUrl, size: 40, source: c.src)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(c.title).font(.subheadline).lineLimit(1)
+                                    if let a = c.author, !a.isEmpty {
+                                        Text(a).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
-            }.padding().padding(.bottom, 80)
         }
         .navigationTitle(album.title)
         .toolbar {

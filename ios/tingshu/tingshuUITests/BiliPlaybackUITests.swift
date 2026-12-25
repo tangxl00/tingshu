@@ -14,7 +14,7 @@ final class BiliPlaybackUITests: XCTestCase {
     // 真实回归（结果行存在但点不进详情、章节行存在但点后无播放/错误透传）仍照常红。
     func testH_biliRealPlaybackOrTransparentError() throws {
         let app = XCUIApplication()
-        app.launch()
+        app.launchDiscover()
         let field = app.textFields["discover_search_field"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), "用例 H 前置失败：搜索框未出现")
         field.tap()
@@ -92,7 +92,7 @@ final class BiliPlaybackUITests: XCTestCase {
     /// 上游/网络不可达（搜索无结果）判 XCTSkip，不误报 App 回归。
     func testG_multiPointTapDismissesKeyboardAndNavigationSurvives() throws {
         let app = XCUIApplication()
-        app.launch()
+        app.launchDiscover()
         let field = app.textFields["discover_search_field"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), "用例 G 前置失败：搜索框未出现")
         field.tap()
@@ -113,7 +113,7 @@ final class BiliPlaybackUITests: XCTestCase {
         // 导航哨兵：重新 launch 到干净态验证 window recognizer 不吞书行点击。
         app.terminate()
         let app2 = XCUIApplication()
-        app2.launch()
+        app2.launchDiscover()
         let field2 = app2.textFields["discover_search_field"]
         XCTAssertTrue(field2.waitForExistence(timeout: 10), "用例 G 哨兵前置失败：重启后搜索框未出现")
         field2.tap()

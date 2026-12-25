@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tingyou/ios_style/discover_screen.dart';
+import 'package:tingyou/ios_style/hot_screen.dart';
 import 'package:tingyou/ios_style/widgets.dart';
 import 'package:tingyou/ios_style/chapter_picker.dart';
 import 'package:tingyou/ios_style/library_sync.dart';
@@ -17,6 +18,8 @@ import 'package:tingyou/ios_style/storage.dart';
 
 class StubRouter implements SourceRouter {
   final pending = <String, Completer<AggregateOutcome>>{};
+  final categories = <String>[];
+  List<AppAlbum> books = [];
   @override
   Future<AggregateOutcome> aggregateSearch(
     String keyword,
@@ -28,7 +31,10 @@ class StubRouter implements SourceRouter {
     String source,
     String categoryId, {
     int page = 1,
-  }) async => (items: <AppAlbum>[], hasMore: false);
+  }) async {
+    categories.add(categoryId);
+    return (items: books, hasMore: false);
+  }
   @override
   Future<List<AppAlbum>> search(String source, String keyword) async => [];
   @override
@@ -195,7 +201,7 @@ void main() {
     await store.setOption('start_tab_v2', 2);
     expect(store.startup, 2);
   });
-  testWidgets('目录按宫格行定位，选中仍返回原章节', (t) async {
+  testWidgets('长目录定位当前章，选中仍返回原章节', (t) async {
     final list = List.generate(600, (n) => AppChapter(chapterId: n, index: n, title: '章节$n'));
     int? selected;
     await t.pumpWidget(view(Scaffold(body: Builder(builder: (context) => TextButton(
@@ -204,6 +210,7 @@ void main() {
     )))));
     await t.tap(find.text('目录'));
     await t.pumpAndSettle();
+    expect(find.byType(GridView), findsNothing);
     await t.tap(find.text('章节401'));
     await t.pumpAndSettle();
     expect(selected, 401);
@@ -258,6 +265,85 @@ void main() {
     expect(find.text('热播榜'), findsNothing);
     expect(find.text('乙卷'), findsOneWidget);
     expect(find.text('甲卷'), findsNothing);
+  });
+  testWidgets('四个热榜同屏可选，保持排名和完本筛选', (t) async {
+    t.view.physicalSize = const Size(320, 640);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    router.books = [
+      const AppAlbum(source: 'tingyou', albumId: 1, title: '甲卷', status: 1),
+      const AppAlbum(source: 'tingyou', albumId: 2, title: '乙卷', status: 0),
+      const AppAlbum(source: 'tingyou', albumId: 3, title: '丙卷', status: 0),
+    ];
+    await t.pumpWidget(view(const HotScreen()));
+    await t.pumpAndSettle();
+    for (final title in ['热播榜', '上升榜', '完本榜', '追更榜']) {
+      expect(find.text(title).hitTestable(), findsOneWidget);
+      await t.tap(find.text(title));
+      await t.pumpAndSettle();
+      expect(find.byType(BookGrid), findsOneWidget);
+      expect(find.text('甲卷'), title == '完本榜' ? findsNothing : findsOneWidget);
+      final tiles = t.widgetList<BookTile>(find.byType(BookTile)).toList();
+      expect(tiles.map((e) => e.rank), title == '完本榜' ? [1, 2] : [1, 2, 3]);
+      expect(tiles.first.album.title, title == '完本榜' ? '乙卷' : '甲卷');
+      final covers = find.byType(CoverImage);
+      for (var n = 0; n < tiles.length; n++) {
+        final size = t.getSize(covers.at(n));
+        expect(size.width, closeTo(size.height, .1));
+        expect(t.getTopLeft(covers.at(n)).dy, t.getTopLeft(covers.first).dy);
+      }
+      expect(t.takeException(), isNull);
+    }
+    expect(router.categories, ['hot', 'new', 'hot', 'serial']);
+  });
+  testWidgets('书架可直接进入管理，切换分段时退出选择', (t) async {
+    await store.addFavorite(a);
+    await store.addFavorite(b);
+    await t.pumpWidget(view(ShelfScreen(onOpenPlayer: () {})));
+    await t.pumpAndSettle();
+    expect(find.text('全部'), findsOneWidget);
+    expect(find.text('添加时间'), findsOneWidget);
+    await t.tap(find.text('管理'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('甲卷'));
+    await t.pumpAndSettle();
+    expect(find.text('已选 1 本'), findsOneWidget);
+    await t.tap(find.text('历史 (0)'));
+    await t.pumpAndSettle();
+    expect(find.text('已选 1 本'), findsNothing);
+    await t.tap(find.text('收藏 (2)'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('全部'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('追更'));
+    await t.pumpAndSettle();
+    expect(find.text('检查更新'), findsOneWidget);
+    expect(find.text('甲卷'), findsNothing);
+  });
+  testWidgets('大字号两列书籍卡片保留方形封面且不溢出', (t) async {
+    t.view.physicalSize = const Size(320, 640);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await t.pumpWidget(view(Scaffold(
+      body: MediaQuery(
+        data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+        child: BookGrid(
+          itemCount: 3,
+          itemBuilder: (_, index) => BookTile(
+            album: AppAlbum(source: 'bili', albumId: index, title: '长书名展示测试第${index}卷'),
+            detail: '主播名称 · 120集',
+            onTap: () {},
+          ),
+        ),
+      ),
+    )));
+    await t.pumpAndSettle();
+    final covers = find.byType(CoverImage);
+    expect(t.getTopLeft(covers.at(0)).dy, t.getTopLeft(covers.at(1)).dy);
+    expect(t.getTopLeft(covers.at(2)).dy, greaterThan(t.getTopLeft(covers.at(0)).dy));
+    expect(t.takeException(), isNull);
   });
   testWidgets('批量移动收藏到自定义分组', (t) async {
     await store.addFavorite(a);

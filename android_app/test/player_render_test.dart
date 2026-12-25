@@ -119,6 +119,16 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text('1.25×'), findsOneWidget);
       expect(find.text('还需 13:56'), findsOneWidget);
+      final controls = ['章节', '换源', '定时', '倍速']
+          .map((label) => tester.getCenter(find.text(label))).toList();
+      for (var i = 1; i < controls.length; i++) {
+        expect(controls[i].dx, greaterThan(controls[i - 1].dx));
+        expect(controls[i].dy, closeTo(controls[0].dy, 1));
+      }
+      for (final label in ['书签', '睡前', '队列', '播放器设置']) {
+        expect(find.text(label), findsNothing);
+      }
+      expect(find.text('完成'), findsOneWidget);
       if (dir != null) {
         await tester.runAsync(() async {
           final box =

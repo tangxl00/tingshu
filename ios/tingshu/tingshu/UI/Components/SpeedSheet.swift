@@ -8,8 +8,7 @@ struct SpeedSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                BookGrid {
+            List {
                 ForEach(presets, id: \.self) { s in
                     let selected = abs(speed - s) < 0.01
                     // build 28 · 倍速整行可点：把对勾并入 Button label 内部，
@@ -34,13 +33,14 @@ struct SpeedSheet: View {
                                     .foregroundStyle(Color.accentColor)
                             }
                         }
-                        .padding(.horizontal, 10).frame(minHeight: 52)
-                        .background(selected ? Color.accentColor.opacity(0.12) : Color(.secondarySystemBackground),
-                                    in: RoundedRectangle(cornerRadius: 12))
                         .contentShape(Rectangle())
-                    }.buttonStyle(.pressable)
+                    }
+                    // 增强 4：按压反馈 + 选中高亮底色
+                    .buttonStyle(.pressable)
+                    .listRowBackground(
+                        Group { if selected { Color.accentColor.opacity(0.12) } }
+                    )
                 }
-                }.padding()
             }
             // build 26（写入确认反馈）：底部常驻显示当前生效值（Binding 实时读）。
             .safeAreaInset(edge: .bottom) {
@@ -71,18 +71,6 @@ struct SpeedSheet: View {
     }
 }
 
-struct ChapterGrid<Content: View>: View {
-    @Environment(\.horizontalSizeClass) private var size
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10),
-                                 count: size == .regular ? 4 : 2), spacing: 10) {
-            content()
-        }
-    }
-}
-
 struct ChapterListSheet: View {
     /// v2.4.2：章节列表分页——千章书不再一次性全部渲染，默认 60 章，
     /// 滚动到尾部时递增一页（对齐 Android 同构实现）。
@@ -103,9 +91,7 @@ struct ChapterListSheet: View {
             // 播放器章节面板对齐发现页书籍章节列表：当前播放章居中显示（上下都有章节），
             // 当前章后带音量标志，当前章之前的章节带 ✓。
             ScrollViewReader { proxy in
-                ScrollView {
-                    ChapterGrid {
-                    ForEach(indices, id: \.self) { i in
+                List(indices, id: \.self) { i in
                     let isCurrent = i == currentIdx
                     let isListened = completed.contains(chapters[i].chapterId)
                     Button {
@@ -115,7 +101,7 @@ struct ChapterListSheet: View {
                         HStack(spacing: 8) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("\(i + 1). \(chapters[i].title)")
-                                    .font(.subheadline).lineLimit(2, reservesSpace: true)
+                                    .font(.body)
                                     .foregroundStyle(isCurrent ? Color.accentColor : .primary)
                                 if let dur = chapters[i].durationSec {
                                     Text(Self.formatDuration(dur))
@@ -137,21 +123,19 @@ struct ChapterListSheet: View {
                                     .accessibilityIdentifier("player_chapter_done_\(chapters[i].index)")
                             }
                         }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
-                        .background(isCurrent ? Color.accentColor.opacity(0.12) : Color(.secondarySystemBackground),
-                                    in: RoundedRectangle(cornerRadius: 12))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressable)
+                    .listRowBackground(
+                        Group { if isCurrent { Color.accentColor.opacity(0.12) } }
+                    )
                     .id(i)
                     .onAppear {
                         if query.isEmpty && i == visibleCount - 1 && visibleCount < chapters.count {
                             visibleCount = min(chapters.count, visibleCount + Self.pageSize)
                         }
                     }
-                    }
-                    }.padding()
                 }
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {

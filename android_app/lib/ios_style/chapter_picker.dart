@@ -37,7 +37,7 @@ class _ChapterPickerState extends State<ChapterPicker> {
   late List<int> result = matchChapters(widget.list, '');
   int? block, rangeStart;
   bool reverse = false;
-  late SliverGridDelegateWithFixedCrossAxisCount grid;
+  double extent = 70;
   @override
   void initState() {
     super.initState();
@@ -55,11 +55,8 @@ class _ChapterPickerState extends State<ChapterPicker> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !scroll.hasClients) return;
       final pos = result.indexOf(widget.index);
-      if (pos < 0) return;
-      final extent = grid.mainAxisExtent!;
-      final row = pos ~/ grid.crossAxisCount;
-      final offset = row * (extent + grid.mainAxisSpacing) -
-          (scroll.position.viewportDimension - extent) / 2;
+      final offset =
+          pos * extent - (scroll.position.viewportDimension - extent) / 2;
       scroll.jumpTo(
         offset.clamp(0.0, scroll.position.maxScrollExtent).toDouble(),
       );
@@ -82,7 +79,7 @@ class _ChapterPickerState extends State<ChapterPicker> {
     final store = context.watch<LocalStore>();
     final done = store.finished(widget.book);
     final media = MediaQuery.of(context);
-    grid = ChapterTile.grid(context);
+    extent = 40 + media.textScaler.scale(30);
     return Padding(
       padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
       child: FractionallySizedBox(
@@ -92,34 +89,25 @@ class _ChapterPickerState extends State<ChapterPicker> {
             children: [
               Row(
                 children: [
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Text(
-                      rangeStart == null
-                          ? '目录 · ${widget.list.length} 章'
-                          : '请选择结束章',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '定位当前章',
+                  TextButton(
                     onPressed: () {
                       filter(reset: true);
                       locate();
                     },
-                    icon: const Icon(Icons.my_location),
+                    child: const Text('定位'),
+                  ),
+                  Expanded(
+                    child: Text(
+                      rangeStart == null ? '章节列表' : '请选择结束章',
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                   ),
                   TextButton(
-                    onPressed: () {
-                      reverse = !reverse;
-                      filter(group: block);
-                    },
-                    child: Text(reverse ? '倒序' : '正序'),
-                  ),
-                  IconButton(
-                    tooltip: '关闭',
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
+                    child: const Text('完成'),
                   ),
                 ],
               ),
@@ -136,10 +124,18 @@ class _ChapterPickerState extends State<ChapterPicker> {
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search),
                     hintText: '输入章号或章节名',
-                    suffixIcon: IconButton(
-                      icon: const Icon(Icons.clear),
-                      onPressed: () => filter(reset: true),
-                    ),
+                    suffixIcon: field.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear),
+                            onPressed: () => filter(reset: true),
+                          )
+                        : TextButton(
+                            onPressed: () {
+                              reverse = !reverse;
+                              filter(group: block);
+                            },
+                            child: Text(reverse ? '倒序' : '正序'),
+                          ),
                   ),
                 ),
               ),
@@ -176,17 +172,40 @@ class _ChapterPickerState extends State<ChapterPicker> {
               Expanded(
                 child: result.isEmpty
                     ? const Center(child: Text('没有符合的章节'))
-                    : GridView.builder(
+                    : ListView.builder(
                         controller: scroll,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        gridDelegate: grid,
+                        itemExtent: extent,
                         itemCount: result.length,
                         itemBuilder: (_, i) {
                           final n = result[i], c = widget.list[n];
                           final heard = done.contains('${c.chapterId}');
-                          return ChapterTile(
-                            chapter: c, ordinal: n + 1, current: n == widget.index, heard: heard,
-                            onMark: () => store.mark(widget.book, [c.chapterId], !heard),
+                          return ListTile(
+                            selected: n == widget.index,
+                            selectedTileColor: Theme.of(context).colorScheme.primary.withValues(alpha: .09),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            leading: Text('${n + 1}'),
+                            title: Text(
+                              c.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: c.durationSec == null
+                                ? null
+                                : Text(formatDuration(c.durationSec!)),
+                            trailing: IconButton(
+                              tooltip: heard ? '标为未听' : '标为已听',
+                              onPressed: () => store.mark(widget.book, [
+                                c.chapterId,
+                              ], !heard),
+                              icon: Icon(
+                                heard
+                                    ? Icons.check_circle
+                                    : n == widget.index
+                                    ? Icons.volume_up
+                                    : Icons.circle_outlined,
+                                size: 20,
+                              ),
+                            ),
                             onLongPress: () => setState(() => rangeStart = n),
                             onTap: () async {
                               final start = rangeStart;

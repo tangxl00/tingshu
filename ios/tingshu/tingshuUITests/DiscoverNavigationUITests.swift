@@ -25,10 +25,9 @@ final class DiscoverNavigationUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// 启动并等发现页推荐列表出现（ContentView 默认 selectedTab=1 发现；
-    /// 列表来自 tingyou.fm 榜单，需 CI 模拟器可出网）
+    /// 2.7.1 默认进入书架，先切换到发现再等待网络推荐书籍。
     private func launchAndDiscoverRow(_ app: XCUIApplication) -> XCUIElement {
-        app.launch()
+        app.launchDiscover()
         let row = app.descendants(matching: .any)
             .matching(identifier: "discover_album_row_0").firstMatch
         let ok = row.waitForExistence(timeout: 25)
@@ -191,6 +190,36 @@ final class DiscoverNavigationUITests: XCTestCase {
                       "用例 G 失败：点搜索栏上方空白键盘不收——搜索栏容器收焦挂点未覆盖 padding 留白区")
     }
 
+    func testShelfFirstTabsAndPlayerSettings() {
+        let app = XCUIApplication()
+        app.launchAfterSplash()
+        let tabs = app.tabBars.buttons
+        let ordered = ["书架", "发现", "热榜", "我的"]
+        for label in ordered {
+            XCTAssertTrue(tabs[label].waitForExistence(timeout: 5), label)
+        }
+        XCTAssertFalse(tabs["首页"].exists)
+        XCTAssertTrue(tabs["书架"].isSelected)
+        for (left, right) in zip(ordered, ordered.dropFirst()) {
+            XCTAssertLessThan(tabs[left].frame.midX, tabs[right].frame.midX)
+        }
+        XCTAssertTrue(app.buttons["管理"].waitForExistence(timeout: 5))
+        tabs["发现"].tap()
+        XCTAssertTrue(searchField(app).waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["热播榜"].exists)
+        tabs["热榜"].tap()
+        for rank in ["热播榜", "上升榜", "完本榜", "追更榜"] {
+            XCTAssertTrue(app.segmentedControls.buttons[rank].waitForExistence(timeout: 5), rank)
+        }
+        tabs["我的"].tap()
+        let settings = app.buttons["播放器设置"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["备份与同步"].exists)
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["播放器设置"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.switches["续听自动回退"].exists)
+    }
+
     // MARK: - 组 4：全局导航健康对照（原 E 我的→音源管理）
 
     /// E（对照·全局导航健康）：「我的」tab → 音源管理 push → 断言源列表出现
@@ -214,5 +243,19 @@ final class DiscoverNavigationUITests: XCTestCase {
         entry.tap()
         XCTAssertTrue(app.staticTexts["B站"].waitForExistence(timeout: 5),
                       "用例 E 失败：「我的→音源管理」push 异常——全局 NavigationLink 出现回归")
+    }
+}
+
+extension XCUIApplication {
+    func launchAfterSplash() {
+        launch()
+        let splash = descendants(matching: .any).matching(identifier: "splash_step").firstMatch
+        if splash.exists { XCTAssertTrue(splash.waitForNonExistence(timeout: 10)) }
+        XCTAssertTrue(tabBars.buttons["书架"].waitForExistence(timeout: 10))
+    }
+
+    func launchDiscover() {
+        launchAfterSplash()
+        tabBars.buttons["发现"].tap()
     }
 }

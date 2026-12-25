@@ -29,14 +29,15 @@ final class Build262FeatureTests: XCTestCase {
     /// 含 Spacer 的列表行 Button 必须有整行热区，否则只有文字/图标可点。
     func testListRowButtonsHaveFullRowHitArea() throws {
         let mine = try Self.source("tingshu/UI/Mine/MineScreen.swift")
-        // 两个入口共用宫格按钮，整张卡片都是点击热区。
-        XCTAssertTrue(mine.contains("tile(checkingUpdate"))
-        XCTAssertTrue(mine.contains("tile(\"清理缓存\""))
-        let tile = try XCTUnwrap(mine.range(of: "private func tile("))
-        let body = try XCTUnwrap(mine.range(of: "var body: some View"))
-        let label = mine[tile.lowerBound..<body.lowerBound]
-        XCTAssertTrue(label.contains("frame(maxWidth: .infinity"))
-        XCTAssertTrue(label.contains(".contentShape(Rectangle())"))
+        // 检查更新 + 清理缓存两行：在按钮标签块内加 contentShape(Rectangle())
+        let updateAnchor = "Task { await checkUpdate() }"
+        let updateBlock = Self.buttonBlock(containing: updateAnchor, in: mine)
+        XCTAssertTrue(updateBlock.contains(".contentShape(Rectangle())"),
+                      "检查更新行整行可点（含 Spacer 空白）")
+        let cacheAnchor = "showClearCacheConfirm = true"
+        let cacheBlock = Self.buttonBlock(containing: cacheAnchor, in: mine)
+        XCTAssertTrue(cacheBlock.contains(".contentShape(Rectangle())"),
+                      "清理缓存行整行可点（含 Spacer 空白）")
 
         let album = try Self.source("tingshu/UI/Album/AlbumScreen.swift")
         let chapterAnchor = "startPlayback(ch)"

@@ -85,22 +85,10 @@ class _HotScreenState extends State<HotScreen> {
       ),
       body: Column(
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                for (var i = 0; i < RecommendationService.rankTabs.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(RecommendationService.rankTabs[i].title),
-                      selected: i == _selected,
-                      onSelected: (_) => _switchTab(i),
-                    ),
-                  ),
-              ],
-            ),
+          BookSegments(
+            labels: [for (final tab in RecommendationService.rankTabs) tab.title],
+            selected: _selected,
+            onChanged: _switchTab,
           ),
           Expanded(child: _buildBody()),
         ],

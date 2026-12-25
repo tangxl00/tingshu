@@ -53,18 +53,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: Text(album.title, style: const TextStyle(fontSize: 17)),
+        title: Text(album.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
         centerTitle: true,
+        leading: IconButton(
+          tooltip: store.isFavorite(album.key) ? '取消收藏' : '收藏',
+          onPressed: pm.toggleFavorite,
+          icon: Icon(
+            store.isFavorite(album.key) ? Icons.favorite : Icons.favorite_outline,
+            color: colors.primary,
+          ),
+        ),
         actions: [
-          IconButton(
-            tooltip: '收藏',
-            onPressed: pm.toggleFavorite,
-            icon: Icon(
-              store.isFavorite(album.key)
-                  ? Icons.favorite
-                  : Icons.favorite_outline,
-              color: colors.primary,
-            ),
+          TextButton(
+            onPressed: () => Navigator.of(context).maybePop(),
+            child: const Text('完成'),
           ),
         ],
       ),
@@ -257,7 +260,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         Row(
                           children: [
                             _tool(
-                              const Icon(Icons.queue_music),
+                              const Icon(Icons.format_list_bulleted),
                               '章节',
                               () async {
                                 final index = await pickChapter(
@@ -284,7 +287,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                             ),
                             _tool(
                               Icon(
-                                Icons.bedtime_outlined,
+                                Icons.access_time,
                                 color: pm.sleepConfig.mode == SleepMode.off
                                     ? null
                                     : colors.primary,

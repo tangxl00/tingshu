@@ -1,4 +1,3 @@
-import 'player_settings.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -18,6 +17,7 @@ import 'cache_cleaner.dart';
 import 'disclaimer_screen.dart';
 import 'listening_trend_screen.dart';
 import 'source_manage_screen.dart';
+import 'player_settings.dart';
 import 'storage.dart';
 import 'widgets.dart';
 
@@ -33,8 +33,6 @@ class MineScreen extends StatefulWidget {
 class _MineScreenState extends State<MineScreen> {
   static const _tabs = ['书架', '发现', '热榜', '我的'];
 
-  void _open(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
-
   void _pickTab(LocalStore store) {
     showModalBottomSheet<void>(
       context: context,
@@ -49,23 +47,6 @@ class _MineScreenState extends State<MineScreen> {
                 Navigator.pop(sheet);
               },
             ),
-        ]),
-      ),
-    );
-  }
-
-  Widget _tile(String title, IconData icon, VoidCallback onTap, {String? detail}) {
-    final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: colors.surfaceContainerLow, borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap, borderRadius: BorderRadius.circular(14),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, color: colors.primary),
-          const SizedBox(height: 6),
-          Text(title, style: const TextStyle(fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
-          if (detail != null)
-            Text(detail, style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant), maxLines: 1),
         ]),
       ),
     );
@@ -126,7 +107,8 @@ class _MineScreenState extends State<MineScreen> {
     // 冷启动/开屏预加载已检测到新版本（红点）→ 进入「我的」自动展开页内卡片。
     // 用户点过「暂不更新」的同版本不自动展开；每个页面实例只自动展开一次。
     // v2.4.2：暂不更新改为内存态（_dismissedVersion），重新进入 App 后失效。
-    if (v.isNotEmpty &&
+    if (!const bool.fromEnvironment('TINGSHU_PREVIEW') &&
+        v.isNotEmpty &&
         v != AppMeta.version &&
         !_didAutoPresentUpdate &&
         _dismissedVersion != v &&
@@ -585,8 +567,7 @@ class _MineScreenState extends State<MineScreen> {
   Widget build(BuildContext context) {
     final store = context.watch<LocalStore>();
     return Scaffold(
-      // v2.0.1：顶部留白减半（toolbarHeight 56→28）
-      appBar: AppBar(toolbarHeight: 28, title: const Text('')),
+      appBar: AppBar(title: const Text('我的')),
       body: ListView(
         children: [
           Padding(
@@ -647,58 +628,119 @@ class _MineScreenState extends State<MineScreen> {
             child:
                 Text('常用', style: Theme.of(context).textTheme.labelLarge),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: GridView(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: MediaQuery.textScalerOf(context).scale(14) > 21 ? 2 : 3,
-                mainAxisExtent: 64 + MediaQuery.textScalerOf(context).scale(38),
-                crossAxisSpacing: 8, mainAxisSpacing: 8,
+          ListTile(
+            title: const Text('播放器设置', style: TextStyle(fontWeight: FontWeight.w600)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showPlayerSettings(context),
+          ),
+          ListTile(
+            title: const Text('启动页面'),
+            trailing: Text(_tabs[store.startup]),
+            onTap: () => _pickTab(store),
+          ),
+          ListTile(
+            title: const Text('外观模式'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const ThemePickerScreen(),
               ),
-              children: [
-                _tile('播放器设置', Icons.tune, () => showPlayerSettings(context)),
-                _tile('启动页面', Icons.grid_view, () => _pickTab(store), detail: _tabs[store.startup]),
-                _tile('音源管理', Icons.graphic_eq, () => _open(const SourceManageScreen())),
-                _tile('外观模式', Icons.brightness_6, () => _open(const ThemePickerScreen())),
-                _tile('应用图标', Icons.apps, () => _open(const AppIconPickerScreen())),
-                _tile('清理缓存', Icons.cleaning_services, () => _clearCache(context),
-                  detail: CacheCleaner.formatBytes(_cacheBytes)),
-              ],
             ),
+          ),
+          ListTile(
+            title: const Text('应用图标'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const AppIconPickerScreen(),
+              ),
+            ),
+          ),
+          ListTile(
+            title: const Text('音源管理'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const SourceManageScreen(),
+              ),
+            ),
+          ),
+          ListTile(
+            title: const Text('清理缓存'),
+            subtitle: Text(_lastClearAt.isEmpty
+                ? '当前缓存 ${CacheCleaner.formatBytes(_cacheBytes)}'
+                : '当前 ${CacheCleaner.formatBytes(_cacheBytes)} · 上次清理 $_lastClearAt 释放 ${CacheCleaner.formatBytes(_lastFreedBytes)}'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _clearCache(context),
+          ),
+          ListTile(
+            title: const Text('建议反馈'),
+            subtitle: const Text('想法与问题，欢迎反馈'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _openFeedback(context),
           ),
           const Divider(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Text('关于', style: Theme.of(context).textTheme.labelLarge),
+            child:
+                Text('关于', style: Theme.of(context).textTheme.labelLarge),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: GridView(
-              shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: const bool.fromEnvironment('TINGSHU_PREVIEW') ? 2 : 3,
-                mainAxisExtent: 64 + MediaQuery.textScalerOf(context).scale(38),
-                crossAxisSpacing: 8, mainAxisSpacing: 8,
-              ),
+          if (const bool.fromEnvironment('TINGSHU_PREVIEW'))
+            const ListTile(title: Text('当前版本'), trailing: Text('v${AppMeta.version}-preview'))
+          else ListTile(
+            title: Row(
               children: [
-                Tooltip(message: '想法与问题，欢迎反馈',
-                  child: _tile('建议反馈', Icons.feedback, () => _openFeedback(context))),
-                if (!const bool.fromEnvironment('TINGSHU_PREVIEW'))
-                  _tile(_checking ? '正在检查…' : '检查更新', Icons.system_update_alt_rounded, () {
-                    if (_checking) return;
-                    if (_updatePanelOpen && _updateResult != null) {
-                      setState(() => _updatePanelOpen = false);
-                    } else {
-                      _checkUpdate(context);
-                    }
-                  }, detail: _hasNewerVersion ? '有更新' : '当前 v${AppMeta.version}'),
-                _tile('免责声明', Icons.gavel, () => _open(const DisclaimerScreen())),
+                Text(_checking ? '正在检查…' : '检查更新'),
+                if (_hasNewerVersion)
+                  Container(
+                    margin: const EdgeInsets.only(left: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF4D4F),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text('有更新',
+                        style: TextStyle(color: Colors.white, fontSize: 11)),
+                  ),
               ],
             ),
+            subtitle: Text(
+              '当前 v${AppMeta.version}',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+            ),
+            trailing: _checking
+                ? SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Theme.of(context).colorScheme.primary),
+                  )
+                : Icon(_updatePanelOpen
+                    ? Icons.expand_less
+                    : Icons.chevron_right),
+            onTap: () {
+              // 已展开时点行收起；否则触发检查（读书：点击检查后展开面板）。
+              if (_updatePanelOpen && _updateResult != null) {
+                setState(() => _updatePanelOpen = false);
+              } else {
+                _checkUpdate(context);
+              }
+            },
           ),
-          if (_updatePanelOpen) _updatePanel(context),
+          if (!const bool.fromEnvironment('TINGSHU_PREVIEW') && _updatePanelOpen)
+            _updatePanel(context),
+          ListTile(
+            title: const Text('免责声明'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const DisclaimerScreen(),
+              ),
+            ),
+          ),
         ],
       ),
     );

@@ -254,17 +254,16 @@ struct DiscoverScreen: View {
                     libraryContent
                 }
             }
-            // v2.0.0：去掉顶部大标题，内容整体上移
             .sheet(item: $sample) { album in
                 AuditionView(book: album).presentationDetents([.medium])
             }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
-            // build 47 · 反馈 2（布局返修·用户可感知标准）：「发现」大标题改
-            // 内联小标题——导航栏从大字标题形态（额外 ~52pt 标题行高）收敛为
-            // 栏内小字标题，搜索框上移约一个标题行的高度（b46 仅压 4~8pt
-            // padding，真机不可感知——本轮按「一眼可见」标准重做）。
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Text("发现").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                }
+            }
             .onAppear {
                 history = historyStore.all
                 // v1.4.1：音源管理开关可能已变化——当前浏览源被关闭时回落主源
@@ -860,5 +859,31 @@ struct EditionGroup: Identifiable {
             }
         }
         return result
+    }
+}
+
+struct AlbumRow: View {
+    let album: Album
+    var body: some View {
+        HStack(spacing: 12) {
+            CoverImage(url: album.coverUrl, size: 70, source: album.source)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(album.title).lineLimit(2).font(.subheadline)
+                if let author = album.author {
+                    Text(author).lineLimit(1).font(.caption).foregroundStyle(.secondary)
+                }
+                Text([SourceRegistry.displayName(src: album.source), album.teller ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .lineLimit(1).font(.caption).foregroundStyle(.secondary)
+                if let count = album.chapterCount {
+                    Text("\(count)集").font(.caption2).foregroundStyle(.secondary)
+                }
+                // v2.5.5：悦听热度榜显示站点浏览量。
+                if album.source == SourceRegistry.YTYSXS, let views = album.playCount, views > 0 {
+                    Text("\(views)次浏览").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+        }
+        .padding(.vertical, 4)
     }
 }
