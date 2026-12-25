@@ -16,11 +16,35 @@ extension Album {
     static let shared = ListeningLibrary()
     private let defaults: UserDefaults
     private var heard: [String: Set<Int64>]
+    var queue: [Album] = [] {
+        didSet { defaults.set(try? JSONEncoder().encode(queue), forKey: "listening_queue") }
+    }
+    var revision = 0
+    var keys: Set<String> { Set(heard.keys).union(marks.keys) }
+    func enqueue(_ album: Album) {
+        queue.removeAll { $0.listeningKey == album.listeningKey }
+        queue.append(album)
+    }
+    func setFinished(_ ids: [Int64], key: String, value: Bool) {
+        if value { heard[key, default: []].formUnion(ids) }
+        else { heard[key, default: []].subtract(ids) }
+        defaults.set(try? JSONEncoder().encode(heard), forKey: "finished_chapters")
+    }
+    static func resume(_ position: Int64, since: Int64, now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> Int64 {
+        let defaults = UserDefaults.standard
+        guard (defaults.object(forKey: "auto_rewind") as? Bool) != false, since > 0, now >= since else { return position }
+        let elapsed = (now - since) / 1000
+        guard elapsed >= 30 else { return position }
+        let seconds = defaults.integer(forKey: "rewind_seconds")
+        let amount = seconds > 0 ? seconds : elapsed < 300 ? 3 : elapsed < 1800 ? 10 : elapsed < 86400 ? 20 : 30
+        return max(0, position - Int64(amount * 1000))
+    }
     private var marks: [String: [ListeningMark]]
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let decoder = JSONDecoder()
+        queue = (try? decoder.decode([Album].self, from: defaults.data(forKey: "listening_queue") ?? Data())) ?? []
         heard = (try? decoder.decode([String: Set<Int64>].self, from: defaults.data(forKey: "finished_chapters") ?? Data())) ?? [:]
         marks = (try? decoder.decode([String: [ListeningMark]].self, from: defaults.data(forKey: "listening_marks") ?? Data())) ?? [:]
     }

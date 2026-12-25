@@ -34,6 +34,9 @@ struct MiniPlayerBar: View {
                             Text(pm?.currentAlbumTitle.isEmpty == false ? pm!.currentAlbumTitle : "正在播放")
                                 .font(.subheadline)
                                 .lineLimit(1)
+                            if let pm, pm.durationMs > 0 {
+                                ProgressView(value: max(0, min(1, Double(pm.currentPositionMs)/Double(pm.durationMs))))
+                            }
                             Text(pm?.currentChapterTitle.isEmpty == false ? pm!.currentChapterTitle : "")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
@@ -46,9 +49,9 @@ struct MiniPlayerBar: View {
 
                     // Play/Pause button
                     Button(action: {
-                        pm?.togglePlayPause()
+                        if pm?.playbackError != nil { pm?.retryCurrentChapter() } else { pm?.togglePlayPause() }
                     }) {
-                        Image(systemName: (pm?.isPlaying ?? false) ? "pause.fill" : "play.fill")
+                        Image(systemName: pm?.playbackError != nil ? "arrow.clockwise" : (pm?.isPlaying ?? false) ? "pause.fill" : "play.fill")
                             .font(.title3)
                             .foregroundStyle(.white)
                             .frame(width: 40, height: 40)
@@ -63,9 +66,18 @@ struct MiniPlayerBar: View {
                     // 顺带是 VoiceOver 正确行为。
                     .accessibilityLabel((pm?.isPlaying ?? false) ? "暂停" : "播放")
                     .accessibilityIdentifier("mini_play_pause")
+                    Button { pm?.nextChapter() } label: { Image(systemName: "forward.end.fill").frame(width: 44, height: 44) }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
+                .simultaneousGesture(DragGesture().onEnded { if $0.translation.height < -24 { onTap() } })
+                .contextMenu {
+                    Button("听完本章") { pm?.applySleepTimer(config: SleepTimerConfig(mode: .endOfChapter)) }
+                    Button("30 分钟") { pm?.applySleepTimer(config: SleepTimerConfig(mode: .countdown, minutes: 30)) }
+                    ForEach([Float(1),1.25,1.5,1.75,2], id: \.self) { s in
+                        Button(ListeningLibrary.rate(s)) { pm?.speed = s }
+                    }
+                }
                 .background(.ultraThinMaterial)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .shadow(radius: 4)

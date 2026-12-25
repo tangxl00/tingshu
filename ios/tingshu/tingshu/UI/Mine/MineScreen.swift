@@ -69,6 +69,7 @@ struct MineScreen: View {
 
                 // v2.4.8 · 7 个单条目分组压为「常用」「关于」两组。
                 Section("常用") {
+                    NavigationLink { LibraryTransfer() } label: { Label("备份与同步", systemImage: "icloud") }
                     Picker("启动页面", selection: $startup) {
                         Text("首页").tag(0)
                         Text("发现").tag(1)

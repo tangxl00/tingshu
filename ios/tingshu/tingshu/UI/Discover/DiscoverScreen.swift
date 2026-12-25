@@ -32,6 +32,65 @@ struct DiscoverScreen: View {
     @State private var keyword = ""
     @State private var searchMode = false
     @State private var searchRevision = UUID()
+    @State private var sourceChoice = ""
+    @State private var tellerChoice = ""
+    @State private var order = "相关度"
+    @State private var finishedOnly = false
+    private var editions: [EditionGroup] {
+        let books = searchResults.filter { b in
+            (sourceChoice.isEmpty || b.source == sourceChoice) &&
+            (tellerChoice.isEmpty || b.teller == tellerChoice) &&
+            (!finishedOnly || b.status == 0)
+        }
+        func rank(_ b: Album) -> Int64 {
+            switch order {
+            case "热度": return b.playCount ?? 0
+            case "更新时间": return b.updatedAt ?? 0
+            case "集数": return Int64(b.chapterCount ?? 0)
+            default: return b.title == keyword ? 2 : b.title.contains(keyword) ? 1 : 0
+            }
+        }
+        return EditionGroup.make(books.sorted { rank($0) > rank($1) })
+    }
+    private var filters: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack {
+                Menu(sourceChoice.isEmpty ? "全部音源" : SourceRegistry.displayName(src: sourceChoice)) {
+                    Button("全部音源") { sourceChoice = "" }
+                    ForEach(Array(Set(searchResults.map(\.source))).sorted(),id: \.self) { src in
+                        Button(SourceRegistry.displayName(src: src)) { sourceChoice = src }
+                    }
+                }
+                Menu(tellerChoice.isEmpty ? "全部主播" : tellerChoice) {
+                    Button("全部主播") { tellerChoice = "" }
+                    ForEach(Array(Set(searchResults.compactMap(\.teller))).sorted(),id: \.self) { t in
+                        Button(t) { tellerChoice = t }
+                    }
+                }
+                Menu(order) {
+                    ForEach(["相关度","热度","集数","更新时间"],id: \.self) { s in Button(s) { order = s } }
+                }
+                Button(finishedOnly ? "✓ 仅完结" : "仅完结") { finishedOnly.toggle() }
+            }.buttonStyle(.bordered)
+        }
+    }
+    private func retrySources() {
+        guard let container = appContainer else { return }
+        let revision = searchRevision
+        let targets = container.sourceEnabledStore.enabledSearchSources().filter { failedSources.contains(SourceRegistry.displayName(src: $0)) }
+        let text = keyword
+        isSearching = true
+        Task { @MainActor in
+            for src in targets {
+                guard revision == searchRevision else { return }
+                if let more = try? await container.sourceRouter.search(src: src, keyword: text), revision == searchRevision {
+                    searchResults.append(contentsOf: more)
+                    failedSources.removeAll { $0 == SourceRegistry.displayName(src: src) }
+                }
+            }
+            if revision == searchRevision { isSearching = false }
+        }
+    }
     @State private var searchResults: [Album] = []
     @State private var isSearching = false
     @State private var searchError: String?
@@ -382,7 +441,10 @@ struct DiscoverScreen: View {
                 }
                 // build 42 · 任务一：行 identifier 供 DiscoverNavigationUITests
                 // 真实点击复现「点书不导航」（键盘弹起 / 冷启动两场景）。
-                ForEach(Array(EditionGroup.make(searchResults).enumerated()), id: \.element.id) { idx, group in
+                filters
+                if !failedSources.isEmpty { Button("仅重试失败音源") { retrySources() }.disabled(isSearching) }
+                if editions.isEmpty { Text("请调整筛选条件") }
+                ForEach(Array(editions.enumerated()), id: \.element.id) { idx, group in
                     if group.books.count > 1 {
                         DisclosureGroup {
                             ForEach(group.books, id: \.listeningKey) { book in
@@ -650,6 +712,10 @@ struct DiscoverScreen: View {
         guard let container = appContainer else { return }
 
         if initial {
+            sourceChoice = ""
+            tellerChoice = ""
+            order = "相关度"
+            finishedOnly = false
             searchMode = true
             isSearching = true
             searchError = nil

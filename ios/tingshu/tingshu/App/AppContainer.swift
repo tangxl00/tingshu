@@ -52,6 +52,9 @@ final class AppContainer {
         // P0-1：PlaybackManager 通过 AVAssetResourceLoaderDelegate 接管
         // tingyou-chapter:// 占位 URI，播放时实时向 PlaybackRepository 解析真实直链。
         playbackManager = PlaybackManager(playbackRepository: sourceRouter.playbackRepository)
+        playbackManager.queueLoader = { [sourceRouter] book in
+            try await sourceRouter.chapters(src: book.source, albumId: book.albumId, detailPath: book.detailPath)
+        }
         // Bug 2：播放历史落库出口接线（起播/切章/5s 节流/暂停 → HistoryModel upsert）
         playbackManager.historyRecorder = albumRepository
         importService = ImportService(modelContext: ctx)

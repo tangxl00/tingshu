@@ -22,6 +22,8 @@ struct AlbumScreen: View {
     @State private var resumePlan: OpenResumePlan?
     /// UI 增强：章节目录正序/倒序（仅展示顺序，不改变播放队列与 chapterIdx 口径）
     @State private var chaptersReversed = false
+    @State private var expandedIntro = false
+    @State private var rangeStart: Int?
     @State private var chapterQuery = ""
     @Environment(\.appContainer) private var container
     @Environment(\.modelContext) private var modelContext
@@ -108,7 +110,8 @@ struct AlbumScreen: View {
 
             if let intro = album.intro, !intro.isEmpty {
                 Section("简介") {
-                    Text(intro).font(.footnote).foregroundStyle(.secondary)
+                    Text(intro).font(.footnote).foregroundStyle(.secondary).lineLimit(expandedIntro ? nil : 3)
+                    Button(expandedIntro ? "收起" : "展开简介") { expandedIntro.toggle() }
                 }
             }
 
@@ -138,6 +141,23 @@ struct AlbumScreen: View {
                     }
                     TextField("输入章号或章节名", text: $chapterQuery)
                         .textFieldStyle(.roundedBorder)
+                    HStack {
+                        Button("定位当前章") {
+                            chapterQuery = ""
+                            if let ch = chapters.first(where: isCurrentChapter) {
+                                DispatchQueue.main.async { proxy.scrollTo(ch.chapterId, anchor: .center) }
+                            }
+                        }
+                        Spacer()
+                        Menu("每 100 章") {
+                            ForEach(Array(stride(from: 0, to: chapters.count, by: 100)), id: \.self) { n in
+                                Button("\(n+1)–\(min(n+100,chapters.count))") {
+                                    chapterQuery = ""
+                                    DispatchQueue.main.async { proxy.scrollTo(chapters[n].id, anchor: .top) }
+                                }
+                            }
+                        }
+                    }.buttonStyle(.borderless)
                     ForEach(displayedChapters) { ch in
                         Button {
                             startPlayback(ch)
@@ -175,6 +195,20 @@ struct AlbumScreen: View {
                             .contentShape(Rectangle())
                         }
                         .foregroundStyle(isCurrentChapter(ch) ? Color.accentColor : (isChapterListened(ch) ? Color.secondary : Color.primary))
+                        .contextMenu {
+                            Button(isChapterListened(ch) ? "标为未听" : "标为已听") {
+                                ListeningLibrary.shared.setFinished([ch.chapterId], key: album.listeningKey, value: !isChapterListened(ch))
+                            }
+                            Button("设为范围起点") { rangeStart = chapters.firstIndex { $0.chapterId == ch.chapterId } }
+                            if let start = rangeStart, chapters.indices.contains(start) {
+                                Button("从第 \(start+1) 章到此章标为已听") {
+                                    guard let end = chapters.firstIndex(where: { $0.chapterId == ch.chapterId }) else { return }
+                                    let ids = chapters[min(start,end)...max(start,end)].map(\.chapterId)
+                                    ListeningLibrary.shared.setFinished(ids, key: album.listeningKey, value: true)
+                                    rangeStart = nil
+                                }
+                            }
+                        }
                         .id(ch.id)
                         // build 45.2：章节行稳定锚（用例 H 点第一集；B站分P标题是
                         // UP 自定义名，BEGINSWITH 'P1' 匹配不可靠——CI 第二轮实证）
@@ -213,6 +247,13 @@ struct AlbumScreen: View {
             }
         }
         .navigationTitle(album.title)
+        .toolbar {
+            Button {
+                ListeningLibrary.shared.enqueue(album)
+            } label: {
+                Image(systemName: ListeningLibrary.shared.queue.contains(where: { $0.listeningKey == album.listeningKey }) ? "checkmark.circle" : "text.badge.plus")
+            }.accessibilityLabel("加入播放队列")
+        }
         .navigationBarTitleDisplayMode(.large)
         // v2.2.5：章节加载改非结构化 Task——`.task` 会随视图重渲染/滚动取消，
         // 喜马拉雅等分页音源多页串行时更容易撞上取消，表现为「章节加载失败：cancelled」。
@@ -360,6 +401,11 @@ struct AlbumScreen: View {
                 albumId: album.albumId,
                 detailPath: album.detailPath,
                 forceRefresh: forceRefresh)
+            if !chapters.isEmpty {
+                UserDefaults.standard.set(chapters.count, forKey: "total_"+album.listeningKey)
+                UserDefaults.standard.set(0, forKey: "new_"+album.listeningKey)
+                ListeningLibrary.shared.revision += 1
+            }
         } catch let error as PaidChapterException {
             loadError = "该专辑为付费内容，已拦截"
         } catch let urlError as URLError where urlError.code == .cancelled {

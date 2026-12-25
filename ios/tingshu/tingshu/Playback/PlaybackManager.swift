@@ -468,6 +468,30 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     private var statusObserver: NSKeyValueObservation?
     private var _speed: Float = 1.0
     private var sleepTimer: Timer?
+    private(set) var sleepDeadline: Date?
+    private var lastPause: Int64?
+    var queueLoader: ((Album) async throws -> [Chapter])?
+    private(set) var sleepStart: ListeningMark?
+    private(set) var sleepAlbum: String?
+    func temporaryRate(_ enabled: Bool) {
+        if isPlaying { player.rate = enabled ? max(2, speed) : speed }
+    }
+    private func advanceBook() {
+        guard let book = ListeningLibrary.shared.queue.first, let queueLoader else { return }
+        let origin = currentAlbum?.listeningKey
+        let idx = currentChapterIdx
+        Task { @MainActor [weak self] in
+            let chapters = try? await queueLoader(book)
+            guard let self, !self.isPlaying, self.currentAlbum?.listeningKey == origin,
+                  self.currentChapterIdx == idx, ListeningLibrary.shared.queue.first?.listeningKey == book.listeningKey else { return }
+            guard let chapters, !chapters.isEmpty else {
+                self.playbackError = "下一本书暂时无法播放，请检查音源"
+                return
+            }
+            ListeningLibrary.shared.queue.removeFirst()
+            self.playQueue(album: book, chapters: chapters, startArrayPosition: 0)
+        }
+    }
     private var fadeTimer: Timer?
     /// v2.0.10：定时淡出——到期前 30 秒线性降音量到 0（纯函数供单测）。
     static let fadeOutSeconds: TimeInterval = 30
@@ -1110,6 +1134,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// 下次打开会定位到本次装载点而非上次收听点。故定位装载走 silent。
     func prepareQueue(album: Album, chapters: [Chapter], start: ChapterStart,
                       startPosMs: Int64 = 0, silentWrite: Bool = false) {
+        lastPause = nil
         currentAlbum = album
         let saved = UserDefaults.standard.float(forKey: "speed_" + album.listeningKey)
         let fallback = UserDefaults.standard.float(forKey: "playback_speed")
@@ -2019,6 +2044,11 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         // 之后的暂停 / 退页 / 周期拍都属真实收听，应当落历史）。
         releaseHistorySuppression()
         guard player.currentItem != nil else { return }
+        if let lastPause, durationMs > 0 {
+            let offset = ListeningLibrary.resume(currentPositionMs, since: lastPause)
+            if offset != currentPositionMs { seek(to: offset) }
+        }
+        lastPause = nil
         isPlaying = true
         // build 27：先置播放态再 applyRate（guard isPlaying 语义要求）
         applyRate()
@@ -2026,6 +2056,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     }
 
     func pause() {
+        if isPlaying { lastPause = Int64(Date().timeIntervalSince1970 * 1000) }
         player.pause()
         isPlaying = false
         settleListeningSession()
@@ -2071,6 +2102,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     }
 
     func seek(to positionMs: Int64) {
+        lastPause = nil
         let clamped = max(0, min(positionMs, durationMs))
         player.seek(to: CMTime(seconds: Double(clamped) / 1000.0, preferredTimescale: 1000))
         currentPositionMs = clamped
@@ -2096,6 +2128,11 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
             ListeningLibrary.shared.finish(currentChapters[currentChapterIdx].chapterId, in: album.listeningKey)
         }
         if sleepConfig.mode == .endOfChapter {
+            sleepConfig.chapters -= 1
+            if sleepConfig.chapters > 0 && currentChapterIdx + 1 < currentChapters.count {
+                nextChapter()
+                return
+            }
             pause()
             sleepConfig.mode = .off
             return
@@ -2122,6 +2159,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
             // 理论上不触发 `.stop`；镜像链拆条目、迟到通知等异常路径若误触发，
             // 闸门在这里拦住——不写历史、不顶 `updatedAt`。
             recordHistory(force: true, positionMs: currentPositionMs)
+            if !historyWriteSuppressed { advanceBook() }
         case .replayCurrent:
             pause()
             loadCurrentChapter(startPosMs: 0, autoPlay: true)
@@ -2163,6 +2201,14 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         fadeTimer = nil
         player.volume = 1.0
         sleepConfig = config
+        sleepDeadline = nil
+        if config.mode != .off, currentChapters.indices.contains(currentChapterIdx) {
+            let chapter = currentChapters[currentChapterIdx]
+            sleepStart = ListeningMark(chapter: chapter.chapterId, title: chapter.title, position: currentPositionMs)
+            sleepAlbum = currentAlbum?.listeningKey
+            UserDefaults.standard.set(try? JSONEncoder().encode(sleepStart), forKey: "sleep_mark")
+            UserDefaults.standard.set(sleepAlbum, forKey: "sleep_album")
+        }
         // v2.0.10：定时淡出——倒计时/定点模式在到期前 fadeOutSeconds 内线性降音量。
         func scheduleFade(totalSeconds: TimeInterval) {
             guard totalSeconds > Self.fadeOutSeconds else { return }
@@ -2186,6 +2232,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
             break
         case .countdown:
             let total = TimeInterval(config.minutes * 60)
+            sleepDeadline = Date().addingTimeInterval(total)
             scheduleFade(totalSeconds: total)
             sleepTimer = Timer.scheduledTimer(withTimeInterval: total, repeats: false) { [weak self] _ in
                 self?.finishSleepTimer()
@@ -2194,6 +2241,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
             // build 20 必修 4 + v2.0.10：算出目标时刻（已过则顺延明天），到期前淡出。
             let target = Self.scheduledSleepTarget(minuteOfDay: config.minuteOfDay)
             let total = max(0, target.timeIntervalSinceNow)
+            sleepDeadline = Date().addingTimeInterval(total)
             scheduleFade(totalSeconds: total)
             sleepTimer = Timer.scheduledTimer(withTimeInterval: total, repeats: false) { [weak self] _ in
                 self?.finishSleepTimer()
@@ -2203,6 +2251,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
 
     /// v2.0.10：定时结束统一出口——暂停、复位音量与模式。
     private func finishSleepTimer() {
+        sleepDeadline = nil
         fadeTimer?.invalidate(); fadeTimer = nil
         player.volume = 1.0
         pause()
@@ -2590,6 +2639,18 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// 播放中预缓存后续 5 章：先解析直链（markPaid:false 静默跳过付费章），
     /// 再用现有 proxySession 把整章音频下载到本地缓存。切章时命中本地文件，
     /// 直接绕过占位 URI、签名直链解析与 CDN 首包等待。
+    func cacheUpdate(_ album: Album, chapter: Chapter, wifiOnly: Bool) async {
+        let key = PlayUri.build(src: album.source, albumId: album.albumId, chapterIdx: chapter.index)
+        guard ChapterAudioCache.shared.cachedFileURL(forKey: key) == nil,
+              let repository = playbackRepository,
+              let candidates = try? await repository.getPlayUrlCandidates(src: album.source, albumId: album.albumId, chapterIdx: chapter.index, detailPath: album.detailPath, markPaid: false),
+              let first = candidates.first, let url = URL(string: first) else { return }
+        var request = URLRequest(url: url)
+        request.allowsCellularAccess = !wifiOnly
+        Self.applyBiliCdnHeaders(to: &request, url: url)
+        _ = await ChapterAudioCache.shared.prefetch(key: key, request: request, session: proxySession)
+    }
+
     private func scheduleNextChapterPrefetch() {
         prefetchTask?.cancel()
         // v2.4.2：弱网自适应——按当前镜像重试次数收缩预取窗口。
@@ -2600,11 +2661,12 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
               let range = Self.prefetchRange(currentIndex: currentChapterIdx,
                                              totalCount: currentChapters.count,
                                              aheadCount: ahead) else { return }
+        let snapshot = currentChapters
         prefetchTask = Task { [weak self] in
             guard let self else { return }
             for idx in range {
                 guard !Task.isCancelled else { return }
-                let next = self.currentChapters[idx]
+                let next = snapshot[idx]
                 let key = PlayUri.build(src: album.source, albumId: album.albumId,
                                         chapterIdx: next.index)
                 if ChapterAudioCache.shared.cachedFileURL(forKey: key) != nil { continue }

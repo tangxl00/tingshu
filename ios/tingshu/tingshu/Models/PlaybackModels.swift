@@ -11,6 +11,7 @@ struct SleepTimerConfig: Sendable {
     var mode: SleepTimerMode = .off
     var minutes: Int = 0
     var minuteOfDay: Int = 0
+    var chapters: Int = 1
 }
 
 struct PlaybackState: Sendable {

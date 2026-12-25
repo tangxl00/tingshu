@@ -9,6 +9,7 @@ struct SleepTimerSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var draftMode: SleepTimerMode = .off
+    @State private var draftCount = 1
     @State private var draftMinutes: Int = 30
     @State private var draftMinuteOfDay: Int = 23 * 60
 
@@ -18,6 +19,11 @@ struct SleepTimerSheet: View {
         NavigationStack {
             List {
                 modeSection
+                if draftMode == .endOfChapter {
+                    Picker("听完后停止", selection: $draftCount) {
+                        ForEach(1...3, id: \.self) { Text("\($0) 章").tag($0) }
+                    }
+                }
                 if draftMode == .countdown { countdownSection }
                 if draftMode == .scheduledTime { scheduledSection }
             }
@@ -75,6 +81,7 @@ struct SleepTimerSheet: View {
     private func applyDraft() {
         var c = config
         c.mode = draftMode
+        c.chapters = draftCount
         c.minutes = draftMinutes
         c.minuteOfDay = draftMinuteOfDay
         config = c
@@ -83,6 +90,7 @@ struct SleepTimerSheet: View {
     }
 
     private func loadDraftFromConfig() {
+        draftCount = max(1, config.chapters)
         draftMode = config.mode
         if config.minutes > 0 { draftMinutes = config.minutes }
         if config.minuteOfDay > 0 { draftMinuteOfDay = config.minuteOfDay }
@@ -113,6 +121,9 @@ struct SleepTimerSheet: View {
 /// （安卓 PlayerSettingsSheet + SkipSliderRow 等价移植：Slider 0–300 每 5 秒一档、
 /// 0 显示「关闭」、底部说明文案），按书持久化（SkipSettingsStore）。
 struct PlayerSettingsSheet: View {
+    @AppStorage("auto_rewind") private var rewind = true
+    @AppStorage("rewind_seconds") private var back = 0
+    @AppStorage("seek_step") private var step = 15
     /// 当前书片头跳过秒数（build 25）
     let introSec: Int
     /// 当前书片尾跳过秒数（build 25）
@@ -129,6 +140,18 @@ struct PlayerSettingsSheet: View {
                 // 播放模式枚举与 chapterFinishedAction 决策逻辑保留在 PlaybackManager，
                 // 仅移除面板入口（PlayMode 相关行为回归不受影响，功能仍可用代码层调用）。
                 // build 25（对齐安卓 PlayerSettingsSheet 面板形态）
+                Section("收听偏好") {
+                    Toggle("续听自动回退", isOn: $rewind)
+                    if rewind {
+                        Picker("回退时长", selection: $back) {
+                            Text("自动").tag(0)
+                            ForEach([3,5,10,15,20,30], id: \.self) { Text("\($0) 秒").tag($0) }
+                        }
+                    }
+                    Picker("快进和后退", selection: $step) {
+                        ForEach([5,10,15,30,60], id: \.self) { Text("\($0) 秒").tag($0) }
+                    }
+                }
                 Section("片头/片尾跳过") {
                     SkipSliderRow(label: "片头跳过", valueSec: introSec, onValueChangeFinished: onIntroChange)
                     SkipSliderRow(label: "片尾跳过", valueSec: outroSec, onValueChangeFinished: onOutroChange)

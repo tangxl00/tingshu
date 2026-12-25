@@ -137,6 +137,24 @@ struct ChapterListSheet: View {
                         }
                     }
                 }
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Menu("定位") {
+                            Button("当前章") {
+                                query = ""
+                                visibleCount = min(chapters.count,max(visibleCount,currentIdx + Self.pageSize))
+                                DispatchQueue.main.async { proxy.scrollTo(currentIdx, anchor: .center) }
+                            }
+                            ForEach(Array(stride(from: 0, to: chapters.count, by: 100)), id: \.self) { n in
+                                Button("\(n+1)–\(min(chapters.count,n+100))") {
+                                    query = ""
+                                    visibleCount = min(chapters.count,max(visibleCount,n+100))
+                                    DispatchQueue.main.async { proxy.scrollTo(n, anchor: .top) }
+                                }
+                            }
+                        }
+                    }
+                }
                 .onChange(of: query) { _, text in
                     if text.isEmpty { proxy.scrollTo(currentIdx, anchor: .center) }
                 }

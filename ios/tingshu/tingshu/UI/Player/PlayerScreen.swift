@@ -13,6 +13,9 @@ struct PlayerScreen: View {
         var id: Self { self }
     }
 
+    @AppStorage("seek_step") private var step = 15
+    @State private var night = false
+    @State private var alternatives = false
     @State private var activeSheet: PlayerSheet?
     @State private var isFavorite = false
     /// v2.4.6：播放失败计数去抖（同一条错误只记一次）。
@@ -58,6 +61,9 @@ struct PlayerScreen: View {
                                size: Self.coverSize(availableHeight: geo.size.height),
                                source: pm?.currentAlbum?.source)
 
+                    if let pm {
+                        ListeningActions(pm: pm, night: $night, alternatives: $alternatives)
+                    }
                     VStack(spacing: 4) {
                         if let pm, !pm.currentChapters.isEmpty {
                             Text("第 \(pm.currentChapterIdx + 1) 章 / 共 \(pm.currentChapters.count) 章")
@@ -123,16 +129,17 @@ struct PlayerScreen: View {
                     .padding(.horizontal)
 
                     // 播放器控制行 5 键：上/下章分列两端，15 秒后退/前进置于中间。
-                    HStack(spacing: 20) {
+                    HStack(spacing: geo.size.width < 360 ? 10 : 20) {
                         Button { pm?.previousChapter() } label: {
                             Image(systemName: "backward.end.fill").font(.title)
                         }
                         .accessibilityLabel("上一章")
                         .accessibilityIdentifier("player_previous_chapter")
-                        Button { pm?.seekRelative(-15_000) } label: {
-                            Image(systemName: "gobackward.15").font(.system(size: 30))
+                        Button { pm?.seekRelative(-Int64(step * 1000)) } label: {
+                            Image(systemName: "gobackward").font(.system(size: 30))
+                                .overlay(Text("\(step)").font(.caption2.bold()))
                         }
-                        .accessibilityLabel("后退15秒")
+                        .accessibilityLabel("后退\(step)秒")
                         .accessibilityIdentifier("player_seek_back_15")
                         Button { pm?.togglePlayPause() } label: {
                             Image(systemName: (pm?.isPlaying ?? false) ? "pause.circle.fill" : "play.circle.fill")
@@ -144,10 +151,12 @@ struct PlayerScreen: View {
                         // + 稳定 identifier。
                         .accessibilityLabel((pm?.isPlaying ?? false) ? "暂停" : "播放")
                         .accessibilityIdentifier("player_play_pause")
-                        Button { pm?.seekRelative(15_000) } label: {
-                            Image(systemName: "goforward.15").font(.system(size: 30))
+                        .onLongPressGesture(minimumDuration: 0.3, perform: { pm?.temporaryRate(true) }, onPressingChanged: { if !$0 { pm?.temporaryRate(false) } })
+                        Button { pm?.seekRelative(Int64(step * 1000)) } label: {
+                            Image(systemName: "goforward").font(.system(size: 30))
+                                .overlay(Text("\(step)").font(.caption2.bold()))
                         }
-                        .accessibilityLabel("前进15秒")
+                        .accessibilityLabel("前进\(step)秒")
                         .accessibilityIdentifier("player_seek_forward_15")
                         Button { pm?.nextChapter() } label: {
                             Image(systemName: "forward.end.fill").font(.title)
@@ -169,7 +178,7 @@ struct PlayerScreen: View {
                         Button { activeSheet = .sleepTimer } label: {
                             VStack(spacing: 2) {
                                 Image(systemName: "moon.fill").font(.title2)
-                                Text("定时").font(.caption)
+                                if let pm { SleepReadout(pm: pm).font(.caption) }
                             }
                         }
                         .buttonStyle(.pressable)
@@ -210,6 +219,8 @@ struct PlayerScreen: View {
                 }
                 .background(LinearGradient(colors: [Color.accentColor.opacity(0.12), Color(.systemBackground)], startPoint: .top, endPoint: .center))
             }
+            .fullScreenCover(isPresented: $night) { if let pm { BedtimeView(pm: pm) } }
+            .sheet(isPresented: $alternatives) { if let pm { EditionPicker(pm: pm) } }
             .navigationTitle(pm?.currentAlbumTitle ?? "")
             .navigationBarTitleDisplayMode(.inline)
             // v2.4.6：新的播放失败（错误文案变化）记一次匿名计数，不含原文。

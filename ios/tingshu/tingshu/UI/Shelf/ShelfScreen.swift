@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import Network
 import UniformTypeIdentifiers
 
 struct ShelfScreen: View {
@@ -28,6 +29,156 @@ struct ShelfScreen: View {
     @State private var unavailable = false
     @State private var resumeRequest = UUID()
 
+    @State private var selectedBooks = Set<String>()
+    @State private var groupName = ""
+    @State private var groupDialog = false
+    @State private var filter = "全部"
+    @State private var groupFilter = ""
+    @State private var sort = "添加时间"
+    @State private var removed: [Album] = []
+    @State private var checking = false
+    @State private var updateText = ""
+    @AppStorage("auto_updates") private var autoUpdates = false
+    @AppStorage("wifi_only") private var wifiOnly = true
+    @AppStorage("cache_updates") private var cacheUpdates = false
+    private let settings = UserDefaults.standard
+    private var visibleBooks: [FavoriteModel] {
+        _ = ListeningLibrary.shared.revision
+        let lookup = Dictionary(histories.map { ($0.toAlbum().listeningKey,$0) }, uniquingKeysWith: { a, _ in a })
+        return favorites.filter { f in
+            let key = f.toAlbum().listeningKey
+            if !groupFilter.isEmpty { return settings.string(forKey: "group_"+key) == groupFilter }
+            let total = max(settings.integer(forKey: "total_"+key), f.chapterCount ?? 0)
+            let done = total > 0 && ListeningLibrary.shared.completed(key).count >= total
+            switch filter {
+            case "在听": return lookup[key] != nil && !done
+            case "待听": return lookup[key] == nil && !done
+            case "已听完": return done
+            case "隐藏已听完": return !done
+            case "追更": return settings.integer(forKey: "new_"+key) > 0
+            default: return true
+            }
+        }.sorted { a,b in
+            let x = a.toAlbum().listeningKey, y = b.toAlbum().listeningKey
+            let pin = settings.bool(forKey: "pin_"+x)
+            if pin != settings.bool(forKey: "pin_"+y) { return pin }
+            if sort == "书名" { return a.title.localizedStandardCompare(b.title) == .orderedAscending }
+            if sort == "最近收听" { return (lookup[x]?.updatedAt ?? 0) > (lookup[y]?.updatedAt ?? 0) }
+            return a.createdAt > b.createdAt
+        }
+    }
+    private func organize(_ option: String, _ value: Any) {
+        for key in selectedBooks { settings.set(value, forKey: option+"_"+key) }
+        selectedBooks.removeAll()
+        ListeningLibrary.shared.revision += 1
+    }
+    private func select(_ key: String) {
+        if !selectedBooks.insert(key).inserted { selectedBooks.remove(key) }
+    }
+    private var shelfControls: some View {
+        let groups = Set(favorites.compactMap { settings.string(forKey: "group_"+$0.toAlbum().listeningKey) }.filter { !$0.isEmpty })
+        return HStack {
+            Menu(groupFilter.isEmpty ? filter : groupFilter) {
+                ForEach(["全部","待听","在听","已听完","隐藏已听完","追更"],id:\.self) { name in
+                    Button(name) { filter = name; groupFilter = "" }
+                }
+                ForEach(groups.sorted(), id:\.self) { name in Button(name) { groupFilter = name } }
+            }
+            Menu(sort) {
+                ForEach(["添加时间","最近收听","书名"],id:\.self) { name in Button(name) { sort = name } }
+            }
+            Spacer()
+            if selectedBooks.isEmpty {
+                Menu { Button("本地导入") { showDocumentPicker = true }; Button("网页导入") { showOnlineImport = true } } label: { Image(systemName:"plus") }
+            } else {
+                Menu("管理 \(selectedBooks.count) 本") {
+                    Button("新建分组") { groupName = ""; groupDialog = true }
+                    ForEach(groups.sorted(),id:\.self) { name in Button(name) { organize("group",name) } }
+                    Button("移出分组") { organize("group","") }
+                    Button("置顶") { organize("pin",true) }
+                    Button("取消置顶") { organize("pin",false) }
+                    Button("取消选择") { selectedBooks.removeAll() }
+                }
+            }
+        }.padding(.horizontal).padding(.vertical,6)
+        .alert("新建分组",isPresented:$groupDialog) {
+            TextField("分组名称",text:$groupName)
+            Button("移入") { organize("group",String(groupName.trimmingCharacters(in:.whitespaces).prefix(16))) }
+            Button("取消", role:.cancel) {}
+        }
+    }
+    private func cell(_ f: FavoriteModel, grid: Bool) -> some View {
+        let key = f.toAlbum().listeningKey
+        let count = settings.integer(forKey: "new_"+key)
+        return VStack(alignment: .leading) {
+            if count > 0 { Text("新增 \(count) 集").font(.caption).foregroundStyle(Color.accentColor) }
+            if settings.bool(forKey: "pin_"+key) { Label("置顶",systemImage:"pin.fill").font(.caption) }
+            if selectedBooks.isEmpty {
+                NavigationLink { AlbumScreen(album: f.toAlbum()) } label: {
+                    if grid { FavoriteGridItem(favorite:f,history:historyForFavorite(f)) }
+                    else { FavoriteRow(favorite:f,history:historyForFavorite(f)) }
+                }.simultaneousGesture(LongPressGesture().onEnded { _ in select(key) })
+            } else {
+                Button { select(key) } label: { Label(f.title,systemImage:selectedBooks.contains(key) ? "checkmark.circle.fill":"circle") }
+            }
+        }
+    }
+    private func onWifi() async -> Bool {
+        if !wifiOnly { return true }
+        return await withCheckedContinuation { continuation in
+            let monitor = NWPathMonitor()
+            monitor.pathUpdateHandler = { path in
+                monitor.cancel()
+                continuation.resume(returning: path.status == .satisfied && path.usesInterfaceType(.wifi))
+            }
+            monitor.start(queue: DispatchQueue(label:"listening.network"))
+        }
+    }
+    @MainActor private func checkBooks() async {
+        guard !checking, let container else { return }
+        checking = true
+        defer { checking = false }
+        guard await onWifi() else { updateText = "等待 Wi-Fi 连接"; return }
+        settings.set(Date().timeIntervalSince1970,forKey:"checked_at")
+        let enabled = Set(container.sourceEnabledStore.enabledSearchSources())
+        var failed = 0
+        for book in favorites.map({ $0.toAlbum() }) where enabled.contains(book.source) {
+            if Task.isCancelled { return }
+            guard await onWifi() else { break }
+            guard let list = try? await container.sourceRouter.chapters(src: book.source, albumId: book.albumId, detailPath:book.detailPath,forceRefresh:true), !list.isEmpty else { failed += 1; continue }
+            let key = book.listeningKey
+            let prior = settings.object(forKey:"total_"+key) as? Int ?? book.chapterCount ?? 0
+            if prior > 0 && list.count > prior {
+                settings.set(settings.integer(forKey:"new_"+key)+list.count-prior,forKey:"new_"+key)
+                if cacheUpdates {
+                    for chapter in list.dropFirst(prior).prefix(5) {
+                        guard await onWifi() else { break }
+                        await container.playbackManager.cacheUpdate(book, chapter: chapter, wifiOnly: wifiOnly)
+                    }
+                }
+            }
+            settings.set(max(prior,list.count),forKey:"total_"+key)
+        }
+        ListeningLibrary.shared.revision += 1
+        updateText = failed > 0 ? "已检查，\(failed) 本暂不可用" : "已检查收藏"
+    }
+    private var updates: some View {
+        Section("收藏追更") {
+            HStack {
+                Button(checking ? "检查中…" : "检查更新") { Task { await checkBooks() } }.disabled(checking)
+                Spacer()
+                Menu("设置") {
+                    Toggle("启动时自动检查",isOn:$autoUpdates)
+                    Toggle("仅 Wi-Fi",isOn:$wifiOnly)
+                    Toggle("缓存新章（每本最多 5 章）",isOn:$cacheUpdates)
+                }
+            }.buttonStyle(.borderless)
+            if !updateText.isEmpty { Text(updateText).font(.caption) }
+            ForEach(favorites.filter { settings.integer(forKey:"new_"+$0.toAlbum().listeningKey) > 0 }) { f in
+                NavigationLink { AlbumScreen(album:f.toAlbum()) } label: { Text("\(f.title) · 新增 \(settings.integer(forKey:"new_"+f.toAlbum().listeningKey)) 集") }
+            }
+        }
+    }
     private var home: some View {
         List {
             if let recent = histories.first {
@@ -64,6 +215,7 @@ struct ShelfScreen: View {
                 }
             }
             if !favorites.isEmpty {
+                updates
                 Section("最近收藏") {
                     ForEach(Array(favorites.prefix(5))) { f in
                         NavigationLink { AlbumScreen(album: f.toAlbum()) } label: {
@@ -75,6 +227,9 @@ struct ShelfScreen: View {
             Color.clear.frame(height: 64).listRowBackground(Color.clear)
         }
         .navigationTitle("听书")
+        .task {
+            if autoUpdates && !favorites.isEmpty && Date().timeIntervalSince1970-settings.double(forKey:"checked_at") > 21600 { await checkBooks() }
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showRanks = true } label: { Label("热播榜", systemImage: "flame") }
@@ -131,6 +286,14 @@ struct ShelfScreen: View {
 
                 // Content（build 48 · 需求 3：导入 tab 已删，仅剩收藏/历史两分支）
                 if selectedTab == 0 {
+                    shelfControls
+                    if !removed.isEmpty {
+                        Button("已移除收藏，点击撤销") {
+                            let restore = removed
+                            removed = []
+                            Task { for book in restore { await container?.albumRepository.addFavorite(album:book) } }
+                        }
+                    }
                     favoritesContent
                 } else {
                     historyContent
@@ -199,40 +362,14 @@ struct ShelfScreen: View {
             ContentUnavailableView("还没有收藏", systemImage: "books.vertical", description: Text("在发现页浏览并收藏书籍"))
         } else if layout == 0 {
             List {
-                ForEach(favorites) { f in
-                    NavigationLink {
-                        AlbumScreen(album: Album(
-                            albumId: f.albumId, title: f.title, author: f.author,
-                            teller: f.teller, coverUrl: f.coverUrl, intro: nil,
-                            category: nil, categoryId: nil, type: nil, typeId: nil,
-                            status: f.status, chapterCount: f.chapterCount,
-                            updatedAt: nil, playCount: nil, available: true,
-                            source: f.src, detailPath: f.detailPath
-                        ))
-                    } label: {
-                        FavoriteRow(favorite: f, history: historyForFavorite(f))
-                    }
-                }
+                ForEach(visibleBooks) { f in cell(f, grid:false) }
                 .onDelete(perform: deleteFavorites)
             }
             .listStyle(.plain)
         } else {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 100))], spacing: 12) {
-                    ForEach(favorites) { f in
-                        NavigationLink {
-                            AlbumScreen(album: Album(
-                                albumId: f.albumId, title: f.title, author: f.author,
-                                teller: f.teller, coverUrl: f.coverUrl, intro: nil,
-                                category: nil, categoryId: nil, type: nil, typeId: nil,
-                                status: f.status, chapterCount: f.chapterCount,
-                                updatedAt: nil, playCount: nil, available: true,
-                                source: f.src, detailPath: f.detailPath
-                            ))
-                        } label: {
-                            FavoriteGridItem(favorite: f, history: historyForFavorite(f))
-                        }
-                    }
+                    ForEach(visibleBooks) { f in cell(f, grid:true) }
                 }
                 .padding(.horizontal)
             }
@@ -325,13 +462,13 @@ struct ShelfScreen: View {
                 }
                 container?.playbackManager.playQueue(
                     album: album, chapters: chapters,
-                    startArrayPosition: startIdx, startPosMs: h.positionMs
+                    startArrayPosition: startIdx, startPosMs: ListeningLibrary.resume(h.positionMs, since: h.updatedAt)
                 )
             case .singleChapter(let chapter):
                 // 降级单章：数组只有一章，位置恒为 0（不再用历史章号去猜）
                 container?.playbackManager.playQueue(
                     album: album, chapters: [chapter],
-                    startArrayPosition: 0, startPosMs: h.positionMs
+                    startArrayPosition: 0, startPosMs: ListeningLibrary.resume(h.positionMs, since: h.updatedAt)
                 )
             }
             onOpenPlayer()
@@ -342,10 +479,12 @@ struct ShelfScreen: View {
     /// 现统一经 AlbumRepository 出口做本地删库（统一出口便于落库失败统一打印、
     /// 避免 UI 各自直写散落）。
     private func deleteFavorites(at offsets: IndexSet) {
-        let targets = offsets.compactMap { favorites.indices.contains($0) ? favorites[$0] : nil }
+        let list = visibleBooks
+        let targets = offsets.compactMap { list.indices.contains($0) ? list[$0] : nil }
+        removed = targets.map { $0.toAlbum() }
         guard let repo = container?.albumRepository else {
             // 无容器（预览 / 极端态）：退回本地删除，保证 UI 不卡住
-            for idx in offsets where favorites.indices.contains(idx) { modelContext.delete(favorites[idx]) }
+            for f in targets { modelContext.delete(f) }
             do { try modelContext.save() } catch { print("deleteFavorites save failed: \(error)") }
             return
         }
