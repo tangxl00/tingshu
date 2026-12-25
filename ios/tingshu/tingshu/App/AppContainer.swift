@@ -52,6 +52,16 @@ final class AppContainer {
         // P0-1：PlaybackManager 通过 AVAssetResourceLoaderDelegate 接管
         // tingyou-chapter:// 占位 URI，播放时实时向 PlaybackRepository 解析真实直链。
         playbackManager = PlaybackManager(playbackRepository: sourceRouter.playbackRepository)
+        playbackManager.queueHistory = { book in
+            let src = book.source
+            let id = book.albumId
+            var query = FetchDescriptor<HistoryModel>(
+                predicate: #Predicate { $0.src == src && $0.albumId == id },
+                sortBy: [SortDescriptor(\.updatedAt, order: .reverse)])
+            query.fetchLimit = 1
+            guard let item = try? ctx.fetch(query).first else { return nil }
+            return HistorySnapshot(item)
+        }
         playbackManager.queueLoader = { [sourceRouter] book in
             try await sourceRouter.chapters(src: book.source, albumId: book.albumId, detailPath: book.detailPath)
         }

@@ -656,6 +656,14 @@ struct HistoryGridItem: View {
     }
 }
 
+private func completedText(_ favorite: FavoriteModel) -> String? {
+    let key = favorite.toAlbum().listeningKey
+    let total = max(favorite.chapterCount ?? 0, UserDefaults.standard.integer(forKey: "total_" + key))
+    let count = ListeningLibrary.shared.completed(key).count
+    guard count > 0 else { return nil }
+    return total >= count ? "已听完 \(count)/\(total) 章" : "已听完 \(count) 章"
+}
+
 struct FavoriteRow: View {
     let favorite: FavoriteModel
     /// build 28 · 关联的播放历史（按 src+albumId 匹配），nil 表示未听过。
@@ -671,6 +679,9 @@ struct FavoriteRow: View {
                 }
                 // build 28 · 收藏进度：对齐 HistoryRow caption 风格
                 Text(progressCaption).lineLimit(1).font(.caption2).foregroundStyle(.secondary)
+                if let label = completedText(favorite) {
+                    Text(label).font(.caption2).foregroundStyle(Color.accentColor)
+                }
             }
             Spacer()
         }
@@ -700,7 +711,7 @@ struct FavoriteGridItem: View {
 
     private var progressCaption: String {
         guard let h = history else { return "未开始" }
-        return h.chapterProgressText
+        return completedText(favorite) ?? h.chapterProgressText
     }
 }
 

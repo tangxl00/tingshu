@@ -59,7 +59,7 @@ final class Build255FeatureTests: XCTestCase {
         let and = try Self.source("../../android_app/lib/ios_style/discover_screen.dart")
         XCTAssertTrue(and.contains("'${g.name} ▾'"), "Android 分类下拉须显示段名 ▾")
         XCTAssertTrue(and.contains("enabled: false"), "Android 段名须作禁用标题")
-        XCTAssertTrue(and.contains("EdgeInsets.only(left: 12)"), "Android 详细类须缩进")
+        XCTAssertTrue(and.range(of: #"EdgeInsets\.only\(\s*left:\s*12\s*,?\s*\)"#, options: .regularExpression) != nil, "Android 详细类须缩进")
     }
 
     func testYtysxsHotRankIndexAndRoutingOnBothPlatforms() throws {

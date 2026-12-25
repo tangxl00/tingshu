@@ -25,6 +25,7 @@ import re
 import sys
 import urllib.request
 from collections import defaultdict
+from ci_failed_tests import normalize_cases
 from pathlib import Path
 
 CASE_END = re.compile(
@@ -36,7 +37,7 @@ UA = {"User-Agent": "tingshu-ci-flaky-dashboard", "Accept": "application/vnd.git
 
 
 def parse_log(text: str, counts: dict[str, dict[str, int]]) -> None:
-    for cls, method, status in CASE_END.findall(text):
+    for cls, method, status in CASE_END.findall(normalize_cases(text)):
         key = f"{cls}/{method}"
         counts[key][status] += 1
 
@@ -47,6 +48,8 @@ def local_logs(paths: list[str]) -> dict[str, dict[str, int]]:
         p = Path(raw)
         if p.is_dir():
             files = sorted(p.glob("*.log")) + sorted(p.glob("*.txt"))
+            if any(f.name.startswith("test-attempt-") for f in files):
+                files = [f for f in files if f.name != "test.log"]
         else:
             files = [p]
         for f in files:

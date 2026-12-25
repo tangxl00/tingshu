@@ -492,6 +492,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     private var sleepTimer: Timer?
     private(set) var sleepDeadline: Date?
     private var lastPause: Int64?
+    var queueHistory: (@MainActor (Album) -> HistorySnapshot?)?
     var queueLoader: ((Album) async throws -> [Chapter])?
     private(set) var sleepStart: ListeningMark?
     private(set) var sleepAlbum: String?
@@ -510,8 +511,18 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
                 self.playbackError = "下一本书暂时无法播放，请检查音源"
                 return
             }
+            var position = 0
+            var offset: Int64 = 0
+            if let history = self.queueHistory?(book) {
+                guard let index = ListeningLibrary.verifiedPosition(in: chapters, index: history.chapterIdx, title: history.chapterTitle) else {
+                    self.playbackError = "下一本书的目录已变化，请手动选择章节"
+                    return
+                }
+                position = index
+                offset = ListeningLibrary.resume(history.positionMs, since: history.updatedAt)
+            }
             ListeningLibrary.shared.queue.removeFirst()
-            self.playQueue(album: book, chapters: chapters, startArrayPosition: 0)
+            self.playQueue(album: book, chapters: chapters, startArrayPosition: position, startPosMs: offset)
         }
     }
     private var fadeTimer: Timer?

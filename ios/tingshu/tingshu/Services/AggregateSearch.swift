@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 /// build 22 · 对齐安卓 v1.3.3：搜索一次聚合「全部启用音源」的结果。
 /// 安卓对应物：SearchViewModel.kt 的 `SEARCH_SOURCES.filter { it in enabled }` 并行聚合。
@@ -47,6 +48,19 @@ struct AggregateSearchOutcome: Sendable {
     var pendingSourceCount: Int = 0
 }
 
+/// 仅在本次运行中保留延迟和结果，不保存关键词。旧请求不能覆盖较新的状态。
+@MainActor @Observable final class SearchLatency {
+    static let shared = SearchLatency()
+    private var started: [String: Date] = [:]
+    private(set) var milliseconds: [String: Int] = [:]
+
+    func record(_ source: String, since: Date, elapsed: Int, success: Bool) {
+        guard since >= (started[source] ?? .distantPast) else { return }
+        started[source] = since
+        milliseconds[source] = success ? max(0, elapsed) : -1
+    }
+}
+
 struct AggregateSearcher {
     let searcher: SourceSearching
     let enabledStore: SourceEnabledStore
@@ -66,9 +80,10 @@ struct AggregateSearcher {
     ///   - onPartial: 增量回填回调（MainActor）：每返回一个源就回调一次当前已聚合的结果，
     ///     供 UI 先把快的源上屏；回调里的 albums 仍是固定序（未返回的源按空处理）。
     func search(keyword: String,
+                limitingTo targets: Set<String>? = nil,
                 timeout: Duration = AggregateSearcher.perSourceTimeout,
                 onPartial: (@MainActor (AggregateSearchOutcome) -> Void)? = nil) async -> AggregateSearchOutcome {
-        let sources = enabledSources
+        let sources = enabledSources.filter { targets?.contains($0) ?? true }
         // build 24（P2-2 · 性能）：从固定序串行改为 withTaskGroup 并行请求全部启用源，
         // 弱网总耗时 ≈ 最慢单源而非逐源求和。对外行为不变：
         // - 结果仍按 searchSources 固定序拼接（回填数组按启动序遍历组装）
@@ -80,8 +95,18 @@ struct AggregateSearcher {
                 group.addTask {
                     // build 51 · P1-1：单源限时 3s——超时视为该源失败，
                     // 不再让一个慢源把整轮搜索拖到 46.5s。
+                    let start = Date()
                     let result = await Self.boundedSearch(
                         searcher: searcher, src: src, keyword: keyword, timeout: timeout)
+                    let elapsed = Int(Date().timeIntervalSince(start) * 1000)
+                    if !Task.isCancelled {
+                        let success: Bool
+                        switch result {
+                        case .success: success = true
+                        case .failure: success = false
+                        }
+                        await SearchLatency.shared.record(src, since: start, elapsed: elapsed, success: success)
+                    }
                     return (idx, result)
                 }
             }

@@ -23,6 +23,24 @@ import re
 import sys
 from pathlib import Path
 
+# 新版并行模拟器日志省略 target，例如 Test case 'Foo.testBar()' failed on ...
+PARALLEL_CASE = re.compile(
+    r"Test case '(?:([A-Za-z0-9_]+)\.)?([A-Za-z0-9_]+)\.(test[A-Za-z0-9_]+)\(\)' (passed|failed|skipped)\b"
+)
+
+
+def normalize_cases(text: str) -> str:
+    def expand(match):
+        target, cls, method, status = match.groups()
+        # AlbumChapterUITests 等虽以 UITests 结尾，仍属于单测 target。
+        if not target:
+            ui_dir = Path(__file__).resolve().parents[1] / "ios/tingshu/tingshuUITests"
+            target = "tingshuUITests" if (ui_dir / f"{cls}.swift").is_file() else "tingshuTests"
+        return f"Test Case '-[{target}.{cls} {method}]' {status}"
+
+    return PARALLEL_CASE.sub(expand, text)
+
+
 # Test Case '-[<target>.<class> <method>]' <status>
 CASE_LINE = re.compile(
     r"Test Case '-\["
@@ -41,6 +59,7 @@ ERROR_LINE = re.compile(
 
 def extract(log_text: str) -> list[str]:
     """返回失败用例的 -only-testing 三段式参数行列表。"""
+    log_text = normalize_cases(log_text)
     class_to_target: dict[str, str] = {}
     for m in CASE_LINE.finditer(log_text):
         if m.group("target") and m.group("cls") not in class_to_target:
@@ -87,7 +106,7 @@ def main() -> int:
         return 1
     # xcodebuild 日志偶有非 UTF-8 字节，用 errors=replace 容错。
     text = path.read_text(encoding="utf-8", errors="replace")
-    if args.strict and not CASE_LINE.search(text):
+    if args.strict and not (CASE_LINE.search(text) or PARALLEL_CASE.search(text)):
         print("error: no Test Case line parsed (compile failure / process crash / timeout)",
               file=sys.stderr)
         return 2

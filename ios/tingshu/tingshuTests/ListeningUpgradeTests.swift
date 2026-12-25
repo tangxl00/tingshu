@@ -18,6 +18,27 @@ final class ListeningUpgradeTests: XCTestCase {
         XCTAssertNil(ListeningLibrary.verifiedPosition(in: chapters, index: 2, title: "旧章节"))
     }
 
+    @MainActor func testOlderSearchCannotOverwriteNewSourceStatus() {
+        let latency = SearchLatency()
+        let now = Date()
+        latency.record("source", since: now, elapsed: 32, success: true)
+        latency.record("source", since: now.addingTimeInterval(-1), elapsed: 5000, success: false)
+        XCTAssertEqual(latency.milliseconds["source"], 32)
+        latency.record("source", since: now.addingTimeInterval(1), elapsed: 5000, success: false)
+        XCTAssertEqual(latency.milliseconds["source"], -1)
+    }
+
+    func testRetryIsLimitedToSelectedEnabledSources() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = SourceEnabledStore(defaults: defaults)
+        let chosen = try XCTUnwrap(store.enabledSearchSources().first)
+        let searcher = AggregateSearcher(searcher: Build51FeatureTests.B51FakeSearcher(), enabledStore: store)
+        let outcome = await searcher.search(keyword: "测试", limitingTo: [chosen, "missing"])
+        XCTAssertEqual(outcome.searchedSources, [chosen])
+    }
+
     func testRewindBoundariesAndPreferences() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

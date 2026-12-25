@@ -32,7 +32,18 @@ struct SourceManageScreen: View {
                         set: { model.setEnabled(row.id, $0) }
                     )) {
                         HStack(spacing: 6) {
-                            Text(row.name)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(row.name)
+                                if row.id != SourceRegistry.IMPORT {
+                                    if let ms = SearchLatency.shared.milliseconds[row.id] {
+                                        Text(ms < 0 ? "上次搜索不可用" : "上次搜索 \(ms) ms")
+                                            .font(.caption2)
+                                            .foregroundStyle(ms < 0 ? Color.red : ms >= 2000 ? Color.orange : Color.secondary)
+                                    } else {
+                                        Text("尚未搜索").font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
                             if let note = row.note {
                                 Text("（\(note)）")
                                     .font(.caption)

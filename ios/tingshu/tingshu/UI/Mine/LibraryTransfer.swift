@@ -61,8 +61,8 @@ struct LibraryArchive: Codable {
         }
         guard version == 1,
               favorites.allSatisfy({ valid($0.key) && !$0.title.isEmpty }),
-              histories.allSatisfy({ valid($0.key) && $0.positionMs >= 0 && $0.durationMs >= 0 }),
-              books.allSatisfy({ valid($0.key) && (0.5...4).contains($0.rate) && $0.done.allSatisfy { Int64($0) != nil } && $0.marks.allSatisfy { $0.position >= 0 } })
+              histories.allSatisfy({ valid($0.key) && !$0.albumTitle.isEmpty && $0.positionMs >= 0 && $0.positionMs <= 31536000000 && $0.durationMs >= 0 && $0.updatedAt >= 0 }),
+              books.allSatisfy({ valid($0.key) && (0.5...4).contains($0.rate) && $0.done.allSatisfy { Int64($0) != nil } && $0.marks.allSatisfy { (0...31536000000).contains($0.position) } })
         else { throw CocoaError(.fileReadCorruptFile) }
         var seen = Set(try context.fetch(FetchDescriptor<FavoriteModel>()).map { $0.toAlbum().listeningKey })
         for f in favorites where seen.insert(f.key).inserted {
@@ -166,7 +166,10 @@ struct LibraryTransfer: View {
                 let url = try result.get()
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
-                try merge(Data(contentsOf: url, options: .mappedIfSafe))
+                let handle = try FileHandle(forReadingFrom: url)
+                defer { try? handle.close() }
+                let bytes = try handle.read(upToCount: limit + 1) ?? Data()
+                try merge(bytes)
                 message = "已合并"
             } catch { message = "请检查文件格式及大小（最多 8 MB）" }
         }

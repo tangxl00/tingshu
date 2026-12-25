@@ -72,6 +72,15 @@ struct MiniPlayerBar: View {
                 .padding(.vertical, 8)
                 .simultaneousGesture(DragGesture().onEnded { if $0.translation.height < -24 { onTap() } })
                 .contextMenu {
+                    if let album = pm?.currentAlbum, let repo = container?.albumRepository {
+                        Button("加入收藏", systemImage: "heart") {
+                            Task {
+                                if !(await repo.isFavorite(src: album.source, albumId: album.albumId)) {
+                                    await repo.addFavorite(album: album)
+                                }
+                            }
+                        }
+                    }
                     Button("听完本章") { pm?.applySleepTimer(config: SleepTimerConfig(mode: .endOfChapter)) }
                     Button("30 分钟") { pm?.applySleepTimer(config: SleepTimerConfig(mode: .countdown, minutes: 30)) }
                     ForEach([Float(1),1.25,1.5,1.75,2], id: \.self) { s in

@@ -98,21 +98,20 @@ struct DiscoverScreen: View {
             }.buttonStyle(.bordered)
         }
     }
+    @State private var submitted = ""
     private func retrySources() {
-        guard let container = appContainer else { return }
+        guard let container = appContainer, !isSearching else { return }
         let revision = searchRevision
-        let targets = container.sourceEnabledStore.enabledSearchSources().filter { failedSources.contains(SourceRegistry.displayName(src: $0)) }
-        let text = keyword
+        let searcher = AggregateSearcher(searcher: container.sourceRouter, enabledStore: container.sourceEnabledStore)
+        let targets = searcher.enabledSources.filter { failedSources.contains(SourceRegistry.displayName(src: $0)) }
+        let text = submitted
         isSearching = true
         Task { @MainActor in
-            for src in targets {
-                guard revision == searchRevision else { return }
-                if let more = try? await container.sourceRouter.search(src: src, keyword: text), revision == searchRevision {
-                    searchResults.append(contentsOf: more)
-                    failedSources.removeAll { $0 == SourceRegistry.displayName(src: src) }
-                }
-            }
-            if revision == searchRevision { isSearching = false }
+            let outcome = await searcher.search(keyword: text, limitingTo: Set(targets))
+            guard revision == searchRevision else { return }
+            searchResults.append(contentsOf: outcome.albums)
+            failedSources = outcome.failedSourceNames
+            isSearching = false
         }
     }
     @State private var searchResults: [Album] = []
@@ -207,6 +206,11 @@ struct DiscoverScreen: View {
                         focused: $searchFieldFocused,
                         onSubmit: { performSearch(initial: true) }
                     )
+                    if keyword.isEmpty {
+                        NavigationLink { HotScreen() } label: {
+                            Label("热播榜", systemImage: "flame.fill").font(.subheadline)
+                        }.fixedSize()
+                    }
                     if !keyword.isEmpty {
                         Button(action: {
                             searchRevision = UUID()
@@ -453,6 +457,7 @@ struct DiscoverScreen: View {
                     .foregroundStyle(.secondary)
                 // build 21 · 反馈 5（Bug C）：部分源搜索失败时如实列出，而非静默空结果
                 if !failedSources.isEmpty {
+                    Button("仅重试失败音源") { retrySources() }.disabled(isSearching)
                     Text("以下音源本次搜索不可用：\(failedSources.joined(separator: "、"))")
                         .font(.caption)
                         .foregroundStyle(.orange)
@@ -744,6 +749,7 @@ struct DiscoverScreen: View {
         guard let container = appContainer else { return }
 
         if initial {
+            submitted = kw
             sourceChoice = ""
             tellerChoice = ""
             order = "相关度"
