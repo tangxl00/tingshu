@@ -150,13 +150,6 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tingshu/connection").setMethodCallHandler { call, result ->
-            if (call.method == "wifi") {
-                val cm = getSystemService(android.net.ConnectivityManager::class.java)
-                result.success(cm.getNetworkCapabilities(cm.activeNetwork)
-                    ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true)
-            } else result.notImplemented()
-        }
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
         // 注册「即将变噪音」广播（拔耳机/蓝牙断开）→ 自动暂停

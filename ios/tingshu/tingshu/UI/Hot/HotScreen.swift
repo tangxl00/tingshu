@@ -34,13 +34,8 @@ struct HotScreen: View {
 
                 content
             }
-            .navigationTitle("")
+            .navigationTitle("热榜")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Text("热榜").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                }
-            }
             .task {
                 guard let container else { return }
                 viewModel.attach(apiClient: container.apiClient)

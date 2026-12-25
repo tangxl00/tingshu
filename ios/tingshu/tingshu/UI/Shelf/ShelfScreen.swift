@@ -1,6 +1,5 @@
 import SwiftUI
 import SwiftData
-import Network
 
 struct ShelfScreen: View {
     @Query(sort: \FavoriteModel.createdAt, order: .reverse) private var favorites: [FavoriteModel]
@@ -15,11 +14,6 @@ struct ShelfScreen: View {
     @State private var removed: [RemovedFavorite] = []
     @State private var saving = false
     @State private var saveError = false
-    @State private var checking = false
-    @State private var updateText = ""
-    @AppStorage("auto_updates") private var autoUpdates = false
-    @AppStorage("wifi_only") private var wifiOnly = true
-    @AppStorage("cache_updates") private var cacheUpdates = false
     @Environment(\.dynamicTypeSize) private var dynamicType
     private let settings = UserDefaults.standard
 
@@ -97,64 +91,10 @@ struct ShelfScreen: View {
             .accessibilityIdentifier("shelf_book_" + key)
     }
 
-    private var moreMenu: some View {
-        Menu {
-            Section("收藏追更") {
-                Button(checking ? "检查中…" : "检查更新") { Task { await checkBooks() } }.disabled(checking)
-                Toggle("启动时自动检查", isOn: $autoUpdates)
-                Toggle("仅 Wi-Fi", isOn: $wifiOnly)
-                Toggle("缓存新章（每本最多 5 章）", isOn: $cacheUpdates)
-            }
-        } label: { Label("更多", systemImage: "ellipsis") }
-    }
-
-    private func onWifi() async -> Bool {
-        if !wifiOnly { return true }
-        return await withCheckedContinuation { continuation in
-            let monitor = NWPathMonitor()
-            monitor.pathUpdateHandler = { path in
-                guard monitor.pathUpdateHandler != nil else { return }
-                monitor.pathUpdateHandler = nil
-                monitor.cancel()
-                continuation.resume(returning: path.status == .satisfied && path.usesInterfaceType(.wifi))
-            }
-            monitor.start(queue: DispatchQueue(label:"listening.network"))
-        }
-    }
-    @MainActor private func checkBooks() async {
-        guard !checking, let container else { return }
-        checking = true
-        defer { checking = false }
-        guard await onWifi() else { updateText = "等待 Wi-Fi 连接"; return }
-        settings.set(Date().timeIntervalSince1970,forKey:"checked_at")
-        let enabled = Set(container.sourceEnabledStore.enabledSearchSources())
-        var failed = 0
-        for book in favorites.map({ $0.toAlbum() }) where enabled.contains(book.source) {
-            if Task.isCancelled { return }
-            guard await onWifi() else { break }
-            guard let list = try? await container.sourceRouter.chapters(src: book.source, albumId: book.albumId, detailPath:book.detailPath,forceRefresh:true), !list.isEmpty else { failed += 1; continue }
-            let key = book.listeningKey
-            let prior = settings.object(forKey:"total_"+key) as? Int ?? book.chapterCount ?? 0
-            if prior > 0 && list.count > prior {
-                settings.set(settings.integer(forKey:"new_"+key)+list.count-prior,forKey:"new_"+key)
-                if cacheUpdates {
-                    for chapter in list.dropFirst(prior).prefix(5) {
-                        guard await onWifi() else { break }
-                        await container.playbackManager.cacheUpdate(book, chapter: chapter, wifiOnly: wifiOnly)
-                    }
-                }
-            }
-            settings.set(max(prior,list.count),forKey:"total_"+key)
-        }
-        ListeningLibrary.shared.revision += 1
-        updateText = failed > 0 ? "已检查，\(failed) 本暂不可用" : "已检查收藏"
-    }
-
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 if !selecting {
-                    if !updateText.isEmpty { Text(updateText).font(.caption).foregroundStyle(.secondary) }
                     if !removed.isEmpty {
                         Button("已从书架删除 \(removed.count) 本，点击撤销") {
                             Task { await undoRemoval() }
@@ -164,21 +104,16 @@ struct ShelfScreen: View {
                 favoritesContent
             }
             .disabled(saving)
-            .navigationTitle("")
+            .navigationTitle(selecting ? "已选 \(selectedBooks.count) 本" : "")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(item: $openedBook) { AlbumScreen(album: $0) }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Text(selecting ? "已选 \(selectedBooks.count) 本" : "书架")
-                        .font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if selecting {
                         Button("取消") { clearSelection() }
                         Button("删除", role: .destructive) { confirmRemoval = true }.tint(.red)
                     } else {
                         Button("管理") { showManagement = true }
-                        moreMenu
                     }
                 }
             }
@@ -197,11 +132,6 @@ struct ShelfScreen: View {
                 if selectedBooks.isEmpty { confirmRemoval = false }
             }
             .onDisappear { clearSelection() }
-            .task {
-                if autoUpdates && !favorites.isEmpty && Date().timeIntervalSince1970 - settings.double(forKey: "checked_at") > 21600 {
-                    await checkBooks()
-                }
-            }
         }
     }
 
@@ -211,7 +141,7 @@ struct ShelfScreen: View {
         let _ = ListeningLibrary.shared.revision
         let lookup = Dictionary(histories.map { ($0.toAlbum().listeningKey, $0) }, uniquingKeysWith: { a, _ in a })
         if books.isEmpty {
-            ContentUnavailableView("还没有收藏", systemImage: "books.vertical", description: Text("在发现页浏览并收藏书籍"))
+            ContentUnavailableView("还没有收藏", systemImage: "books.vertical", description: Text("在播放器点爱心收藏书籍"))
         } else {
             GeometryReader { geometry in
                 ScrollView {

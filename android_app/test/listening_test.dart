@@ -112,12 +112,21 @@ void main() {
       app(ChapterPicker(book: record.key, list: chapters, index: 127)),
     );
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '2100');
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('章节 128'), findsOneWidget);
+    await tester.tap(find.text('151-200'));
     await tester.pumpAndSettle();
-    expect(find.text('章节 2100'), findsOneWidget);
-    await tester.tap(find.byTooltip('标为已听'));
+    expect(find.text('章节 151'), findsOneWidget);
+    await tester.tap(find.byTooltip('标为已听').first);
     await tester.pumpAndSettle();
-    expect(store.finished(record.key), {'2119'});
+    expect(store.finished(record.key), {'170'});
+    await tester.tap(find.text('定位'));
+    await tester.pumpAndSettle();
+    expect(find.text('章节 128'), findsOneWidget);
+    await tester.tap(find.text('正序'));
+    await tester.pumpAndSettle();
+    expect(find.text('章节 2500'), findsOneWidget);
+    expect(find.text('2451-2500').hitTestable(), findsOneWidget);
   });
   testWidgets('窄屏书架网格不溢出且可以选择书籍', (tester) async {
     tester.view.physicalSize = const Size(320, 640);

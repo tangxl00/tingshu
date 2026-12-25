@@ -25,6 +25,94 @@ final class ListeningUpgradeTests: XCTestCase {
         }
     }
 
+    func testChapterRangesUseOriginalIndicesAndRealLastChapter() {
+        for total in [0, 1, 50, 99, 100] {
+            XCTAssertFalse(ChapterRanges.enabled(total))
+            XCTAssertEqual(ChapterRanges.bounds(total: total, group: 0), 0..<total)
+        }
+        for total in [101, 150, 151, 167, 2500, 2501] {
+            XCTAssertTrue(ChapterRanges.enabled(total))
+            let groups = 0..<ChapterRanges.count(total)
+            let pages = groups.map { ChapterRanges.bounds(total: total, group: $0) }
+            XCTAssertEqual(pages.flatMap { Array($0) }, Array(0..<total))
+            for (index, page) in pages.enumerated() {
+                XCTAssertTrue((1...50).contains(page.count))
+                XCTAssertEqual(ChapterRanges.group(of: page.lowerBound, total: total), index)
+                XCTAssertEqual(ChapterRanges.group(of: page.upperBound - 1, total: total), index)
+            }
+        }
+        XCTAssertEqual((0...3).map { ChapterRanges.label(total: 167, group: $0) },
+                       ["1-50", "51-100", "101-150", "151-167"])
+        XCTAssertEqual(ChapterRanges.label(total: 101, group: 2), "101-101")
+    }
+
+    @MainActor func testShelfLaunchRefreshCountsAllButDownloadsAtMostFiveOncePerBook() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let books = (1...6).map { id in
+            FavoriteModel(src: "bili", albumId: Int64(id), title: "测试", chapterCount: id == 2 ? nil : 2).toAlbum()
+        }
+        let list = (0..<10).map { Chapter(chapterId: Int64(200 + $0), index: $0, title: "章节", durationSec: nil) }
+        let key = books[0].listeningKey
+        defaults.set(false, forKey: "auto_updates")
+        defaults.set(true, forKey: "wifi_only")
+        defaults.set(false, forKey: "cache_updates")
+        defaults.set(1, forKey: "new_" + key)
+        var loaded: [Int64] = []
+        var cached: [Int64: [Int]] = [:]
+        func run() async {
+            await ShelfUpdates.refresh(books: books + [books[0]], defaults: defaults,
+                eligible: { $0.albumId != 3 },
+                load: { book in
+                    loaded.append(book.albumId)
+                    if book.albumId == 4 { throw URLError(.notConnectedToInternet) }
+                    if book.albumId == 5 { return [] }
+                    return list
+                },
+                cache: { book, chapter in cached[book.albumId, default: []].append(chapter.index) })
+        }
+        await run()
+        XCTAssertEqual(loaded, [1, 2, 4, 5, 6])
+        XCTAssertEqual(cached, [1: [2, 3, 4, 5, 6], 6: [2, 3, 4, 5, 6]])
+        XCTAssertEqual(defaults.integer(forKey: "new_" + key), 9)
+        XCTAssertEqual(defaults.integer(forKey: "total_" + books[1].listeningKey), 10)
+        XCTAssertNil(defaults.object(forKey: "new_" + books[1].listeningKey))
+        cached.removeAll()
+        await run()
+        XCTAssertTrue(cached.isEmpty)
+        XCTAssertEqual(defaults.integer(forKey: "new_" + key), 9)
+    }
+
+    func testCompactControlsAndChapterBarsOnBothPlatforms() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+        func source(_ file: String) throws -> String {
+            try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8)
+        }
+        let android = "../../android_app/lib/ios_style/"
+        let ios = "tingshu/UI/"
+        for file in [ios + "Album/AlbumScreen.swift", ios + "Components/SpeedSheet.swift",
+                     android + "album_screen.dart", android + "chapter_picker.dart"] {
+            let src = try source(file)
+            XCTAssertTrue(src.contains("ChapterRangeBar("), file)
+            for old in ["输入章号或章节名", "加入播放队列", "查找章节", "每 100 章", ".searchable("] {
+                XCTAssertFalse(src.contains(old), file)
+            }
+        }
+        for file in [ios + "Components/MiniPlayerBar.swift", android + "widgets.dart"] {
+            let mini = try source(file)
+            XCTAssertTrue(mini.contains("mini_play_pause"))
+            XCTAssertFalse(mini.contains("nextChapter"))
+        }
+        let shelf = try source(ios + "Shelf/ShelfScreen.swift")
+        XCTAssertFalse(shelf.contains("moreMenu"))
+        XCTAssertFalse(shelf.contains(".topBarLeading"))
+        XCTAssertTrue(try source(ios + "ContentView.swift").contains("shelfUpdates.startIfNeeded"))
+        XCTAssertTrue(try source(android + "app.dart").contains("ShelfUpdates(LocalStore.instance, router).run()"))
+        XCTAssertTrue(try source("tingshu/Playback/PlaybackManager.swift").contains("request.allowsCellularAccess = true"))
+    }
+
     private let chapters = [
         Chapter(chapterId: 104, index: 1, title: "序章", durationSec: 100),
         Chapter(chapterId: 105, index: 2, title: "重逢", durationSec: 110),

@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 
 import 'models.dart';
-import 'chapter_picker.dart';
+import 'chapter_ranges.dart';
 import 'listening_tools.dart';
 import 'recommendation_service.dart';
 import 'source_registry.dart';
@@ -26,6 +27,34 @@ class _AlbumScreenState extends State<AlbumScreen> {
   bool _loading = true;
   String? _error;
   bool _reversed = false;
+  int _group = 0;
+  final _scroll = ScrollController();
+  final _directory = GlobalKey();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  // 章节前面有动态高度的简介。按目录实际位置和行高定位，不假定封面高度。
+  void _locate(int index, double extent) {
+    setState(() => _group = ChapterRanges.groupOf(_chapters.length, index));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final header = _directory.currentContext?.findRenderObject();
+      if (header is! RenderBox || !header.hasSize) return;
+      final top = RenderAbstractViewport.of(header).getOffsetToReveal(header, 0).offset;
+      final row = ChapterRanges.indices(_chapters.length, _group, reversed: _reversed)
+          .indexOf(index);
+      if (row < 0) return;
+      final position = _scroll.position;
+      final target = top + header.size.height + (row + .5) * extent -
+          position.viewportDimension / 2;
+      _scroll.jumpTo(target.clamp(0.0, position.maxScrollExtent).toDouble());
+    });
+  }
+
   bool expanded = false;
   HistoryRecord? _cached;
   int? _resumeArrayPosition;
@@ -57,10 +86,18 @@ class _AlbumScreenState extends State<AlbumScreen> {
         _cached = null;
         if (chapters.isNotEmpty) {
           final store = context.read<LocalStore>();
-          if (store.number('new_${widget.album.key}') > 0) {
+          final pm = context.read<PlaybackManager>();
+          final active = pm.currentAlbum?.key == widget.album.key
+              ? chapters.indexWhere((c) => c.chapterId == pm.current?.chapterId)
+              : -1;
+          final last = store.historyFor(widget.album.key)?.locate(chapters) ?? -1;
+          _group = ChapterRanges.groupOf(chapters.length, active >= 0 ? active : last);
+          if (store.number('new_${widget.album.key}') > 0 &&
+              chapters.length >= store.number('total_${widget.album.key}')) {
             store.setOption('new_${widget.album.key}', 0);
           }
-          if (store.isFavorite(widget.album.key)) {
+          if (store.isFavorite(widget.album.key) &&
+              chapters.length > store.number('total_${widget.album.key}')) {
             store.setOption('total_${widget.album.key}', chapters.length);
           }
         }
@@ -135,6 +172,10 @@ class _AlbumScreenState extends State<AlbumScreen> {
           ? pm.current?.chapterId
           : null,
     );
+    final playing = active == null ? -1 : _chapters.indexWhere((c) => c.chapterId == active);
+    final currentIndex = playing >= 0 ? playing : _resumeArrayPosition;
+    final rows = ChapterRanges.indices(_chapters.length, _group, reversed: _reversed);
+    final extent = 28 + MediaQuery.textScalerOf(context).scale(56);
     // v2.0.10：相关推荐（本地收藏 + 历史，按作者/播音/音源匹配）
     final related = RecommendationService.related(
       album: RecommendationService(
@@ -162,41 +203,12 @@ class _AlbumScreenState extends State<AlbumScreen> {
           ),
       ],
     );
-    final queued = store.queue.any((book) => book.key == widget.album.key);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.album.title),
-        actions: [
-          IconButton(
-            tooltip: queued ? '移出播放队列' : '加入播放队列',
-            icon: Icon(queued ? Icons.playlist_add_check : Icons.playlist_add),
-            onPressed: () {
-              store.enqueue(widget.album, remove: queued);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(queued ? '已移出播放队列' : '已加入播放队列，听完本书后自动接续')),
-              );
-            },
-          ),
-          IconButton(
-            tooltip: '收藏',
-            icon: Icon(
-              store.isFavorite(widget.album.key)
-                  ? Icons.favorite
-                  : Icons.favorite_outline,
-            ),
-            onPressed: () {
-              if (store.isFavorite(widget.album.key)) {
-                store.removeFavorite(widget.album.key);
-              } else {
-                store.addFavorite(widget.album);
-              }
-            },
-          ),
-        ],
-      ),
+      appBar: AppBar(title: Text(widget.album.title)),
       body: RefreshIndicator(
         onRefresh: () => _load(forceRefresh: true),
         child: CustomScrollView(
+          controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverList.list(
@@ -311,34 +323,41 @@ class _AlbumScreenState extends State<AlbumScreen> {
                     ),
                   ),
                 const Divider(),
-                ListTile(
-                  title: Text('目录 · ${_chapters.length} 章'),
-                  subtitle: Text('已听完 $listened 章'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: '查找章节',
-                        icon: const Icon(Icons.search),
-                        onPressed: _chapters.isEmpty
-                            ? null
-                            : () async {
-                                final n = await pickChapter(
-                                  context,
-                                  widget.album.key,
-                                  _chapters,
-                                  _resumeArrayPosition ?? 0,
-                                );
-                                if (n != null && mounted) await _play(n);
-                              },
+                Column(
+                  key: _directory,
+                  children: [
+                    ListTile(
+                      title: Text('目录 · ${_chapters.length} 章'),
+                      subtitle: Text('已听完 $listened 章'),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (currentIndex != null && !_loading && _error == null)
+                            TextButton(
+                              onPressed: () => _locate(currentIndex, extent),
+                              child: const Text('定位当前章'),
+                            ),
+                          TextButton(
+                            key: const ValueKey('album_chapter_order_toggle'),
+                            onPressed: () => setState(() {
+                              _reversed = !_reversed;
+                              _group = _reversed
+                                  ? ChapterRanges.groupOf(_chapters.length, _chapters.length - 1)
+                                  : 0;
+                            }),
+                            child: Text(_reversed ? '倒序' : '正序'),
+                          ),
+                        ],
                       ),
-                      TextButton(
-                        key: const ValueKey('album_chapter_order_toggle'),
-                        onPressed: () => setState(() => _reversed = !_reversed),
-                        child: Text(_reversed ? '倒序' : '正序'),
+                    ),
+                    if (!_loading && _error == null && ChapterRanges.enabled(_chapters.length))
+                      ChapterRangeBar(
+                        total: _chapters.length,
+                        selected: _group,
+                        reversed: _reversed,
+                        onSelected: (value) => setState(() => _group = value),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
                 if (_loading)
                   const Padding(
@@ -359,14 +378,13 @@ class _AlbumScreenState extends State<AlbumScreen> {
               ],
             ),
             if (!_loading && _error == null)
-              SliverList.builder(
-                itemCount: _chapters.length,
+              SliverFixedExtentList.builder(
+                itemExtent: extent,
+                itemCount: rows.length,
                 itemBuilder: (_, i) {
-                  final n = _reversed ? _chapters.length - 1 - i : i;
+                  final n = rows[i];
                   final c = _chapters[n];
-                  final current = active == null
-                      ? n == _resumeArrayPosition
-                      : c.chapterId == active;
+                  final current = n == currentIndex;
                   final heard = done.contains('${c.chapterId}');
                   return ListTile(
                     key: ValueKey('album_chapter_row_${c.index}'),

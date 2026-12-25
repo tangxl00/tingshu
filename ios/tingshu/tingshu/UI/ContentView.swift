@@ -126,6 +126,7 @@ struct ContentView: View {
             // 测试宿主跳过真网络并直接置就绪，避免 CI 用例被预热请求拖慢/污染。
             if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
                let container {
+                container.shelfUpdates.startIfNeeded(container: container)
                 Task {
                     await LaunchPreloader.run(container: container)
                     await MainActor.run { preloadReady = true }

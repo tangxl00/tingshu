@@ -9,7 +9,7 @@ struct PlayerScreen: View {
     /// SwiftUI 已知限制（只有最后挂载的可靠生效），真机表现为倍速/章节按钮点不出弹窗。
     /// 官方推荐形态：单枚举驱动 `.sheet(item:)`，同一时刻最多呈现一个弹窗，行为确定。
     enum PlayerSheet: Identifiable, Equatable {
-        case speed, chapters, sleepTimer, editions
+        case speed, chapters, sleepTimer, editions, settings
         var id: Self { self }
     }
 
@@ -23,40 +23,47 @@ struct PlayerScreen: View {
     private var pm: PlaybackManager? { container?.playbackManager }
 
     private var bookKey: String { pm?.currentAlbum?.listeningKey ?? "" }
-    private var remaining: Int64 {
-        guard let pm, pm.speed > 0 else { return 0 }
-        return Int64(Double(max(0, pm.durationMs - pm.currentPositionMs)) / Double(pm.speed))
-    }
     private var tools: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 0) {
             Button { activeSheet = .chapters } label: {
                 VStack(spacing: 3) {
                     Image(systemName: "list.bullet").font(.title2)
                     Text("章节").font(.footnote)
-                }.frame(minWidth: 48, minHeight: 48)
+                }.frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
             }
-            Spacer()
             Button { activeSheet = .editions } label: {
                 VStack(spacing: 3) {
                     Image(systemName: "arrow.left.arrow.right").font(.title2)
                     Text("换源").font(.footnote)
-                }.frame(minWidth: 48, minHeight: 48)
+                }.frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
             }.disabled(pm?.currentAlbum == nil)
-            Spacer()
             Button { activeSheet = .sleepTimer } label: {
                 VStack(spacing: 3) {
                     Image(systemName: "clock").font(.title2)
                     if let pm { SleepReadout(pm: pm).font(.footnote) }
-                }.frame(minWidth: 48, minHeight: 48)
+                }.frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
             }
-            Spacer()
             Button { activeSheet = .speed } label: {
                 VStack(spacing: 3) {
                     Text(ListeningLibrary.rate(pm?.speed ?? 1.0)).font(.headline).monospacedDigit()
                     Text("倍速").font(.footnote)
-                }.frame(minWidth: 48, minHeight: 48)
+                }.frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
             }
-        }.buttonStyle(.pressable).foregroundStyle(.secondary).padding(.horizontal, 18)
+            Button { activeSheet = .settings } label: {
+                VStack(spacing: 3) {
+                    Image(systemName: "slider.horizontal.3").font(.title2)
+                    Text("设置").font(.footnote)
+                }.frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+            }
+            .accessibilityLabel("播放器设置")
+            .accessibilityIdentifier("player_settings")
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .buttonStyle(.pressable)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 10)
+        .frame(maxWidth: 460)
     }
 
     var body: some View {
@@ -124,10 +131,6 @@ struct PlayerScreen: View {
                         Text(formatMs(pm?.currentPositionMs ?? 0)).font(.caption).monospacedDigit()
                             .accessibilityIdentifier("player_time_label")
                         Spacer()
-                        if (pm?.durationMs ?? 0) > 0 {
-                            Text("还需 \(formatMs(remaining))").font(.caption).monospacedDigit()
-                            Spacer()
-                        }
                         Text(formatMs(pm?.durationMs ?? 0)).font(.caption).monospacedDigit()
                     }
                     .padding(.horizontal)
@@ -240,6 +243,12 @@ struct PlayerScreen: View {
                             }
                         case .editions:
                             EditionPicker(pm: pm)
+                        case .settings:
+                            PlayerSettingsSheet(
+                                introSec: pm.introSkipSeconds, outroSec: pm.outroSkipSeconds,
+                                onIntroChange: { sec in pm.setIntroSkip(sec) },
+                                onOutroChange: { sec in pm.setOutroSkip(sec) }
+                            ).id(pm.currentAlbum?.listeningKey)
                         }
                     } else {
                         // build 26 诊断占位：真机上若出现此视图 = pm 在弹窗上下文为 nil

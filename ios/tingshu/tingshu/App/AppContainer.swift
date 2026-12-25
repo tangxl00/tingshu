@@ -17,6 +17,7 @@ final class AppContainer {
     let skipSettingsStore: SkipSettingsStore
     let sourceEnabledStore: SourceEnabledStore
     let shelfLayoutStore: ShelfLayoutStore
+    let shelfUpdates = ShelfUpdates()
 
     init() {
         let schema = Schema([

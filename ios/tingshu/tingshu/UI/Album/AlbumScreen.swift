@@ -24,7 +24,7 @@ struct AlbumScreen: View {
     @State private var chaptersReversed = false
     @State private var expandedIntro = false
     @State private var rangeStart: Int?
-    @State private var chapterQuery = ""
+    @State private var selectedGroup = 0
     @Environment(\.appContainer) private var container
     @Environment(\.modelContext) private var modelContext
     @Environment(\.openPlayer) private var openPlayer
@@ -35,7 +35,8 @@ struct AlbumScreen: View {
     /// UI 增强：章节展示顺序。倒序仅作用于本页 ForEach，playChapter 仍传原 chapters，
     /// 保证播放队列下标与 chapterIdx 口径不变（abts 同为纯展示层顺序切换）。
     private var displayedChapters: [Chapter] {
-        let selected = ListeningLibrary.matches(chapters, query: chapterQuery).map { chapters[$0] }
+        let range = ChapterRanges.bounds(total: chapters.count, group: selectedGroup)
+        let selected = Array(chapters[range])
         return chaptersReversed ? Array(selected.reversed()) : selected
     }
 
@@ -129,8 +130,17 @@ struct AlbumScreen: View {
                             Text("已听完 \(completed.count)").font(.caption).foregroundStyle(Color.accentColor)
                         }
                         Spacer()
+                        if let index = chapters.firstIndex(where: isCurrentChapter) {
+                            Button("定位当前章") {
+                                selectedGroup = ChapterRanges.group(of: index, total: chapters.count)
+                                let id = chapters[index].chapterId
+                                DispatchQueue.main.async { proxy.scrollTo(id, anchor: .center) }
+                            }.font(.caption).buttonStyle(.borderless)
+                        }
                         Button {
                             chaptersReversed.toggle()
+                            selectedGroup = chaptersReversed
+                                ? ChapterRanges.group(of: chapters.count - 1, total: chapters.count) : 0
                         } label: {
                             Label(chaptersReversed ? "倒序" : "正序",
                                   systemImage: chaptersReversed ? "arrow.down" : "arrow.up")
@@ -139,25 +149,13 @@ struct AlbumScreen: View {
                         .buttonStyle(.borderless)
                         .accessibilityIdentifier("album_chapter_order_toggle")
                     }
-                    TextField("输入章号或章节名", text: $chapterQuery)
-                        .textFieldStyle(.roundedBorder)
-                    HStack {
-                        Button("定位当前章") {
-                            chapterQuery = ""
-                            if let ch = chapters.first(where: isCurrentChapter) {
-                                DispatchQueue.main.async { proxy.scrollTo(ch.chapterId, anchor: .center) }
-                            }
+                    if ChapterRanges.enabled(chapters.count) {
+                        ChapterRangeBar(total: chapters.count, selected: selectedGroup,
+                                        reversed: chaptersReversed) { group in
+                            selectedGroup = group
                         }
-                        Spacer()
-                        Menu("每 100 章") {
-                            ForEach(Array(stride(from: 0, to: chapters.count, by: 100)), id: \.self) { n in
-                                Button("\(n+1)–\(min(n+100,chapters.count))") {
-                                    chapterQuery = ""
-                                    DispatchQueue.main.async { proxy.scrollTo(chapters[n].id, anchor: .top) }
-                                }
-                            }
-                        }
-                    }.buttonStyle(.borderless)
+                        .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
+                    }
                     ForEach(displayedChapters) { ch in
                         Button {
                             startPlayback(ch)
@@ -247,18 +245,6 @@ struct AlbumScreen: View {
             }
         }
         .navigationTitle(album.title)
-        .toolbar {
-            let queued = ListeningLibrary.shared.queue.contains { $0.listeningKey == album.listeningKey }
-            Button {
-                if queued {
-                    ListeningLibrary.shared.queue.removeAll { $0.listeningKey == album.listeningKey }
-                } else {
-                    ListeningLibrary.shared.enqueue(album)
-                }
-            } label: {
-                Image(systemName: queued ? "checkmark.circle" : "text.badge.plus")
-            }.accessibilityLabel(queued ? "移出播放队列" : "加入播放队列")
-        }
         .navigationBarTitleDisplayMode(.large)
         // v2.2.5：章节加载改非结构化 Task——`.task` 会随视图重渲染/滚动取消，
         // 喜马拉雅等分页音源多页串行时更容易撞上取消，表现为「章节加载失败：cancelled」。
@@ -296,6 +282,7 @@ struct AlbumScreen: View {
                                           anchor: queueAnchorForThisAlbum(),
                                           isPlaying: pm?.isPlaying ?? false)
         guard let plan, ListeningLibrary.verifiedPosition(in: chapters, index: plan.target.chapterIdx, title: plan.target.chapterTitle) == plan.arrayPosition else { return }
+        selectedGroup = ChapterRanges.group(of: plan.arrayPosition, total: chapters.count)
         resumePlan = plan   // 需求 d：无历史，行为不变
 
         if plan.shouldPrepare, let pm {
@@ -352,7 +339,8 @@ struct AlbumScreen: View {
               pm.currentAlbum?.source == album.source,
               pm.currentChapterIdx >= 0, pm.currentChapterIdx < pm.currentChapters.count else { return false }
         let playing = pm.currentChapters[pm.currentChapterIdx]
-        guard chapters.contains(where: { $0.chapterId == playing.chapterId }) else { return false }
+        guard let pos = chapters.firstIndex(where: { $0.chapterId == playing.chapterId }) else { return false }
+        selectedGroup = ChapterRanges.group(of: pos, total: chapters.count)
         didScrollToCurrent = true
         DispatchQueue.main.async {
             withAnimation {
@@ -368,9 +356,8 @@ struct AlbumScreen: View {
         if let pm = container?.playbackManager,
            pm.currentAlbum?.albumId == album.albumId,
            pm.currentAlbum?.source == album.source,
-           pm.currentChapterIdx >= 0, pm.currentChapterIdx < pm.currentChapters.count,
-           pm.currentChapters[pm.currentChapterIdx].chapterId == ch.chapterId {
-            return true
+           pm.currentChapterIdx >= 0, pm.currentChapterIdx < pm.currentChapters.count {
+            return pm.currentChapters[pm.currentChapterIdx].chapterId == ch.chapterId
         }
         if let plan = resumePlan { return plan.chapter.chapterId == ch.chapterId }
         return false
@@ -406,8 +393,10 @@ struct AlbumScreen: View {
                 albumId: album.albumId,
                 detailPath: album.detailPath,
                 forceRefresh: forceRefresh)
-            if !chapters.isEmpty {
-                UserDefaults.standard.set(chapters.count, forKey: "total_"+album.listeningKey)
+            selectedGroup = min(selectedGroup, max(0, ChapterRanges.count(chapters.count) - 1))
+            if !chapters.isEmpty,
+               chapters.count >= UserDefaults.standard.integer(forKey: "total_" + album.listeningKey) {
+                UserDefaults.standard.set(chapters.count, forKey: "total_" + album.listeningKey)
                 UserDefaults.standard.set(0, forKey: "new_"+album.listeningKey)
                 ListeningLibrary.shared.revision += 1
             }
@@ -434,13 +423,14 @@ struct AlbumScreen: View {
     /// （需求 a/b：不用手动翻找、不用自己拖进度）；其余章从 0 起播（原行为不变）。
     private func playChapter(_ ch: Chapter) {
         let resumeMs: Int64 = {
-            guard let plan = resumePlan, plan.chapter.index == ch.index else { return 0 }
+            guard let plan = resumePlan, plan.chapter.chapterId == ch.chapterId else { return 0 }
             return plan.startPosMs
         }()
+        guard let position = chapters.firstIndex(where: { $0.chapterId == ch.chapterId }) else { return }
         container?.playbackManager.playQueue(
             album: album,
             chapters: chapters,
-            startIdx: ch.index,
+            startArrayPosition: position,
             startPosMs: resumeMs)
     }
 

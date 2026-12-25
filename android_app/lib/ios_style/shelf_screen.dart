@@ -5,7 +5,6 @@ import 'album_screen.dart';
 import 'models.dart';
 import 'storage.dart';
 import 'widgets.dart';
-import 'shelf_updates.dart';
 
 class ShelfScreen extends StatefulWidget {
   const ShelfScreen({super.key, this.active = true});
@@ -18,7 +17,6 @@ class ShelfScreen extends StatefulWidget {
 
 class _ShelfScreenState extends State<ShelfScreen> {
   final selected = <String>{};
-  bool showUpdates = false;
   bool saving = false;
   bool get selecting => selected.isNotEmpty;
 
@@ -145,47 +143,6 @@ class _ShelfScreenState extends State<ShelfScreen> {
     ).push(MaterialPageRoute<void>(builder: (_) => AlbumScreen(album: album)));
   }
 
-  void _showImportedBooks() {
-    final store = context.read<LocalStore>();
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.of(sheetContext).size.height * 0.65,
-          child: Column(
-            children: [
-              const ListTile(title: Text('本地书籍')),
-              Expanded(
-                child: sheetContext.watch<LocalStore>().importedBooks.isEmpty
-                    ? const EmptyView(icon: Icons.folder_open, title: '暂无本地书籍')
-                    : BookGrid(
-                        itemCount: store.importedBooks.length,
-                        itemBuilder: (_, i) {
-                          final book = store.importedBooks[i];
-                          return BookTile(
-                            album: book.toAlbum(),
-                            detail: '${book.chapters.length} 集',
-                            onTap: () {
-                              Navigator.of(sheetContext).pop();
-                              _openAlbum(book.toAlbum());
-                            },
-                            action: IconButton(
-                              icon: const Icon(Icons.delete_outline),
-                              onPressed: () =>
-                                  store.deleteImportedBook(book.id),
-                            ),
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final store = context.watch<LocalStore>();
@@ -198,7 +155,8 @@ class _ShelfScreenState extends State<ShelfScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(selecting ? '已选 ${selected.length} 本' : '书架'),
+          automaticallyImplyLeading: false,
+          title: selecting ? Text('已选 ${selected.length} 本') : null,
           actions: [
             if (selecting) ...[
               TextButton(onPressed: _finishSelection, child: const Text('取消')),
@@ -209,56 +167,20 @@ class _ShelfScreenState extends State<ShelfScreen> {
               ),
             ] else ...[
               TextButton(onPressed: _manage, child: const Text('管理')),
-              _moreMenu(store),
             ],
           ],
         ),
-        body: Column(
-          children: [
-            if (favorites.isNotEmpty)
-              Offstage(
-                offstage: !showUpdates || selecting,
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16),
-                  child: ShelfUpdates(),
-                ),
-              ),
-            Expanded(
-              child: IgnorePointer(
-                ignoring: saving,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  excludeFromSemantics: true,
-                  // 书籍按钮优先赢得点按，只有空白区域才会取消选择。
-                  onTap: selecting ? _finishSelection : null,
-                  child: _favorites(store, favorites),
-                ),
-              ),
-            ),
-          ],
+        body: IgnorePointer(
+          ignoring: saving,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            // 书籍按钮优先赢得点按，只有空白区域才会取消选择。
+            onTap: selecting ? _finishSelection : null,
+            child: _favorites(store, favorites),
+          ),
         ),
       ),
-    );
-  }
-
-  Widget _moreMenu(LocalStore store) {
-    return PopupMenuButton<String>(
-      tooltip: '更多',
-      onSelected: (value) {
-        if (value == 'updates') setState(() => showUpdates = !showUpdates);
-        if (value == 'existing') _showImportedBooks();
-      },
-      itemBuilder: (_) => [
-        CheckedPopupMenuItem<String>(
-          value: 'updates',
-          checked: showUpdates,
-          enabled: store.favorites.isNotEmpty,
-          child: const Text('收藏追更'),
-        ),
-        if (store.importedBooks.isNotEmpty)
-          const PopupMenuItem(value: 'existing', child: Text('本地书籍')),
-      ],
-      icon: const Icon(Icons.more_horiz),
     );
   }
 
@@ -275,7 +197,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
       return const EmptyView(
         icon: Icons.menu_book,
         title: '还没有收藏',
-        message: '在发现页浏览并收藏书籍',
+        message: '在播放器点爱心收藏书籍',
       );
     }
     final grid = store.flag('shelf_grid', fallback: true);

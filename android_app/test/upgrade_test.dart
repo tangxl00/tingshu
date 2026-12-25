@@ -10,6 +10,9 @@ import 'package:tingyou/ios_style/mine_screen.dart';
 import 'package:tingyou/ios_style/history_screen.dart';
 import 'package:tingyou/ios_style/widgets.dart';
 import 'package:tingyou/ios_style/chapter_picker.dart';
+import 'package:tingyou/ios_style/chapter_ranges.dart';
+import 'package:tingyou/ios_style/album_screen.dart';
+import 'package:tingyou/ios_style/shelf_updates.dart';
 import 'package:tingyou/ios_style/library_sync.dart';
 import 'package:tingyou/ios_style/listening_tools.dart';
 import 'package:tingyou/ios_style/models.dart';
@@ -21,6 +24,19 @@ import 'package:tingyou/ios_style/storage.dart';
 class StubRouter implements SourceRouter {
   final pending = <String, Completer<AggregateOutcome>>{};
   final categories = <String>[];
+  final requests = <int>[];
+  List<AppChapter> directory = [];
+  bool failSecond = false;
+  bool refreshed = true;
+
+  @override
+  Future<List<AppChapter>> chapters(AppAlbum album, {bool forceRefresh = false}) async {
+    refreshed = refreshed && forceRefresh;
+    requests.add(album.albumId);
+    if (failSecond && album.albumId == 2) throw TimeoutException('offline');
+    return directory;
+  }
+
   List<AppAlbum> books = [];
   @override
   Future<AggregateOutcome> aggregateSearch(
@@ -39,6 +55,13 @@ class StubRouter implements SourceRouter {
   }
   @override
   Future<List<AppAlbum>> search(String source, String keyword) async => [];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class IdlePlayer extends ChangeNotifier implements PlaybackManager {
+  @override
+  AppAlbum? get currentAlbum => null;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -203,6 +226,108 @@ void main() {
     await store.setOption('start_tab_v2', 2);
     expect(store.startup, 2);
   });
+  test('分段临界、尾组、倒序与超长目录使用原始下标', () {
+    for (final n in [0, 50, 99, 100]) {
+      expect(ChapterRanges.enabled(n), isFalse);
+      expect(ChapterRanges.indices(n, 0), List.generate(n, (i) => i));
+    }
+    for (final n in [101, 150, 151, 167, 2500, 2501]) {
+      expect(ChapterRanges.enabled(n), isTrue);
+      final groups = List.generate(ChapterRanges.count(n), (i) => i);
+      final all = groups.expand((i) => ChapterRanges.indices(n, i));
+      expect(all, List.generate(n, (i) => i));
+      for (final group in groups) {
+        final rows = ChapterRanges.indices(n, group, reversed: true);
+        expect(rows.length, inInclusiveRange(1, 50));
+        expect(ChapterRanges.groupOf(n, rows.first), group);
+        expect(ChapterRanges.groupOf(n, rows.last), group);
+        expect(rows.first, greaterThanOrEqualTo(rows.last));
+      }
+    }
+    expect(ChapterRanges.label(101, 2), '101-101');
+    expect(ChapterRanges.label(167, 3), '151-167');
+  });
+
+  test('启动追更忽略旧开关，按书限五章、跳过付费和导入，不阻塞其余音源', () async {
+    await store.addFavorite(a);
+    await store.addFavorite(b);
+    await store.addFavorite(const AppAlbum(source: 'import', albumId: 3, title: '本地'));
+    await store.addFavorite(const AppAlbum(source: 'bili', albumId: 4, title: '无基线'));
+    await store.addFavorite(const AppAlbum(source: 'bili', albumId: 5, title: '续集', chapterCount: 2));
+    await store.setOption('auto_updates', false);
+    await store.setOption('wifi_only', true);
+    await store.setOption('cache_updates', false);
+    await store.setOption('checked_at', DateTime.now().millisecondsSinceEpoch);
+    await store.setOption('total_${a.key}', 2);
+    await store.setOption('new_${a.key}', 1);
+    router.failSecond = true;
+    router.directory = List.generate(10, (i) => AppChapter(
+      index: i, chapterId: i + 5, title: '章节$i', paid: i == 3,
+    ));
+    final downloads = <int, List<int>>{};
+    final updates = ShelfUpdates(store, router, download: (album, chapter) async {
+      downloads.putIfAbsent(album.albumId, () => []).add(chapter.index);
+    });
+    await updates.run();
+    expect(router.refreshed, isTrue);
+    expect(router.requests, unorderedEquals([1, 2, 4, 5]));
+    expect(downloads, {1: [2, 4, 5, 6, 7], 5: [2, 4, 5, 6, 7]});
+    expect(store.number('new_${a.key}'), 9);
+    expect(store.number('total_bili:4'), 10);
+    expect(store.number('new_bili:4'), 0);
+    downloads.clear();
+    await updates.run();
+    expect(downloads, isEmpty);
+    expect(store.number('new_${a.key}'), 9);
+  });
+
+  testWidgets('书籍详情无右上角操作和章节搜索，可选分段和倒序', (t) async {
+    router.directory = List.generate(167, (i) => AppChapter(
+      index: i, chapterId: i + 50, title: '章节 ${i + 1}',
+    ));
+    await t.pumpWidget(view(ChangeNotifierProvider<PlaybackManager>.value(
+      value: IdlePlayer(), child: AlbumScreen(album: a),
+    )));
+    await t.pumpAndSettle();
+    expect(t.widget<AppBar>(find.byType(AppBar)).actions, isNull);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byTooltip('查找章节'), findsNothing);
+    expect(find.text('章节 1'), findsOneWidget);
+    await t.tap(find.text('101-150'));
+    await t.pumpAndSettle();
+    expect(find.text('章节 101'), findsOneWidget);
+    expect(find.text('章节 1'), findsNothing);
+    await t.tap(find.text('正序'));
+    await t.pumpAndSettle();
+    expect(find.text('章节 167'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('100 章不分段，101 章可点尾组并返回原始下标', (t) async {
+    final list = List.generate(101, (n) => AppChapter(chapterId: n, index: n, title: '章节$n'));
+    int? selected;
+    await t.pumpWidget(view(Scaffold(body: Builder(builder: (context) => Column(children: [
+      for (final total in [100, 101])
+        TextButton(
+          onPressed: () async { selected = await pickChapter(context, a.key, list.take(total).toList(), 0); },
+          child: Text('目录$total'),
+        ),
+    ])))));
+    await t.tap(find.text('目录100'));
+    await t.pumpAndSettle();
+    expect(find.byType(ChapterRangeBar), findsNothing);
+    await t.tap(find.text('完成'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('目录101'));
+    await t.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    await t.tap(find.text('101-101'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('章节100'));
+    await t.pumpAndSettle();
+    expect(selected, 100);
+  });
+
   testWidgets('长目录定位当前章，选中仍返回原章节', (t) async {
     final list = List.generate(600, (n) => AppChapter(chapterId: n, index: n, title: '章节$n'));
     int? selected;
@@ -223,12 +348,13 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(BookGrid), findsNothing);
     expect(find.text('备份与同步'), findsNothing);
-    final labels = ['常用', '播放器设置', '历史', '启动页面'];
+    expect(find.text('播放器设置'), findsNothing);
+    final labels = ['常用', '听书历史', '启动页面'];
     for (var i = 1; i < labels.length; i++) {
       expect(t.getCenter(find.text(labels[i])).dy,
           greaterThan(t.getCenter(find.text(labels[i - 1])).dy));
     }
-    await t.tap(find.text('历史'));
+    await t.tap(find.text('听书历史'));
     await t.pumpAndSettle();
     expect(find.byType(HistoryScreen), findsOneWidget);
     expect(find.byType(BookGrid), findsOneWidget);
@@ -328,16 +454,14 @@ void main() {
       expect(find.text(label), findsNothing);
     }
     expect(find.byIcon(Icons.add), findsNothing);
-    await t.tap(find.byTooltip('更多'));
-    await t.pumpAndSettle();
+    expect(find.text('管理'), findsOneWidget);
+    expect(find.text('书架'), findsNothing);
+    expect(find.byTooltip('更多'), findsNothing);
+    expect(find.byIcon(Icons.more_horiz), findsNothing);
     for (final label in ['本地导入', '在线导入', '外部导入', '导入书籍', '分组与筛选', '排序']) {
       expect(find.text(label), findsNothing);
     }
-    final menuRow = find.widgetWithText(CheckedPopupMenuItem<String>, '收藏追更');
-    expect(menuRow, findsOneWidget);
-    await t.tap(menuRow);
-    await t.pumpAndSettle();
-    expect(find.text('检查更新'), findsOneWidget);
+    expect(find.text('收藏追更'), findsNothing);
     expect(find.text('甲卷'), findsOneWidget);
   });
   testWidgets('管理只有排列和排序，选择保存在本机并立即生效', (t) async {

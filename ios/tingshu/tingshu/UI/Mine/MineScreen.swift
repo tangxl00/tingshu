@@ -9,7 +9,6 @@ struct MineScreen: View {
     /// v2.0.13：检查更新发现新版本后记住目标版本，在「检查更新」行常驻「有更新」提示。
     /// 值等于当前版本时提示自动消失（升级完成后无需手动清除）。
     @AppStorage("start_tab_v2") private var startup: Int = ContentView.startTab()
-    @State private var showPlayerSettings = false
     private let tabNames = ["书架", "发现", "热榜", "我的"]
     @AppStorage("updateAvailableVersion") private var updateAvailableVersion = ""
     @State private var updateInfo: UpdateInfo?
@@ -68,17 +67,7 @@ struct MineScreen: View {
                 }
 
                 Section("常用") {
-                    Button { showPlayerSettings = true } label: {
-                        HStack {
-                            Text("播放器设置").fontWeight(.semibold)
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
-                        }.foregroundStyle(.primary).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.pressable)
-                    .accessibilityLabel("播放器设置")
-                    .accessibilityIdentifier("mine_player_settings")
-                    NavigationLink("历史") {
+                    NavigationLink("听书历史") {
                         HistoryScreen()
                     }.accessibilityIdentifier("mine_history")
                     Picker("启动页面", selection: $startup) {
@@ -170,22 +159,8 @@ struct MineScreen: View {
                     }
                 }
             }
-            .navigationTitle("")
+            .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Text("我的").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                }
-            }
-            .sheet(isPresented: $showPlayerSettings) {
-                if let pm = container?.playbackManager {
-                    PlayerSettingsSheet(
-                        introSec: pm.introSkipSeconds, outroSec: pm.outroSkipSeconds,
-                        onIntroChange: { sec in pm.setIntroSkip(sec) },
-                        onOutroChange: { sec in pm.setOutroSkip(sec) }
-                    ).id(pm.currentAlbum?.listeningKey)
-                }
-            }
             .onAppear {
                 cacheBytes = CacheCleaner.cacheSizeBytes()
                 // 冷启动/开屏预加载已检测到新版本（红点），进入「我的」时展开卡片提示。

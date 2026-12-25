@@ -190,7 +190,7 @@ final class DiscoverNavigationUITests: XCTestCase {
                       "用例 G 失败：点搜索栏上方空白键盘不收——搜索栏容器收焦挂点未覆盖 padding 留白区")
     }
 
-    func testShelfFirstTabsAndPlayerSettings() {
+    func testShelfFirstTabsAndListeningHistory() {
         let app = XCUIApplication()
         app.launchAfterSplash()
         let tabs = app.tabBars.buttons
@@ -205,6 +205,8 @@ final class DiscoverNavigationUITests: XCTestCase {
         }
         let manage = app.buttons["管理"]
         XCTAssertTrue(manage.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars.buttons["更多"].exists)
+        XCTAssertFalse(app.navigationBars.staticTexts["书架"].exists)
         XCTAssertFalse(app.segmentedControls.firstMatch.exists)
         manage.tap()
         XCTAssertTrue(app.staticTexts["书架排列"].waitForExistence(timeout: 5))
@@ -229,20 +231,19 @@ final class DiscoverNavigationUITests: XCTestCase {
         let settings = app.buttons["mine_player_settings"]
         let history = app.buttons["mine_history"]
         let startup = app.descendants(matching: .any).matching(identifier: "mine_startup").firstMatch
-        XCTAssertTrue(settings.waitForExistence(timeout: 5))
-        XCTAssertTrue(history.exists)
+        XCTAssertTrue(history.waitForExistence(timeout: 5))
+        XCTAssertFalse(settings.exists)
+        XCTAssertTrue(history.label.contains("听书历史"))
         XCTAssertTrue(startup.exists)
-        XCTAssertLessThan(settings.frame.midY, history.frame.midY)
         XCTAssertLessThan(history.frame.midY, startup.frame.midY)
         XCTAssertFalse(app.buttons["备份与同步"].exists)
         history.tap()
-        let nav = app.navigationBars["历史"]
+        let nav = app.navigationBars["听书历史"]
         XCTAssertTrue(nav.waitForExistence(timeout: 5))
         nav.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(settings.waitForExistence(timeout: 5))
-        settings.tap()
-        XCTAssertTrue(app.navigationBars["播放器设置"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.switches["续听自动回退"].exists)
+        XCTAssertFalse(settings.exists)
+        tabs["书架"].tap()
+        XCTAssertTrue(app.buttons["管理"].waitForExistence(timeout: 5))
     }
 
     // MARK: - 组 4：全局导航健康对照（原 E 我的→音源管理）

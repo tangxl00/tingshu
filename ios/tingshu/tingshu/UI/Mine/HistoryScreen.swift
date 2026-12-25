@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// 「我的 → 常用 → 历史」使用原播放记录，保留整本续听和单条移除。
+/// 「我的 → 常用 → 听书历史」使用原播放记录，保留整本续听和单条移除。
 struct HistoryScreen: View {
     @Query(sort: \HistoryModel.updatedAt, order: .reverse) private var histories: [HistoryModel]
     @Environment(\.appContainer) private var container
@@ -32,7 +32,7 @@ struct HistoryScreen: View {
                 }
             }
         }
-        .navigationTitle("历史")
+        .navigationTitle("听书历史")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

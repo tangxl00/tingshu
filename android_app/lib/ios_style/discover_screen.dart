@@ -408,6 +408,8 @@ class DiscoverScreenState extends State<DiscoverScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        centerTitle: true,
         title: const Text('发现'),
         backgroundColor: Theme.of(context).colorScheme.surface,
       ),

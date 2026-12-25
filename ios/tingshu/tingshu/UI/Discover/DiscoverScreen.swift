@@ -257,13 +257,8 @@ struct DiscoverScreen: View {
             .sheet(item: $sample) { album in
                 AuditionView(book: album).presentationDetents([.medium])
             }
-            .navigationTitle("")
+            .navigationTitle("发现")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Text("发现").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                }
-            }
             .onAppear {
                 history = historyStore.all
                 // v1.4.1：音源管理开关可能已变化——当前浏览源被关闭时回落主源

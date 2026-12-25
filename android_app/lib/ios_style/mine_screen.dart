@@ -13,12 +13,12 @@ import '../services/auto_update_checker.dart';
 import '../services/feedback_service.dart';
 import '../services/browser.dart';
 import '../services/wuyu_gateway.dart';
+import 'existing_books.dart';
 import 'cache_cleaner.dart';
 import 'disclaimer_screen.dart';
 import 'history_screen.dart';
 import 'listening_trend_screen.dart';
 import 'source_manage_screen.dart';
-import 'player_settings.dart';
 import 'storage.dart';
 import 'widgets.dart';
 
@@ -128,7 +128,7 @@ class _MineScreenState extends State<MineScreen> {
     try {
       size = await CacheCleaner.instance.cacheSizeBytes();
     } on Exception {
-      // 系统临时目录不可用时仍可打开历史与播放器设置。
+      // 系统临时目录不可用时仍可打开听书历史。
       return;
     }
     final rec = await CacheCleaner.instance.lastClearRecord();
@@ -574,7 +574,11 @@ class _MineScreenState extends State<MineScreen> {
   Widget build(BuildContext context) {
     final store = context.watch<LocalStore>();
     return Scaffold(
-      appBar: AppBar(title: const Text('我的')),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        centerTitle: true,
+        title: const Text('我的'),
+      ),
       body: ListView(
         children: [
           Padding(
@@ -636,12 +640,7 @@ class _MineScreenState extends State<MineScreen> {
                 Text('常用', style: Theme.of(context).textTheme.labelLarge),
           ),
           ListTile(
-            title: const Text('播放器设置', style: TextStyle(fontWeight: FontWeight.w600)),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => showPlayerSettings(context),
-          ),
-          ListTile(
-            title: const Text('历史'),
+            title: const Text('听书历史'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
@@ -672,6 +671,12 @@ class _MineScreenState extends State<MineScreen> {
               ),
             ),
           ),
+          if (store.importedBooks.isNotEmpty)
+            ListTile(
+              title: const Text('本地书籍'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => showExistingBooks(context),
+            ),
           ListTile(
             title: const Text('音源管理'),
             trailing: const Icon(Icons.chevron_right),

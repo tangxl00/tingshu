@@ -8,6 +8,7 @@ import 'listening_tools.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'listening.dart';
 import 'playback_manager.dart';
+import 'player_settings.dart';
 import 'storage.dart';
 import 'widgets.dart';
 
@@ -177,13 +178,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(formatMs(pos.toInt())),
-                                if (pm.durationMs > 0)
-                                  Flexible(
-                                    child: Text(
-                                      '还需 ${formatMs(((maxMs - pos) / pm.speed).ceil())}',
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ),
                                 Text(formatMs(pm.durationMs)),
                               ],
                             ),
@@ -307,6 +301,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                               '倍速',
                               () => showSpeedOptions(context),
                             ),
+                            _tool(
+                              const Icon(Icons.tune),
+                              '设置',
+                              () => showPlayerSettings(context),
+                              semanticLabel: '播放器设置',
+                            ),
                           ],
                         ),
                       ],
@@ -321,7 +321,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
-  Widget _tool(Widget icon, String title, VoidCallback action) => Expanded(
+  Widget _tool(
+    Widget icon,
+    String title,
+    VoidCallback action, {
+    String? semanticLabel,
+  }) => Expanded(
     child: InkWell(
       onTap: action,
       borderRadius: BorderRadius.circular(12),
@@ -329,9 +334,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Column(
           children: [
-            SizedBox(height: 26, child: Center(child: icon)),
+            SizedBox(
+              height: 26,
+              child: FittedBox(fit: BoxFit.scaleDown, child: icon),
+            ),
             const SizedBox(height: 4),
-            Text(title, style: const TextStyle(fontSize: 13)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                title,
+                semanticsLabel: semanticLabel,
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
           ],
         ),
       ),

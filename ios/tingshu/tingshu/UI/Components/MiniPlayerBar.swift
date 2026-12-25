@@ -66,7 +66,6 @@ struct MiniPlayerBar: View {
                     // 顺带是 VoiceOver 正确行为。
                     .accessibilityLabel((pm?.isPlaying ?? false) ? "暂停" : "播放")
                     .accessibilityIdentifier("mini_play_pause")
-                    Button { pm?.nextChapter() } label: { Image(systemName: "forward.end.fill").frame(width: 44, height: 44) }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)

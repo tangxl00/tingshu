@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tingyou/ios_style/models.dart';
+import 'package:tingyou/ios_style/widgets.dart';
 import 'package:tingyou/ios_style/storage.dart';
 import 'package:tingyou/ios_style/player_screen.dart';
 import 'package:tingyou/ios_style/playback_manager.dart';
@@ -45,6 +46,15 @@ class TestPlayback extends ChangeNotifier implements PlaybackManager {
   SleepConfig sleepConfig = const SleepConfig(mode: SleepMode.off);
   @override
   String sleepLabel = '定时';
+  @override
+  bool get hasMedia => true;
+  @override
+  String get currentAlbumTitle => currentAlbum.title;
+  @override
+  int get skipIntro => 0;
+  @override
+  int get skipOutro => 0;
+
   int seeks = 0;
   @override
   Future<void> seek(int ms) async {
@@ -80,6 +90,20 @@ void main() {
       'MaterialIcons',
       '${Platform.environment["FLUTTER_ROOT"]}/bin/cache/artifacts/material_fonts/materialicons-regular.otf',
     );
+  });
+  testWidgets('迷你播放器保留进度和打开播放器手势，去掉下一章', (tester) async {
+    var opened = false;
+    await tester.pumpWidget(ChangeNotifierProvider<PlaybackManager>.value(
+      value: TestPlayback(),
+      child: MaterialApp(home: Scaffold(
+        body: MiniPlayerBar(onTap: () => opened = true),
+      )),
+    ));
+    expect(find.byKey(const ValueKey('mini_play_pause')), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byIcon(Icons.skip_next), findsNothing);
+    await tester.tap(find.text('雾渡山河'));
+    expect(opened, isTrue);
   });
   for (final dark in [false, true]) {
     testWidgets('播放器 ${dark ? "小屏深色" : "浅色"} 拖动只提交一次，倍速精度正确', (tester) async {
@@ -118,14 +142,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('1.25×'), findsOneWidget);
-      expect(find.text('还需 13:56'), findsOneWidget);
-      final controls = ['章节', '换源', '定时', '倍速']
+      expect(find.textContaining('还需'), findsNothing);
+      expect(find.text('12:34'), findsOneWidget);
+      expect(find.text('30:00'), findsOneWidget);
+      expect(find.byTooltip('下一章'), findsOneWidget);
+      final controls = ['章节', '换源', '定时', '倍速', '设置']
           .map((label) => tester.getCenter(find.text(label))).toList();
+      expect(controls[2].dx, closeTo(tester.view.physicalSize.width / 2, 1));
       for (var i = 1; i < controls.length; i++) {
+        expect(controls[i].dx - controls[i - 1].dx,
+            closeTo(controls[1].dx - controls[0].dx, 1));
         expect(controls[i].dx, greaterThan(controls[i - 1].dx));
         expect(controls[i].dy, closeTo(controls[0].dy, 1));
       }
-      for (final label in ['书签', '睡前', '队列', '播放器设置']) {
+      for (final label in ['书签', '睡前', '队列']) {
         expect(find.text(label), findsNothing);
       }
       expect(find.text('完成'), findsOneWidget);
@@ -157,6 +187,11 @@ void main() {
       await tester.tap(find.text('1.75×'));
       await tester.pumpAndSettle();
       expect(player.speed, 1.75);
+      await tester.ensureVisible(find.text('设置'));
+      await tester.tap(find.text('设置'));
+      await tester.pumpAndSettle();
+      expect(find.text('播放器设置'), findsOneWidget);
+      expect(find.text('续听自动回退'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

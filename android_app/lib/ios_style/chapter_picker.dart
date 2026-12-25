@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'listening.dart';
+import 'chapter_ranges.dart';
 import 'models.dart';
 import 'storage.dart';
 import 'widgets.dart';
@@ -33,9 +33,10 @@ class ChapterPicker extends StatefulWidget {
 
 class _ChapterPickerState extends State<ChapterPicker> {
   final scroll = ScrollController();
-  final field = TextEditingController();
-  late List<int> result = matchChapters(widget.list, '');
-  int? block, rangeStart;
+  late int block = ChapterRanges.groupOf(widget.list.length, widget.index);
+  List<int> get result =>
+      ChapterRanges.indices(widget.list.length, block, reversed: reverse);
+  int? rangeStart;
   bool reverse = false;
   double extent = 70;
   @override
@@ -47,7 +48,6 @@ class _ChapterPickerState extends State<ChapterPicker> {
   @override
   void dispose() {
     scroll.dispose();
-    field.dispose();
     super.dispose();
   }
 
@@ -55,6 +55,7 @@ class _ChapterPickerState extends State<ChapterPicker> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !scroll.hasClients) return;
       final pos = result.indexOf(widget.index);
+      if (pos < 0) return;
       final offset =
           pos * extent - (scroll.position.viewportDimension - extent) / 2;
       scroll.jumpTo(
@@ -63,14 +64,8 @@ class _ChapterPickerState extends State<ChapterPicker> {
     });
   }
 
-  void filter({int? group, bool reset = false}) {
-    if (group != null || reset) field.clear();
-    setState(() {
-      block = group;
-      result = matchChapters(widget.list, field.text);
-      if (group != null) result = result.skip(group * 100).take(100).toList();
-      if (reverse) result = result.reversed.toList();
-    });
+  void selectGroup(int group) {
+    setState(() => block = group);
     if (scroll.hasClients) scroll.jumpTo(0);
   }
 
@@ -80,6 +75,7 @@ class _ChapterPickerState extends State<ChapterPicker> {
     final done = store.finished(widget.book);
     final media = MediaQuery.of(context);
     extent = 40 + media.textScaler.scale(30);
+    final rows = result;
     return Padding(
       padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
       child: FractionallySizedBox(
@@ -91,7 +87,7 @@ class _ChapterPickerState extends State<ChapterPicker> {
                 children: [
                   TextButton(
                     onPressed: () {
-                      filter(reset: true);
+                      selectGroup(ChapterRanges.groupOf(widget.list.length, widget.index));
                       locate();
                     },
                     child: const Text('定位'),
@@ -111,73 +107,48 @@ class _ChapterPickerState extends State<ChapterPicker> {
                   ),
                 ],
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: TextField(
-                  controller: field,
-                  onChanged: (_) => filter(),
-                  onSubmitted: (_) {
-                    if (result.length == 1) {
-                      Navigator.pop(context, result.first);
-                    }
-                  },
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search),
-                    hintText: '输入章号或章节名',
-                    suffixIcon: field.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear),
-                            onPressed: () => filter(reset: true),
-                          )
-                        : TextButton(
-                            onPressed: () {
-                              reverse = !reverse;
-                              filter(group: block);
-                            },
-                            child: Text(reverse ? '倒序' : '正序'),
-                          ),
-                  ),
+              if (ChapterRanges.enabled(widget.list.length))
+                ChapterRangeBar(
+                  total: widget.list.length,
+                  selected: block,
+                  reversed: reverse,
+                  onSelected: selectGroup,
                 ),
-              ),
-              if (widget.list.length > 100 && media.viewInsets.bottom == 0)
-                SizedBox(
-                  height: 56,
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: (widget.list.length / 100).ceil(),
-                    itemBuilder: (_, n) => Padding(
-                      padding: const EdgeInsets.only(left: 10),
-                      child: ChoiceChip(
-                        label: Text(
-                          '${n * 100 + 1}–${((n + 1) * 100).clamp(0, widget.list.length)}',
-                        ),
-                        selected: block == n,
-                        onSelected: (v) =>
-                            filter(group: v ? n : null, reset: !v),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton(
+                      onPressed: rangeStart == null
+                          ? null
+                          : () => setState(() => rangeStart = null),
+                      child: Text(
+                        rangeStart == null
+                            ? '长按起始章，再点结束章可批量标记'
+                            : '从第 ${rangeStart! + 1} 章开始 · 取消',
+                        textAlign: TextAlign.center,
                       ),
                     ),
                   ),
-                ),
-              if (media.viewInsets.bottom == 0)
-                TextButton(
-                  onPressed: rangeStart == null
-                      ? null
-                      : () => setState(() => rangeStart = null),
-                  child: Text(
-                    rangeStart == null
-                        ? '长按起始章，再点结束章可批量标记'
-                        : '从第 ${rangeStart! + 1} 章开始 · 取消',
+                  TextButton(
+                    onPressed: () {
+                      reverse = !reverse;
+                      selectGroup(reverse
+                          ? ChapterRanges.groupOf(widget.list.length, widget.list.length - 1)
+                          : 0);
+                    },
+                    child: Text(reverse ? '倒序' : '正序'),
                   ),
-                ),
+                ],
+              ),
               Expanded(
-                child: result.isEmpty
-                    ? const Center(child: Text('没有符合的章节'))
+                child: rows.isEmpty
+                    ? const Center(child: Text('暂无章节'))
                     : ListView.builder(
                         controller: scroll,
                         itemExtent: extent,
-                        itemCount: result.length,
+                        itemCount: rows.length,
                         itemBuilder: (_, i) {
-                          final n = result[i], c = widget.list[n];
+                          final n = rows[i], c = widget.list[n];
                           final heard = done.contains('${c.chapterId}');
                           return ListTile(
                             selected: n == widget.index,

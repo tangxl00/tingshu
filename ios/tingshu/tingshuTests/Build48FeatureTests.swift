@@ -142,7 +142,7 @@ final class Build48FeatureTests: XCTestCase {
 
     // MARK: - 需求 3 · 书架导入 tab 删除（边界口径）
 
-    /// 2.7.1：书架直达收藏，历史独立进入，旧导入数据保留。
+    /// 2.7.2：书架直达收藏，历史独立进入，旧导入数据保留。
     func testShelfHasOnlyFavoritesAndHistoryMovedToMine() throws {
         let src = Self.codeOnly(try Self.loadSource("tingshu/UI/Shelf/ShelfScreen.swift"))
         XCTAssertFalse(src.contains("importedContent"), "导入 tab 内容卡片必须已删除")
@@ -155,10 +155,9 @@ final class Build48FeatureTests: XCTestCase {
             XCTAssertFalse(src.contains(removed), removed)
         }
         let mine = Self.codeOnly(try Self.loadSource("tingshu/UI/Mine/MineScreen.swift"))
-        let settings = try XCTUnwrap(mine.range(of: "Text(\"播放器设置\")"))
-        let history = try XCTUnwrap(mine.range(of: "NavigationLink(\"历史\")"))
+        XCTAssertFalse(mine.contains("mine_player_settings"))
+        let history = try XCTUnwrap(mine.range(of: "NavigationLink(\"听书历史\")"))
         let startup = try XCTUnwrap(mine.range(of: "Picker(\"启动页面\""))
-        XCTAssertLessThan(settings.lowerBound, history.lowerBound)
         XCTAssertLessThan(history.lowerBound, startup.lowerBound)
         XCTAssertTrue(mine.contains("HistoryScreen()"))
     }

@@ -108,7 +108,7 @@ class AudioCache {
         .whereType<File>()
         .where((f) => f.path.endsWith('.m4a'))
         .toList();
-    if (files.length <= maxFiles) return;
+    if (files.isEmpty) return;
 
     final entries = <MapEntry<File, DateTime>>[];
     for (final file in files) {
@@ -127,9 +127,9 @@ class AudioCache {
     }
 
     var total = 0;
-    for (final file in dir.listSync().whereType<File>()) {
+    for (final entry in entries) {
       try {
-        total += await file.length();
+        total += await entry.key.length();
       } catch (_) {}
     }
     while (total > maxBytes && entries.isNotEmpty) {

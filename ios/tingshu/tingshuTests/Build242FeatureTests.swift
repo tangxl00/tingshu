@@ -56,8 +56,8 @@ final class Build242FeatureTests: XCTestCase {
 
     func testPlayerLazyBufferedAndBackoffBothPlatforms() throws {
         let sheet = try Self.source("tingshu/UI/Components/SpeedSheet.swift")
-        XCTAssertTrue(sheet.contains("static let pageSize = 60"), "章节列表分页")
-        XCTAssertTrue(sheet.contains("chapters.indices.prefix(visibleCount)"))
+        XCTAssertTrue(sheet.contains("ChapterRanges.enabled(chapters.count)"), "章节列表按章数分段")
+        XCTAssertTrue(sheet.contains("ChapterRanges.bounds(total: chapters.count, group: group)"))
 
         let progress = try Self.source("tingshu/UI/Components/DotProgress.swift")
         XCTAssertTrue(progress.contains("var buffered: Double = 0"), "缓冲区间显示")

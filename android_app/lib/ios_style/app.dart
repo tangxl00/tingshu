@@ -20,6 +20,7 @@ import 'mine_screen.dart';
 import 'playback_manager.dart';
 import 'player_screen.dart';
 import 'shelf_screen.dart';
+import 'shelf_updates.dart';
 import 'splash_screen.dart';
 import 'source_registry.dart';
 import 'source_router.dart';
@@ -100,8 +101,10 @@ Future<void> bootstrap() async {
   ));
 
   unawaited(PlaybackManager.instance.restoreLastSession());
-  unawaited(SourceRouter(importedBooks: () => LocalStore.instance.importedBooks)
-      .warmupBili());
+  final router = SourceRouter(importedBooks: () => LocalStore.instance.importedBooks);
+  unawaited(router.warmupBili());
+  // 仅在进程启动时执行一次，和启动页、书架重建、软件版本检查无关。
+  unawaited(ShelfUpdates(LocalStore.instance, router).run());
 
   // v2.1.3：自动检测已前置到 bootstrap 开头（见上方），此处不再重复发起。
 }

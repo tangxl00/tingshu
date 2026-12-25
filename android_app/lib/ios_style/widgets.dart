@@ -265,14 +265,6 @@ class MiniPlayerBar extends StatelessWidget {
                       ),
                       onPressed: () => pm.togglePlayPause(),
                     ),
-                    IconButton(
-                      tooltip: '下一章',
-                      icon: const Icon(Icons.skip_next),
-                      onPressed:
-                          pm.currentChapterIdx + 1 < pm.currentChapters.length
-                          ? pm.nextChapter
-                          : null,
-                    ),
                   ],
                 ),
               ),

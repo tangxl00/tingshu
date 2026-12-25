@@ -48,6 +48,8 @@ final class BiliPlaybackUITests: XCTestCase {
         if !firstCell.waitForExistence(timeout: 10) {
             throw XCTSkip("用例 H 跳过：详情页首个章节行 10s 内未出现（上游章节列表不可达）")
         }
+        XCTAssertFalse(app.textFields["输入章号或章节名"].exists)
+        XCTAssertFalse(app.navigationBars.buttons["加入播放队列"].exists)
         firstCell.tap()
 
         // 判定窗口 30s，三判据任一（build 45.2 · CI 第二轮修订）：
@@ -83,6 +85,12 @@ final class BiliPlaybackUITests: XCTestCase {
         }
         XCTAssertTrue(playing || transparentError,
                       "用例 H 失败：30s 内既未进入播放态（全屏/mini 暂停锚），也未出现含 [诊断] 的透传错误文案（视图树快照已附加）")
+        let settings = app.buttons["player_settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        if !settings.isHittable { app.swipeUp() }
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["播放器设置"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.switches["续听自动回退"].exists)
     }
 
     /// 用例 G（CI 稳定性优化后缩为 smoke）：全局收键盘的端到端连通性。

@@ -72,105 +72,89 @@ struct SpeedSheet: View {
 }
 
 struct ChapterListSheet: View {
-    /// v2.4.2：章节列表分页——千章书不再一次性全部渲染，默认 60 章，
-    /// 滚动到尾部时递增一页（对齐 Android 同构实现）。
-    static let pageSize = 60
     let chapters: [Chapter]
     let currentIdx: Int
     let completed: Set<Int64>
-    @State private var query = ""
-    private var indices: [Int] {
-        query.isEmpty ? Array(chapters.indices.prefix(visibleCount)) : ListeningLibrary.matches(chapters, query: query)
-    }
     let onSelect: (Int) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var visibleCount = pageSize
+    @State private var selectedGroup: Int?
+
+    private var currentGroup: Int {
+        ChapterRanges.group(of: currentIdx, total: chapters.count)
+    }
+
+    private var group: Int { selectedGroup ?? currentGroup }
+
+    private var indices: Range<Int> {
+        ChapterRanges.bounds(total: chapters.count, group: group)
+    }
+
+    private func locate(_ proxy: ScrollViewProxy) {
+        guard chapters.indices.contains(currentIdx) else { return }
+        selectedGroup = currentGroup
+        DispatchQueue.main.async { proxy.scrollTo(currentIdx, anchor: .center) }
+    }
 
     var body: some View {
         NavigationStack {
-            // 播放器章节面板对齐发现页书籍章节列表：当前播放章居中显示（上下都有章节），
-            // 当前章后带音量标志，当前章之前的章节带 ✓。
             ScrollViewReader { proxy in
-                List(indices, id: \.self) { i in
-                    let isCurrent = i == currentIdx
-                    let isListened = completed.contains(chapters[i].chapterId)
-                    Button {
-                        onSelect(i)
-                        dismiss()
-                    } label: {
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(i + 1). \(chapters[i].title)")
-                                    .font(.body)
-                                    .foregroundStyle(isCurrent ? Color.accentColor : .primary)
-                                if let dur = chapters[i].durationSec {
-                                    Text(Self.formatDuration(dur))
+                VStack(spacing: 0) {
+                    if ChapterRanges.enabled(chapters.count) {
+                        ChapterRangeBar(total: chapters.count, selected: group) { n in
+                            selectedGroup = n
+                            DispatchQueue.main.async { proxy.scrollTo(n * ChapterRanges.size, anchor: .top) }
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                    List(indices, id: \.self) { i in
+                        let isCurrent = i == currentIdx
+                        let isListened = completed.contains(chapters[i].chapterId)
+                        Button {
+                            onSelect(i)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(i + 1). \(chapters[i].title)")
+                                        .font(.body)
+                                        .foregroundStyle(isCurrent ? Color.accentColor : .primary)
+                                    if let dur = chapters[i].durationSec {
+                                        Text(Self.formatDuration(dur))
+                                            .font(.caption2)
+                                            .foregroundStyle(.tertiary)
+                                    }
+                                }
+                                Spacer()
+                                if isCurrent {
+                                    // 音量标志：与发现页书籍章节当前播放项一致（speaker.wave.3.fill）
+                                    Image(systemName: "speaker.wave.3.fill")
+                                        .font(.caption)
+                                        .foregroundStyle(Color.accentColor)
+                                        .accessibilityIdentifier("player_chapter_now_playing")
+                                } else if isListened {
+                                    Image(systemName: "checkmark")
                                         .font(.caption2)
-                                        .foregroundStyle(.tertiary)
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityIdentifier("player_chapter_done_\(chapters[i].index)")
                                 }
                             }
-                            Spacer()
-                            if isCurrent {
-                                // 音量标志：与发现页书籍章节当前播放项一致（speaker.wave.3.fill）
-                                Image(systemName: "speaker.wave.3.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(Color.accentColor)
-                                    .accessibilityIdentifier("player_chapter_now_playing")
-                            } else if isListened {
-                                Image(systemName: "checkmark")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityIdentifier("player_chapter_done_\(chapters[i].index)")
-                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.pressable)
-                    .listRowBackground(
-                        Group { if isCurrent { Color.accentColor.opacity(0.12) } }
-                    )
-                    .id(i)
-                    .onAppear {
-                        if query.isEmpty && i == visibleCount - 1 && visibleCount < chapters.count {
-                            visibleCount = min(chapters.count, visibleCount + Self.pageSize)
-                        }
+                        .buttonStyle(.pressable)
+                        .listRowBackground(
+                            Group { if isCurrent { Color.accentColor.opacity(0.12) } }
+                        )
+                        .id(i)
                     }
                 }
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        Menu("定位") {
-                            Button("当前章") {
-                                query = ""
-                                visibleCount = min(chapters.count,max(visibleCount,currentIdx + Self.pageSize))
-                                DispatchQueue.main.async { proxy.scrollTo(currentIdx, anchor: .center) }
-                            }
-                            ForEach(Array(stride(from: 0, to: chapters.count, by: 100)), id: \.self) { n in
-                                Button("\(n+1)–\(min(chapters.count,n+100))") {
-                                    query = ""
-                                    visibleCount = min(chapters.count,max(visibleCount,n+100))
-                                    DispatchQueue.main.async { proxy.scrollTo(n, anchor: .top) }
-                                }
-                            }
-                        }
+                        Button("定位") { locate(proxy) }
                     }
                 }
-                .onChange(of: query) { _, text in
-                    if text.isEmpty { proxy.scrollTo(currentIdx, anchor: .center) }
-                }
-                .onAppear {
-                    if currentIdx >= visibleCount {
-                        visibleCount = min(chapters.count, currentIdx + Self.pageSize)
-                    }
-                    guard chapters.indices.contains(currentIdx) else { return }
-                    DispatchQueue.main.async {
-                        withAnimation(.easeOut(duration: 0.2)) {
-                            proxy.scrollTo(currentIdx, anchor: .center)
-                        }
-                    }
-                }
+                .onAppear { locate(proxy) }
             }
-            .searchable(text: $query, prompt: "输入章号或章节名")
             .navigationTitle("章节列表")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

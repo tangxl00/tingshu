@@ -64,7 +64,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final histories = store.histories;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('历史'),
+        title: const Text('听书历史'),
         actions: [
           TextButton(
             onPressed: histories.isEmpty ? null : () => _confirmClear(store),

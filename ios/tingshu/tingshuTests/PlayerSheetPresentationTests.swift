@@ -13,7 +13,7 @@ import XCTest
 /// 不硬凑 UI 层测试（多 sheet 冲突本身就是静态审查发现不了的运行时行为）。
 final class PlayerSheetPresentationTests: XCTestCase {
 
-    /// switch 映射槽位——编译器保证穷尽，测试锁定四 case 各占唯一槽位。
+    /// switch 映射槽位——编译器保证穷尽，测试锁定五 case 各占唯一槽位。
     /// PlayerSheet 已重构为 PlayerScreen 的嵌套类型，测试统一以全限定名引用。
     private func slot(_ s: PlayerScreen.PlayerSheet) -> Int {
         switch s {
@@ -21,6 +21,7 @@ final class PlayerSheetPresentationTests: XCTestCase {
         case .chapters: 2
         case .sleepTimer: 3
         case .editions: 4
+        case .settings: 5
         }
     }
 
@@ -46,14 +47,15 @@ final class PlayerSheetPresentationTests: XCTestCase {
         XCTAssertEqual(PlayerScreen.PlayerSheet.chapters.id, .chapters)
         XCTAssertEqual(PlayerScreen.PlayerSheet.sleepTimer.id, .sleepTimer)
         XCTAssertEqual(PlayerScreen.PlayerSheet.editions.id, .editions)
+        XCTAssertEqual(PlayerScreen.PlayerSheet.settings.id, .settings)
     }
 
     func testPlayerSheetIdsAreMutuallyDistinct() {
         // 各 case 的 id 互异——sheet(item:) 靠 id 变化触发新呈现，
         // 若两个 case 的 id 相同则从 A 切到 B 不会重新呈现（这正是本次修复要杜绝的）
-        let all: [PlayerScreen.PlayerSheet] = [.speed, .chapters, .sleepTimer, .editions]
-        XCTAssertEqual(Set(all.map { "\($0.id)" }).count, 4, "四个弹窗 case 的 id 必须互异")
-        XCTAssertEqual(all.map(slot), [1, 2, 3, 4], "四 case 各占唯一 switch 槽位，不新增不遗漏")
+        let all: [PlayerScreen.PlayerSheet] = [.speed, .chapters, .sleepTimer, .editions, .settings]
+        XCTAssertEqual(Set(all.map { "\($0.id)" }).count, 5, "五个弹窗 case 的 id 必须互异")
+        XCTAssertEqual(all.map(slot), [1, 2, 3, 4, 5], "五 case 各占唯一 switch 槽位，不新增不遗漏")
     }
 
     // MARK: - Equatable 契约（activeSheet 状态切换依赖）

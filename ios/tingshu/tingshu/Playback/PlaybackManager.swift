@@ -2675,17 +2675,15 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         resolveLock.unlock()
     }
 
-    /// 播放中预缓存后续 5 章：先解析直链（markPaid:false 静默跳过付费章），
-    /// 再用现有 proxySession 把整章音频下载到本地缓存。切章时命中本地文件，
-    /// 直接绕过占位 URI、签名直链解析与 CDN 首包等待。
-    func cacheUpdate(_ album: Album, chapter: Chapter, wifiOnly: Bool) async {
+    /// 启动追更只预取可用的免费章节，不影响播放状态。
+    func cacheUpdate(_ album: Album, chapter: Chapter) async {
         let key = PlayUri.build(src: album.source, albumId: album.albumId, chapterIdx: chapter.index)
         guard ChapterAudioCache.shared.cachedFileURL(forKey: key) == nil,
               let repository = playbackRepository,
               let candidates = try? await repository.getPlayUrlCandidates(src: album.source, albumId: album.albumId, chapterIdx: chapter.index, detailPath: album.detailPath, markPaid: false),
               let first = candidates.first, let url = URL(string: first) else { return }
         var request = URLRequest(url: url)
-        request.allowsCellularAccess = !wifiOnly
+        request.allowsCellularAccess = true
         Self.applyBiliCdnHeaders(to: &request, url: url)
         _ = await ChapterAudioCache.shared.prefetch(key: key, request: request, session: proxySession)
     }
