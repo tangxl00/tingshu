@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tingyou/ios_style/discover_screen.dart';
 import 'package:tingyou/ios_style/hot_screen.dart';
+import 'package:tingyou/ios_style/mine_screen.dart';
+import 'package:tingyou/ios_style/history_screen.dart';
 import 'package:tingyou/ios_style/widgets.dart';
 import 'package:tingyou/ios_style/chapter_picker.dart';
 import 'package:tingyou/ios_style/library_sync.dart';
@@ -215,15 +217,32 @@ void main() {
     await t.pumpAndSettle();
     expect(selected, 401);
   });
-  testWidgets('书架历史宫格保留续听进度', (t) async {
+  testWidgets('我的常用按顺序打开历史，取消清空保留进度', (t) async {
     await store.upsertHistory(h);
-    await t.pumpWidget(view(ShelfScreen(onOpenPlayer: () {})));
+    await t.pumpWidget(view(MineScreen(onOpenPlayer: () {})));
     await t.pumpAndSettle();
-    await t.tap(find.text('历史 (1)'));
+    expect(find.byType(BookGrid), findsNothing);
+    expect(find.text('备份与同步'), findsNothing);
+    final labels = ['常用', '播放器设置', '历史', '启动页面'];
+    for (var i = 1; i < labels.length; i++) {
+      expect(t.getCenter(find.text(labels[i])).dy,
+          greaterThan(t.getCenter(find.text(labels[i - 1])).dy));
+    }
+    await t.tap(find.text('历史'));
     await t.pumpAndSettle();
+    expect(find.byType(HistoryScreen), findsOneWidget);
     expect(find.byType(BookGrid), findsOneWidget);
     expect(find.text('甲卷'), findsOneWidget);
     expect(find.textContaining('开篇'), findsOneWidget);
+    await t.tap(find.text('清空'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('取消'));
+    await t.pumpAndSettle();
+    expect(store.historyFor(a.key)?.positionMs, h.positionMs);
+    expect(find.text('甲卷'), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.text('启动页面'), findsOneWidget);
   });
   testWidgets('不同音源同排显示，窄屏三列可点击', (t) async {
     t.view.physicalSize = const Size(360, 640);
@@ -297,29 +316,43 @@ void main() {
     }
     expect(router.categories, ['hot', 'new', 'hot', 'serial']);
   });
-  testWidgets('书架可直接进入管理，切换分段时退出选择', (t) async {
+  testWidgets('书架直达收藏，隐藏顶部筛选、排序、历史和外部导入', (t) async {
     await store.addFavorite(a);
     await store.addFavorite(b);
-    await t.pumpWidget(view(ShelfScreen(onOpenPlayer: () {})));
+    await store.upsertHistory(h);
+    await t.pumpWidget(view(const ShelfScreen()));
     await t.pumpAndSettle();
-    expect(find.text('全部'), findsOneWidget);
-    expect(find.text('添加时间'), findsOneWidget);
+    expect(find.byType(BookGrid), findsOneWidget);
+    expect(find.byType(BookSegments), findsNothing);
+    for (final label in ['全部', '最近收听', '添加时间', '历史', '收藏 (2)', '历史 (1)']) {
+      expect(find.text(label), findsNothing);
+    }
+    expect(find.byIcon(Icons.add), findsNothing);
     await t.tap(find.text('管理'));
     await t.pumpAndSettle();
     await t.tap(find.text('甲卷'));
     await t.pumpAndSettle();
     expect(find.text('已选 1 本'), findsOneWidget);
-    await t.tap(find.text('历史 (0)'));
+    await t.tap(find.byTooltip('取消选择'));
     await t.pumpAndSettle();
     expect(find.text('已选 1 本'), findsNothing);
-    await t.tap(find.text('收藏 (2)'));
+    await t.tap(find.byTooltip('更多'));
     await t.pumpAndSettle();
-    await t.tap(find.text('全部'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('追更'));
+    for (final label in ['本地导入', '在线导入', '外部导入', '导入书籍']) {
+      expect(find.text(label), findsNothing);
+    }
+    await t.tap(find.text('收藏追更'));
     await t.pumpAndSettle();
     expect(find.text('检查更新'), findsOneWidget);
     expect(find.text('甲卷'), findsNothing);
+    await t.tap(find.byTooltip('更多'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('分组与筛选'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('全部'));
+    await t.pumpAndSettle();
+    expect(find.text('甲卷'), findsOneWidget);
+    expect(find.text('全部'), findsNothing);
   });
   testWidgets('大字号两列书籍卡片保留方形封面且不溢出', (t) async {
     t.view.physicalSize = const Size(320, 640);
@@ -332,7 +365,7 @@ void main() {
         child: BookGrid(
           itemCount: 3,
           itemBuilder: (_, index) => BookTile(
-            album: AppAlbum(source: 'bili', albumId: index, title: '长书名展示测试第${index}卷'),
+            album: AppAlbum(source: 'bili', albumId: index, title: '长书名展示测试第$index卷'),
             detail: '主播名称 · 120集',
             onTap: () {},
           ),
@@ -348,7 +381,7 @@ void main() {
   testWidgets('批量移动收藏到自定义分组', (t) async {
     await store.addFavorite(a);
     await store.addFavorite(b);
-    await t.pumpWidget(view(ShelfScreen(onOpenPlayer: () {})));
+    await t.pumpWidget(view(const ShelfScreen()));
     await t.pumpAndSettle();
     await t.longPress(find.text('甲卷'));
     await t.pumpAndSettle();

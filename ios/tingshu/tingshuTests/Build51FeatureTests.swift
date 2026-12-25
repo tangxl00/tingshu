@@ -14,9 +14,10 @@ final class Build51FeatureTests: XCTestCase {
         let shelf = try Self.source("tingshu/UI/Shelf/ShelfScreen.swift")
         XCTAssertTrue(shelf.contains("repo.deleteFavorite(src: f.src"),
                       "滑删收藏必须经 AlbumRepository 本地删库出口")
-        XCTAssertTrue(shelf.contains("repo.deleteHistory(src: h.src"),
+        let history = try Self.source("tingshu/UI/Mine/HistoryScreen.swift")
+        XCTAssertTrue(history.contains("repo.deleteHistory(src: h.src"),
                       "滑删历史必须经 AlbumRepository 本地删库出口")
-        XCTAssertTrue(shelf.contains("await repo.clearAllHistories()"),
+        XCTAssertTrue(history.contains("await repo.clearAllHistories()"),
                       "清空历史必须经 AlbumRepository 本地删库出口")
     }
 

@@ -228,12 +228,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       body: IndexedStack(
         index: _tab,
         children: [
-          ShelfScreen(onOpenPlayer: _openPlayer),
+          const ShelfScreen(),
           const DiscoverScreen(),
           const HotScreen(),
-          MineScreen(
-            onOpenShelf: () => setState(() => _tab = 0),
-          ),
+          MineScreen(onOpenPlayer: _openPlayer),
         ],
       ),
       bottomNavigationBar: Column(

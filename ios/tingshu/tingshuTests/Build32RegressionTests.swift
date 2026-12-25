@@ -131,7 +131,7 @@ final class Build32RegressionTests: XCTestCase {
                        "「+」Menu 的 B站导入项应已删除")
         // build 48 · 需求 3：导入 tab + 导入内容卡片 + 空态页一并移除
         XCTAssertFalse(code.contains("importedContent"),
-                       "导入 tab 的内容卡片视图必须已删除（build 48 需求 3：书架只保留收藏/历史两 tab）")
+                       "导入 tab 的内容卡片视图必须已删除")
         XCTAssertFalse(code.contains("暂无导入书籍"),
                        "导入空态页文案必须已删除（build 48 需求 3）")
         XCTAssertFalse(code.contains("ImportedBookRow"),
@@ -140,9 +140,11 @@ final class Build32RegressionTests: XCTestCase {
                        "导入网格项视图必须已删除（build 48 需求 3）")
         XCTAssertFalse(code.contains("selectedTab == 2"),
                        "不得残留第三 tab 分支（导入 tab 已删）")
-        // 边界：收藏 / 历史两 tab 必须保留
-        XCTAssertTrue(code.contains("favoritesContent"), "收藏 tab 内容必须保留")
-        XCTAssertTrue(code.contains("historyContent"), "历史 tab 内容必须保留")
+        XCTAssertTrue(code.contains("favoritesContent"), "直接展示收藏")
+        XCTAssertFalse(code.contains("historyContent"), "历史入口已迁往我的")
+        XCTAssertFalse(code.contains("selectedTab"))
+        XCTAssertFalse(code.contains("fileImporter"))
+        XCTAssertFalse(code.contains("OnlineImportSheet"))
     }
 
     // MARK: - 辅助

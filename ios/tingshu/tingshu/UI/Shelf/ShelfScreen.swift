@@ -1,30 +1,12 @@
 import SwiftUI
 import SwiftData
 import Network
-import UniformTypeIdentifiers
 
 struct ShelfScreen: View {
     @Query(sort: \FavoriteModel.createdAt, order: .reverse) private var favorites: [FavoriteModel]
     @Query(sort: \HistoryModel.updatedAt, order: .reverse) private var histories: [HistoryModel]
-    @State private var selectedTab = 0
-    @State private var showClearConfirm = false
-    @State private var showOnlineImport = false
-    @State private var showNetDiskInfo = false
-    @State private var onlineText = ""
-    @State private var showDocumentPicker = false
-    @State private var importMessage: String?
-    @State private var showImportMessage = false
-    /// build 48 · 需求 3：删除书架「导入」tab 及其空态页——importedContent /
-    /// ImportedBookRow / ImportedBookGridItem / albumFromImported /
-    /// openImportedAlbum / deleteImportedBooks / importedBooks @Query /
-    /// navToAlbum 导航挂载随 tab 一并移除（ImportedBookModel 数据层保留，
-    /// 外部导入 Menu 入口保留——见交付说明的边界备注）。
     @Environment(\.appContainer) private var container
     @Environment(\.modelContext) private var modelContext
-
-    let onOpenPlayer: () -> Void
-    @State private var unavailable = false
-    @State private var resumeRequest = UUID()
 
     @State private var managing = false
     @State private var selectedBooks = Set<String>()
@@ -82,59 +64,25 @@ struct ShelfScreen: View {
         if !selectedBooks.insert(key).inserted { selectedBooks.remove(key) }
     }
 
-    private func menuLabel(_ name: String) -> some View {
-        HStack(spacing: 5) {
-            Text(name).lineLimit(1)
-            Image(systemName: "chevron.down").font(.caption2)
-        }
-        .font(.subheadline.weight(.medium))
-        .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 9))
+    private var groups: [String] {
+        Set(favorites.compactMap { settings.string(forKey: "group_" + $0.toAlbum().listeningKey) }
+            .filter { !$0.isEmpty }).sorted()
     }
 
-    private var shelfControls: some View {
-        let groups = Set(favorites.compactMap { settings.string(forKey: "group_" + $0.toAlbum().listeningKey) }.filter { !$0.isEmpty })
-        return HStack(spacing: 8) {
-            if managing {
-                Text("已选 \(selectedBooks.count) 本").foregroundStyle(.secondary)
-                Spacer()
-                Menu("管理") {
-                    Button("新建分组") { groupName = ""; groupDialog = true }
-                    ForEach(groups.sorted(), id: \.self) { name in Button(name) { organize("group", name) } }
-                    Button("移出分组") { organize("group", "") }
-                    Button("置顶") { organize("pin", true) }
-                    Button("取消置顶") { organize("pin", false) }
-                    Button("移除收藏", role: .destructive) {
-                        let books = visibleBooks
-                        let indices = books.indices.filter { selectedBooks.contains(books[$0].toAlbum().listeningKey) }
-                        finishManaging()
-                        deleteFavorites(at: IndexSet(indices))
-                    }
-                }.disabled(selectedBooks.isEmpty)
-                Button("取消选择") { finishManaging() }
-            } else {
-                Menu {
-                    ForEach(["全部", "待听", "在听", "已听完", "隐藏已听完", "追更"], id: \.self) { name in
-                        Button(name) { filter = name; groupFilter = "" }
-                    }
-                    ForEach(groups.sorted(), id: \.self) { name in Button(name) { groupFilter = name } }
-                } label: { menuLabel(groupFilter.isEmpty ? filter : groupFilter) }
-                Menu {
-                    ForEach(["添加时间", "最近收听", "书名"], id: \.self) { name in Button(name) { sort = name } }
-                } label: { menuLabel(sort).foregroundStyle(.secondary) }
-                Spacer(minLength: 0)
-                Button("管理") { managing = true }.disabled(favorites.isEmpty)
+    private var managementActions: some View {
+        Menu("管理") {
+            Button("新建分组") { groupName = ""; groupDialog = true }
+            ForEach(groups, id: \.self) { name in Button(name) { organize("group", name) } }
+            Button("移出分组") { organize("group", "") }
+            Button("置顶") { organize("pin", true) }
+            Button("取消置顶") { organize("pin", false) }
+            Button("移除收藏", role: .destructive) {
+                let books = visibleBooks
+                let indices = books.indices.filter { selectedBooks.contains(books[$0].toAlbum().listeningKey) }
+                finishManaging()
+                deleteFavorites(at: IndexSet(indices))
             }
-        }
-        .font(.subheadline)
-        .frame(minHeight: 44)
-        .padding(.horizontal).padding(.bottom, 6)
-        .alert("新建分组", isPresented: $groupDialog) {
-            TextField("分组名称", text: $groupName)
-            Button("移入") { organize("group", String(groupName.trimmingCharacters(in: .whitespaces).prefix(16))) }
-                .disabled(groupName.trimmingCharacters(in: .whitespaces).isEmpty)
-            Button("取消", role: .cancel) {}
-        }
+        }.disabled(selectedBooks.isEmpty)
     }
 
     @ViewBuilder
@@ -168,16 +116,34 @@ struct ShelfScreen: View {
         }
     }
 
-    private var importMenu: some View {
-        Menu {
-            Button { showDocumentPicker = true } label: { Label("本地导入", systemImage: "folder") }
-            Button { showOnlineImport = true } label: { Label("网页导入", systemImage: "link") }
-            Button { showNetDiskInfo = true } label: { Label("网盘解析", systemImage: "cloud") }
-        } label: { Label("导入书籍", systemImage: "plus") }
-    }
-
     private var moreMenu: some View {
         Menu {
+            Menu("分组与筛选") {
+                ForEach(["全部", "待听", "在听", "已听完", "隐藏已听完", "追更"], id: \.self) { name in
+                    Button {
+                        filter = name
+                        groupFilter = ""
+                    } label: {
+                        if groupFilter.isEmpty && filter == name { Label(name, systemImage: "checkmark") }
+                        else { Text(name) }
+                    }
+                }
+                if !groups.isEmpty {
+                    Section("我的分组") {
+                        ForEach(groups, id: \.self) { name in
+                            Button { groupFilter = name } label: {
+                                if groupFilter == name { Label(name, systemImage: "checkmark") }
+                                else { Text(name) }
+                            }
+                        }
+                    }
+                }
+            }
+            Menu("排序") {
+                Picker("排序", selection: $sort) {
+                    ForEach(["添加时间", "最近收听", "书名"], id: \.self) { name in Text(name).tag(name) }
+                }
+            }
             Section("收藏追更") {
                 Button(checking ? "检查中…" : "检查更新") { Task { await checkBooks() } }.disabled(checking)
                 Toggle("启动时自动检查", isOn: $autoUpdates)
@@ -231,88 +197,45 @@ struct ShelfScreen: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("书架", selection: $selectedTab) {
-                    Text("收藏 (\(favorites.count))").tag(0)
-                    Text("历史 (\(histories.count))").tag(1)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal).padding(.vertical, 8)
-                .onChange(of: selectedTab) { _, _ in finishManaging() }
-
-                // Content（build 48 · 需求 3：导入 tab 已删，仅剩收藏/历史两分支）
-                if selectedTab == 0 {
-                    shelfControls
-                    if !updateText.isEmpty { Text(updateText).font(.caption).foregroundStyle(.secondary) }
-                    if !removed.isEmpty {
-                        Button("已移除收藏，点击撤销") {
-                            let restore = removed
-                            removed = []
-                            Task { for book in restore { await container?.albumRepository.addFavorite(album:book) } }
-                        }
+                if !updateText.isEmpty { Text(updateText).font(.caption).foregroundStyle(.secondary) }
+                if !removed.isEmpty {
+                    Button("已移除收藏，点击撤销") {
+                        let restore = removed
+                        removed = []
+                        Task { for book in restore { await container?.albumRepository.addFavorite(album: book) } }
                     }
-                    favoritesContent
-                } else {
-                    historyContent
+                    .padding(.bottom, 6)
                 }
+                favoritesContent
             }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Text("书架").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Text(managing ? "已选 \(selectedBooks.count) 本" : "书架")
+                        .font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    importMenu
-                    moreMenu
+                    if managing {
+                        managementActions
+                        Button("取消") { finishManaging() }
+                    } else {
+                        Button("管理") { managing = true }.disabled(favorites.isEmpty)
+                        moreMenu
+                    }
                 }
             }
             .task {
-                if autoUpdates && !favorites.isEmpty && Date().timeIntervalSince1970-settings.double(forKey:"checked_at") > 21600 { await checkBooks() }
-            }
-            .alert("清空播放历史", isPresented: $showClearConfirm) {
-                Button("清空", role: .destructive) { clearAllHistory() }
-                Button("取消", role: .cancel) { }
-            } message: {
-                Text("将删除全部 \(histories.count) 条播放记录，且无法恢复。确定吗？")
-            }
-            .sheet(isPresented: $showOnlineImport) {
-                OnlineImportSheet(
-                    text: $onlineText,
-                    onConfirm: {
-                        parseOnlineImport(onlineText)
-                        showOnlineImport = false
-                    },
-                    onDismiss: { showOnlineImport = false }
-                )
-            }
-            .alert("网盘解析暂不可用", isPresented: $showNetDiskInfo) {
-                Button("知道了") { }
-            } message: {
-                Text("百度、夸克、阿里等网盘的音频分享链接解析需登录态或开放平台凭据，App 端在未提供凭据前无法稳定获取直链；为避免引入 trust-all 等安全风险，本版本暂不提供该入口的实功能。")
-            }
-            .alert("导入", isPresented: $showImportMessage) {
-                Button("知道了") { importMessage = nil }
-            } message: {
-                Text(importMessage ?? "")
-            }
-            .fileImporter(
-                isPresented: $showDocumentPicker,
-                allowedContentTypes: [UTType.audio, UTType.mpeg4Audio, UTType.mp3],
-                allowsMultipleSelection: true
-            ) { result in
-                switch result {
-                case .success(let urls):
-                    processLocalImport(urls: urls)
-                case .failure(let error):
-                    importMessage = "选择文件失败: \(error.localizedDescription)"
-                    showImportMessage = true
+                if autoUpdates && !favorites.isEmpty && Date().timeIntervalSince1970 - settings.double(forKey: "checked_at") > 21600 {
+                    await checkBooks()
                 }
             }
-            // build 48 · 需求 3：navigationDestination(navToAlbum) 挂载随导入 tab
-            // 一并移除——openImportedAlbum 导入页跳转链已无调用者。
-        }
-        .alert("原章节已变更，请从目录重新选择", isPresented: $unavailable) {
-            Button("知道了") {}
+            .alert("新建分组", isPresented: $groupDialog) {
+                TextField("分组名称", text: $groupName)
+                Button("移入") { organize("group", String(groupName.trimmingCharacters(in: .whitespaces).prefix(16))) }
+                    .disabled(groupName.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button("取消", role: .cancel) {}
+            }
         }
     }
 
@@ -332,104 +255,11 @@ struct ShelfScreen: View {
             ScrollView {
                 BookGrid {
                     ForEach(books) { f in cell(f) }
-                }.padding(.horizontal).padding(.bottom, 84)
+                }.padding(.horizontal).padding(.top, 8).padding(.bottom, 84)
             }
         }
     }
 
-    @ViewBuilder
-    private var historyContent: some View {
-        if histories.isEmpty {
-            ContentUnavailableView("暂无播放历史", systemImage: "clock", description: Text("开始收听吧"))
-        } else {
-            HStack {
-                Spacer()
-                Button(action: { showClearConfirm = true }) {
-                    Image(systemName: "trash")
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.trailing)
-            }
-            ScrollView {
-                BookGrid {
-                    ForEach(histories) { h in
-                        Button { resumeHistory(h) } label: { HistoryGridItem(history: h) }
-                            .contextMenu {
-                                Button("移除历史", role: .destructive) {
-                                    if let index = histories.firstIndex(where: { $0.id == h.id }) {
-                                        deleteHistories(at: IndexSet(integer: index))
-                                    }
-                                }
-                            }
-                    }
-                }.padding(.horizontal).padding(.bottom, 84)
-            }
-        }
-    }
-
-    // build 48 · 需求 3：原「P0-4 导入书籍列表」（importedContent，含
-    // 「暂无导入书籍」空态）随「导入」tab 一并删除；albumFromImported /
-    // deleteImportedBooks 仅被其引用，同批移除。ImportedBookModel 数据层
-    // 与外部导入 Menu 入口保留（本地导入/网页导入的写入链不受影响）。
-
-    /// build 20 必修 2：书架恢复播放重建完整章节队列。
-    /// 旧实现传 chapters: [chapter] 单章数组，恢复后上/下一章失效（播放队列只有一章）。
-    /// 现改为：用历史里的 src/albumId/detailPath 拉取完整章节列表后入队；
-    /// 拉取失败降级为旧的单章行为并打日志（不打断恢复）。
-    private func resumeHistory(_ h: HistoryModel) {
-        let request = UUID()
-        resumeRequest = request
-        let album = Album(
-            albumId: h.albumId, title: h.albumTitle, author: nil, teller: nil,
-            coverUrl: h.coverUrl, intro: nil, category: nil, categoryId: nil,
-            type: nil, typeId: nil, status: nil, chapterCount: nil,
-            updatedAt: nil, playCount: nil, available: true,
-            source: h.src, detailPath: h.detailPath
-        )
-        let router = container?.sourceRouter
-        let planner = HistoryResumePlanner(fetchChapters: { src, albumId, detailPath in
-            guard let router else { throw HistoryResumePlanner.FetchUnavailableError() }
-            return try await router.chapters(src: src, albumId: albumId, detailPath: detailPath)
-        })
-        Task { @MainActor in
-            let outcome = await planner.plan(
-                src: h.src, albumId: h.albumId, detailPath: h.detailPath,
-                chapterIdx: h.chapterIdx, chapterTitle: h.chapterTitle
-            )
-            guard request == resumeRequest else { return }
-            switch outcome {
-            // build 54 · 需求 b / c（1 基源早一章缺陷修复）：
-            // `HistoryResumePlanner.locate` 输出的是**数组位置（0 基）**，而旧实现传
-            // `startIdx:` 会按「章 index 值」再匹配一次——1 基源（tingyou / 听友FM）
-            // 上位置 k-1 命中章号 k-1，恢复稳定早一章（跨端续播在主力源上不可用）。
-            // 现走 `startArrayPosition:` 直接按位置装载，不做二次猜测。
-            case .fullQueue(let chapters, _):
-                guard let startIdx = ListeningLibrary.verifiedPosition(in: chapters, index: h.chapterIdx, title: h.chapterTitle) else {
-                    unavailable = true
-                    return
-                }
-                container?.playbackManager.playQueue(
-                    album: album, chapters: chapters,
-                    startArrayPosition: startIdx, startPosMs: ListeningLibrary.resume(h.positionMs, since: h.updatedAt)
-                )
-            case .singleChapter(let chapter):
-                let key = PlayUri.build(src: h.src, albumId: h.albumId, chapterIdx: h.chapterIdx)
-                guard ChapterAudioCache.shared.cachedFileURL(forKey: key) != nil else {
-                    unavailable = true
-                    return
-                }
-                container?.playbackManager.playQueue(
-                    album: album, chapters: [chapter],
-                    startArrayPosition: 0, startPosMs: ListeningLibrary.resume(h.positionMs, since: h.updatedAt)
-                )
-            }
-            onOpenPlayer()
-        }
-    }
-
-    /// build 51 · P0-2（质检 NO-GO 必修）：三条删除路径原为直写 SwiftData，
-    /// 现统一经 AlbumRepository 出口做本地删库（统一出口便于落库失败统一打印、
-    /// 避免 UI 各自直写散落）。
     private func deleteFavorites(at offsets: IndexSet) {
         let list = visibleBooks
         let targets = offsets.compactMap { list.indices.contains($0) ? list[$0] : nil }
@@ -447,139 +277,6 @@ struct ShelfScreen: View {
         }
     }
 
-    private func deleteHistories(at offsets: IndexSet) {
-        for idx in offsets where histories.indices.contains(idx) {
-            ListeningLibrary.shared.clear(histories[idx].toAlbum().listeningKey)
-        }
-        let targets = offsets.compactMap { histories.indices.contains($0) ? histories[$0] : nil }
-        guard let repo = container?.albumRepository else {
-            for idx in offsets where histories.indices.contains(idx) { modelContext.delete(histories[idx]) }
-            do { try modelContext.save() } catch { print("deleteHistories save failed: \(error)") }
-            return
-        }
-        Task {
-            for h in targets {
-                await repo.deleteHistory(src: h.src, albumId: h.albumId, detailPath: h.detailPath)
-            }
-        }
-    }
-
-    private func clearAllHistory() {
-        ListeningLibrary.shared.clear()
-        guard let repo = container?.albumRepository else {
-            for h in histories { modelContext.delete(h) }
-            do { try modelContext.save() } catch { print("clearAllHistory save failed: \(error)") }
-            return
-        }
-        Task {
-            // 清空 = 经统一仓储出口逐条删库
-            _ = await repo.clearAllHistories()
-        }
-    }
-
-    // MARK: - Local Import
-    private func processLocalImport(urls: [URL]) {
-        guard !urls.isEmpty else { return }
-        let names = urls.map { $0.lastPathComponent }
-        let sorted = names.enumerated().sorted {
-            ImportOrganizer.naturalCompare($0.element, $1.element) < 0
-        }
-        let sortedNames = sorted.map { $0.element }
-        let sortedUrls = sorted.map { urls[$0.offset] }
-        let title = ImportOrganizer.suggestBookTitle(sortedNames)
-        let links = sortedNames.enumerated().map { (idx, name) in
-            ImportOrganizer.ImportLink(url: sortedUrls[idx].absoluteString, title: ImportOrganizer.chapterTitle(name))
-        }
-        Task {
-            do {
-                let _ = try await container?.importService.importLinks(
-                    title: title,
-                    links: links.map { ($0.url, $0.title) }
-                )
-                importMessage = "已导入《\(title)》（\(links.count) 集）"
-                showImportMessage = true
-            } catch {
-                importMessage = "导入失败: \(error.localizedDescription)"
-                showImportMessage = true
-            }
-        }
-    }
-
-    // MARK: - Online Import
-    private func parseOnlineImport(_ text: String) {
-        let result = ImportOrganizer.parseDirectLinks(text)
-        if let bad = result.badLines, !bad.isEmpty {
-            importMessage = "已拒绝非 https 链接：\(bad.prefix(2).joined(separator: "；"))"
-            showImportMessage = true
-            return
-        }
-        guard let links = result.links, !links.isEmpty else {
-            importMessage = "未解析到有效链接"
-            showImportMessage = true
-            return
-        }
-        let title = ImportOrganizer.suggestBookTitle(links.map { $0.title ?? $0.url })
-        Task {
-            do {
-                let _ = try await container?.importService.importLinks(
-                    title: title,
-                    links: links.map { ($0.url, $0.title) }
-                )
-                importMessage = "已导入《\(title)》（\(links.count) 条链接）"
-                showImportMessage = true
-            } catch {
-                importMessage = "导入失败: \(error.localizedDescription)"
-                showImportMessage = true
-            }
-        }
-    }
-}
-
-// MARK: - Import Sheet
-
-struct OnlineImportSheet: View {
-    @Binding var text: String
-    let onConfirm: () -> Void
-    let onDismiss: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Text("一行一条 https 直链（可多行）。也支持一条 .m3u / .m3u8 播放列表链接。仅接受 https（App 禁明文流量）；不支持网盘分享页。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TextEditor(text: $text)
-                        .frame(minHeight: 120)
-                }
-            }
-            .navigationTitle("在线导入")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消", action: onDismiss)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("解析", action: onConfirm)
-                        .disabled(text.isEmpty)
-                }
-            }
-        }
-    }
-}
-
-struct HistoryGridItem: View {
-    let history: HistoryModel
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Color.clear.aspectRatio(1, contentMode: .fit).overlay {
-                GeometryReader { geo in CoverImage(url: history.coverUrl, size: geo.size.width, source: history.src) }
-            }
-            Text(history.albumTitle).lineLimit(2).font(.subheadline.weight(.semibold))
-            Text(history.chapterTitle).lineLimit(1).font(.caption).foregroundStyle(.secondary)
-            Text(history.chapterProgressText).lineLimit(1).font(.caption).foregroundStyle(.secondary)
-        }
-    }
 }
 
 private func completedText(_ favorite: FavoriteModel) -> String? {
@@ -611,6 +308,3 @@ struct FavoriteGridItem: View {
         return completedText(favorite) ?? h.chapterProgressText
     }
 }
-
-// build 48 · 需求 3：原「Imported Book Views」（ImportedBookRow /
-// ImportedBookGridItem，仅被导入 tab 的 importedContent 引用）随 tab 一并删除。

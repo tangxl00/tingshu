@@ -113,6 +113,36 @@ class EmptyView extends StatelessWidget {
   }
 }
 
+void showSpeedOptions(BuildContext context) {
+  final pm = context.read<PlaybackManager>();
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (sheet) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * .78),
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(title: Text('播放倍速')),
+            for (final speed in speeds)
+              ListTile(
+                title: Text(speedLabel(speed)),
+                selected: (pm.speed - speed).abs() < .01,
+                trailing: (pm.speed - speed).abs() < .01 ? const Icon(Icons.check) : null,
+                onTap: () {
+                  pm.setSpeed(speed);
+                  Navigator.pop(sheet);
+                },
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class MiniPlayerBar extends StatelessWidget {
   const MiniPlayerBar({super.key, required this.onTap});
 
@@ -152,19 +182,12 @@ class MiniPlayerBar extends StatelessWidget {
                       ),
                       ListTile(
                         title: const Text('倍速'),
-                        subtitle: Wrap(
-                          spacing: 8,
-                          children: [
-                            for (final s in speeds)
-                              ActionChip(
-                                label: Text(speedLabel(s)),
-                                onPressed: () {
-                                  Navigator.pop(c);
-                                  pm.setSpeed(s);
-                                },
-                              ),
-                          ],
-                        ),
+                        leading: const Icon(Icons.speed),
+                        trailing: Text(speedLabel(pm.speed)),
+                        onTap: () {
+                          Navigator.pop(c);
+                          showSpeedOptions(context);
+                        },
                       ),
                       for (final choice in [
                         (SleepMode.chapterEnd, '本章结束'),
@@ -261,7 +284,7 @@ class MiniPlayerBar extends StatelessWidget {
   }
 }
 
-/// 书架和热榜共用全宽分段选择器，四个分榜在窄屏也能同时看见。
+/// 热榜的全宽分段选择器，四个分榜在窄屏也能同时看见。
 class BookSegments extends StatelessWidget {
   const BookSegments({
     super.key,

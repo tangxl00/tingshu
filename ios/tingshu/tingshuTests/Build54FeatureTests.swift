@@ -560,12 +560,12 @@ final class Build54FeatureTests: XCTestCase {
                       + "覆盖用户真实续播位置）")
     }
 
-    /// 书架 / 启动恢复链路必须同样走 `.arrayPosition`（1 基源早一章缺陷的修复点）。
+    /// 历史页 / 启动恢复链路必须同样走 `.arrayPosition`（1 基源早一章缺陷的修复点）。
     func testRestorePathsUseArrayPositionSemantics() throws {
-        let shelf = try Self.source("tingshu/UI/Shelf/ShelfScreen.swift")
+        let history = try Self.source("tingshu/UI/Mine/HistoryScreen.swift")
         let content = try Self.source("tingshu/UI/ContentView.swift")
-        XCTAssertTrue(shelf.contains("startArrayPosition: startIdx"),
-                      "书架恢复必须按 planner 输出的数组位置装载")
+        XCTAssertTrue(history.contains("startArrayPosition: startIdx"),
+                      "历史页恢复必须按 planner 输出的数组位置装载")
         XCTAssertTrue(content.contains("start: .arrayPosition(startIdx)"),
                       "启动恢复必须按 planner 输出的数组位置装载")
         XCTAssertTrue(content.contains("silentWrite: true"),

@@ -6,9 +6,9 @@ final class ListeningUpgradeTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
         for (base, books, lists) in [
-            ("tingshu/UI/", ["Shelf/ShelfScreen.swift", "Discover/DiscoverScreen.swift", "Hot/HotScreen.swift"],
+            ("tingshu/UI/", ["Shelf/ShelfScreen.swift", "Discover/DiscoverScreen.swift", "Hot/HotScreen.swift", "Mine/HistoryScreen.swift"],
              ["Components/SpeedSheet.swift", "Player/ListeningActions.swift", "Mine/MineScreen.swift", "Mine/SourceManageScreen.swift"]),
-            ("../../android_app/lib/ios_style/", ["shelf_screen.dart", "discover_screen.dart", "hot_screen.dart"],
+            ("../../android_app/lib/ios_style/", ["shelf_screen.dart", "discover_screen.dart", "hot_screen.dart", "history_screen.dart"],
              ["chapter_picker.dart", "listening_tools.dart", "mine_screen.dart", "source_manage_screen.dart"])
         ] {
             for file in books + lists {

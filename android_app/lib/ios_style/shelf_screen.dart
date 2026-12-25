@@ -1,27 +1,20 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'album_screen.dart';
-import 'import_organizer.dart';
 import 'models.dart';
-import 'playback_manager.dart';
-
 import 'storage.dart';
 import 'widgets.dart';
 import 'shelf_updates.dart';
 
 class ShelfScreen extends StatefulWidget {
-  const ShelfScreen({super.key, required this.onOpenPlayer});
-
-  final VoidCallback onOpenPlayer;
+  const ShelfScreen({super.key});
 
   @override
   State<ShelfScreen> createState() => _ShelfScreenState();
 }
 
 class _ShelfScreenState extends State<ShelfScreen> {
-  int _tab = 0;
   String? group;
   int sort = 0;
   int state = 0;
@@ -114,149 +107,10 @@ class _ShelfScreenState extends State<ShelfScreen> {
     if (!selected.add(key)) selected.remove(key);
   });
 
-  final TextEditingController _importController = TextEditingController();
-
-  @override
-  void dispose() {
-    _importController.dispose();
-    super.dispose();
-  }
-
   void _openAlbum(AppAlbum album) {
     Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => AlbumScreen(album: album)));
-  }
-
-  Future<void> _resumeHistory(HistoryRecord history) async {
-    try {
-      final ok = await context.read<PlaybackManager>().openHistory(history);
-      if (!mounted) return;
-      if (ok) {
-        widget.onOpenPlayer();
-      } else {
-        _openAlbum(history.toAlbum());
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('恢复播放失败：$e')));
-    }
-  }
-
-  Future<void> _pickLocalFiles() async {
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        allowMultiple: true,
-        type: FileType.audio,
-      );
-      if (!mounted || result == null || result.files.isEmpty) return;
-      final files = result.files
-          .where((f) => f.path != null && f.path!.isNotEmpty)
-          .toList();
-      if (files.isEmpty) return;
-      final names = files.map((f) => f.name).toList();
-      final sorted = names.asMap().entries.toList()
-        ..sort((a, b) => naturalCompare(a.value, b.value));
-      final title = suggestBookTitle(sorted.map((e) => e.value).toList());
-      final links = sorted
-          .map((e) => (uri: files[e.key].path!, title: chapterTitle(e.value)))
-          .toList();
-      await context.read<LocalStore>().importLinks(title, links);
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('已导入《$title》（${links.length} 集）')));
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('导入失败：$e')));
-    }
-  }
-
-  Future<void> _parseOnlineImport() async {
-    final result = parseDirectLinks(_importController.text);
-    if (result.badLines.isNotEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已拒绝非 https 链接：${result.badLines.first}')),
-      );
-      return;
-    }
-    if (result.links.isEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('未解析到有效链接')));
-      return;
-    }
-    final title = suggestBookTitle(
-      result.links.map((l) => l.title ?? l.url).toList(),
-    );
-    await context.read<LocalStore>().importLinks(
-      title,
-      result.links
-          .map((l) => (uri: l.url, title: l.title ?? chapterTitle(l.url)))
-          .toList(),
-    );
-    _importController.clear();
-    if (!mounted) return;
-    Navigator.of(context).pop();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('已导入《$title》（${result.links.length} 条）')),
-    );
-  }
-
-  void _showOnlineImport() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          top: 16,
-          bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 16,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('在线导入', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            const Text(
-              '一行一条 https 直链（可多行）。也支持一条 .m3u8 播放列表链接。仅接受 https；不支持网盘分享页。',
-              style: TextStyle(fontSize: 12),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _importController,
-              maxLines: 6,
-              decoration: const InputDecoration(
-                hintText: 'https://example.com/01.mp3',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.of(sheetContext).pop(),
-                  child: const Text('取消'),
-                ),
-                FilledButton(
-                  onPressed: _parseOnlineImport,
-                  child: const Text('解析'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   void _showImportedBooks() {
@@ -269,10 +123,10 @@ class _ShelfScreenState extends State<ShelfScreen> {
           height: MediaQuery.of(sheetContext).size.height * 0.65,
           child: Column(
             children: [
-              const ListTile(title: Text('导入书籍')),
+              const ListTile(title: Text('本地书籍')),
               Expanded(
                 child: sheetContext.watch<LocalStore>().importedBooks.isEmpty
-                    ? const EmptyView(icon: Icons.folder_open, title: '暂无导入书籍')
+                    ? const EmptyView(icon: Icons.folder_open, title: '暂无本地书籍')
                     : BookGrid(
                         itemCount: store.importedBooks.length,
                         itemBuilder: (_, i) {
@@ -308,35 +162,11 @@ class _ShelfScreenState extends State<ShelfScreen> {
         title: Text(managing ? '已选 ${selected.length} 本' : '书架'),
         actions: [
           if (!managing) ...[
-            IconButton(
-              tooltip: '导入书籍',
-              onPressed: () => showModalBottomSheet(
-                context: context,
-                builder: (ctx) => SafeArea(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ListTile(
-                        title: const Text('本地导入'),
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          _pickLocalFiles();
-                        },
-                      ),
-                      ListTile(
-                        title: const Text('在线导入'),
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          _showOnlineImport();
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              icon: const Icon(Icons.add),
+            TextButton(
+              onPressed: store.favorites.isEmpty ? null : () => setState(() => managing = true),
+              child: const Text('管理'),
             ),
-            _moreMenu(),
+            _moreMenu(store),
           ] else ...[
             TextButton(
               onPressed: selected.isEmpty ? null : () => _organize(store),
@@ -352,129 +182,86 @@ class _ShelfScreenState extends State<ShelfScreen> {
       ),
       body: Column(
         children: [
-          BookSegments(
-            labels: ['收藏 (${store.favorites.length})', '历史 (${store.histories.length})'],
-            selected: _tab,
-            onChanged: (tab) => setState(() {
-              _tab = tab;
-              _finishManaging();
-            }),
-          ),
-          if (_tab == 0 && !managing) _controls(store),
           if (store.favorites.isNotEmpty)
             Offstage(
-              offstage: _tab != 0 || state != 4 || group != null || managing,
+              offstage: state != 4 || group != null || managing,
               child: const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16),
                 child: ShelfUpdates(),
               ),
             ),
-          Expanded(child: _tab == 0 ? _favorites(store) : _histories(store)),
+          Expanded(child: _favorites(store)),
         ],
       ),
     );
   }
 
-  Widget _menuLabel(String text, {bool accent = false}) {
-    final colors = Theme.of(context).colorScheme;
-    final color = accent ? colors.primary : colors.onSurfaceVariant;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: accent ? colors.primary.withValues(alpha: .1) : colors.surfaceContainer,
-        borderRadius: BorderRadius.circular(9),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: color, fontWeight: FontWeight.w600))),
-          const SizedBox(width: 4),
-          Icon(Icons.keyboard_arrow_down, size: 16, color: color),
-        ],
-      ),
-    );
-  }
-
-  Widget _controls(LocalStore store) {
+  Future<void> _chooseView(LocalStore store, {required bool sorting}) async {
     final groups = store.favorites
         .map((f) => store.group(f.key))
         .where((name) => name.isNotEmpty)
         .toSet().toList()..sort();
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        children: [
-          Expanded(
-            child: Row(
-              children: [
-                Flexible(
-                  child: PopupMenuButton<int>(
-                    tooltip: '筛选',
-                    onSelected: (index) => setState(() {
-                      state = index < filters.length ? index : 0;
-                      group = index < filters.length ? null : groups[index - filters.length];
-                    }),
-                    itemBuilder: (_) => [
-                      for (final (index, name) in [...filters, ...groups].indexed)
-                        PopupMenuItem(value: index, child: Text(name)),
-                    ],
-                    child: _menuLabel(group ?? filters[state], accent: true),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: PopupMenuButton<int>(
-                    tooltip: '排序',
-                    initialValue: sort,
-                    onSelected: (value) => setState(() => sort = value),
-                    itemBuilder: (_) => [
-                      for (final (index, name) in sorts.indexed)
-                        PopupMenuItem(value: index, child: Text(name)),
-                    ],
-                    child: _menuLabel(sorts[sort]),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          TextButton(
-            onPressed: store.favorites.isEmpty ? null : () => setState(() => managing = true),
-            child: const Text('管理'),
-          ),
-        ],
+    final options = sorting ? sorts : [...filters, ...groups];
+    final selectedIndex = sorting
+        ? sort
+        : group == null ? state : filters.length + groups.indexOf(group!);
+    final index = await showModalBottomSheet<int>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final (n, label) in options.indexed)
+              ListTile(
+                title: Text(label),
+                selected: n == selectedIndex,
+                trailing: n == selectedIndex ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.pop(sheet, n),
+              ),
+          ],
+        ),
       ),
     );
+    if (!mounted || index == null) return;
+    setState(() {
+      if (sorting) {
+        sort = index;
+      } else {
+        state = index < filters.length ? index : 0;
+        group = index < filters.length ? null : groups[index - filters.length];
+      }
+    });
   }
 
-  Widget _moreMenu() {
+  Widget _moreMenu(LocalStore store) {
     return PopupMenuButton<String>(
+      tooltip: '更多',
       onSelected: (value) {
         switch (value) {
+          case 'filter':
+            _chooseView(store, sorting: false);
+            break;
+          case 'sort':
+            _chooseView(store, sorting: true);
+            break;
           case 'updates':
             setState(() {
-              _tab = 0;
               group = null;
               state = 4;
             });
             break;
-          case 'local':
-            _pickLocalFiles();
-            break;
-          case 'online':
-            _showOnlineImport();
-            break;
-          case 'imported':
+          case 'existing':
             _showImportedBooks();
             break;
         }
       },
       itemBuilder: (_) => [
-        if (context.read<LocalStore>().favorites.isNotEmpty)
+        const PopupMenuItem(value: 'filter', child: Text('分组与筛选')),
+        const PopupMenuItem(value: 'sort', child: Text('排序')),
+        if (store.favorites.isNotEmpty)
           const PopupMenuItem(value: 'updates', child: Text('收藏追更')),
-        const PopupMenuItem(value: 'local', child: Text('本地导入')),
-        const PopupMenuItem(value: 'online', child: Text('在线导入')),
-        const PopupMenuItem(value: 'imported', child: Text('导入书籍')),
+        if (store.importedBooks.isNotEmpty)
+          const PopupMenuItem(value: 'existing', child: Text('本地书籍')),
       ],
       icon: const Icon(Icons.more_horiz),
     );
@@ -565,69 +352,6 @@ class _ShelfScreenState extends State<ShelfScreen> {
     return BookGrid(
       itemCount: items.length,
       itemBuilder: item,
-    );
-  }
-
-  Widget _histories(LocalStore store) {
-    if (store.histories.isEmpty) {
-      return const EmptyView(
-        icon: Icons.history,
-        title: '暂无播放历史',
-        message: '开始收听吧',
-      );
-    }
-    return Column(
-      children: [
-        Align(
-          alignment: Alignment.centerRight,
-          child: IconButton(
-            icon: const Icon(Icons.delete_outline),
-            onPressed: () {
-              showDialog<void>(
-                context: context,
-                builder: (dialogContext) => AlertDialog(
-                  title: const Text('清空播放历史'),
-                  content: Text(
-                    '将删除全部 ${store.histories.length} 条播放记录，且无法恢复。确定吗？',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.of(dialogContext).pop(),
-                      child: const Text('取消'),
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        store.clearHistories();
-                        Navigator.of(dialogContext).pop();
-                      },
-                      child: const Text('清空'),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-        Expanded(
-          child: BookGrid(
-            extraDetailLine: true,
-            itemCount: store.histories.length,
-            itemBuilder: (context, i) {
-              final h = store.histories[i];
-              return Dismissible(
-                key: ValueKey('${h.key}-${h.updatedAt}'),
-                background: Container(color: Colors.red),
-                onDismissed: (_) => store.deleteHistory(h.key),
-                child: BookTile(
-                  album: h.toAlbum(),
-                  detail: '${h.chapterTitle}\n${h.chapterProgressText} · ${h.progressLabel}',
-                  onTap: () => _resumeHistory(h),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
     );
   }
 }

@@ -152,6 +152,8 @@ void main() {
       await tester.ensureVisible(find.text('倍速'));
       await tester.tap(find.text('倍速'));
       await tester.pumpAndSettle();
+      expect(find.byType(ChoiceChip), findsNothing);
+      await tester.ensureVisible(find.text('1.75×'));
       await tester.tap(find.text('1.75×'));
       await tester.pumpAndSettle();
       expect(player.speed, 1.75);

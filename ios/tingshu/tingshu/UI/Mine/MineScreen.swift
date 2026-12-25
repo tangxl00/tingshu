@@ -74,10 +74,16 @@ struct MineScreen: View {
                             Spacer()
                             Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
                         }.foregroundStyle(.primary).contentShape(Rectangle())
-                    }.buttonStyle(.pressable)
+                    }
+                    .buttonStyle(.pressable)
+                    .accessibilityLabel("播放器设置")
+                    .accessibilityIdentifier("mine_player_settings")
+                    NavigationLink("历史") {
+                        HistoryScreen()
+                    }.accessibilityIdentifier("mine_history")
                     Picker("启动页面", selection: $startup) {
                         ForEach(tabNames.indices, id: \.self) { n in Text(tabNames[n]).tag(n) }
-                    }
+                    }.accessibilityIdentifier("mine_startup")
                     NavigationLink("外观模式") {
                         ThemePickerScreen()
                     }

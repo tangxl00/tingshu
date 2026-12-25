@@ -15,6 +15,7 @@ import '../services/browser.dart';
 import '../services/wuyu_gateway.dart';
 import 'cache_cleaner.dart';
 import 'disclaimer_screen.dart';
+import 'history_screen.dart';
 import 'listening_trend_screen.dart';
 import 'source_manage_screen.dart';
 import 'player_settings.dart';
@@ -22,9 +23,9 @@ import 'storage.dart';
 import 'widgets.dart';
 
 class MineScreen extends StatefulWidget {
-  const MineScreen({super.key, required this.onOpenShelf});
+  const MineScreen({super.key, required this.onOpenPlayer});
 
-  final VoidCallback onOpenShelf;
+  final VoidCallback onOpenPlayer;
 
   @override
   State<MineScreen> createState() => _MineScreenState();
@@ -123,7 +124,13 @@ class _MineScreenState extends State<MineScreen> {
       _updateAvailableVersion != AppMeta.version;
 
   Future<void> _refreshCacheSize() async {
-    final size = await CacheCleaner.instance.cacheSizeBytes();
+    int size;
+    try {
+      size = await CacheCleaner.instance.cacheSizeBytes();
+    } on Exception {
+      // 系统临时目录不可用时仍可打开历史与播放器设置。
+      return;
+    }
     final rec = await CacheCleaner.instance.lastClearRecord();
     if (mounted) {
       setState(() {
@@ -632,6 +639,15 @@ class _MineScreenState extends State<MineScreen> {
             title: const Text('播放器设置', style: TextStyle(fontWeight: FontWeight.w600)),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => showPlayerSettings(context),
+          ),
+          ListTile(
+            title: const Text('历史'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => HistoryScreen(onOpenPlayer: widget.onOpenPlayer),
+              ),
+            ),
           ),
           ListTile(
             title: const Text('启动页面'),

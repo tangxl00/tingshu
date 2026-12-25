@@ -35,7 +35,7 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             TabView(selection: $selectedTab) {
-                ShelfScreen(onOpenPlayer: { showPlayer = true })
+                ShelfScreen()
                     .tabItem { Label("书架", systemImage: "books.vertical") }
                     .tag(0)
 

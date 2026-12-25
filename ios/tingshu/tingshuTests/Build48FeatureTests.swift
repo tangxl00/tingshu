@@ -142,18 +142,25 @@ final class Build48FeatureTests: XCTestCase {
 
     // MARK: - 需求 3 · 书架导入 tab 删除（边界口径）
 
-    /// 需求 3 边界守卫：导入 tab / 空态页 / 导入列表视图必须消失，
-    /// 收藏与历史两 tab 必须保留；外部导入入口（本地/网页导入菜单）
-    /// 属「我的」能力链，按组长指令不在本次删除范围，必须保留。
-    func testShelfImportTabRemovedButExternalImportKept() throws {
+    /// 2.7.1：书架直达收藏，历史独立进入，旧导入数据保留。
+    func testShelfHasOnlyFavoritesAndHistoryMovedToMine() throws {
         let src = Self.codeOnly(try Self.loadSource("tingshu/UI/Shelf/ShelfScreen.swift"))
         XCTAssertFalse(src.contains("importedContent"), "导入 tab 内容卡片必须已删除")
         XCTAssertFalse(src.contains("暂无导入书籍"), "导入空态页必须已删除")
         XCTAssertFalse(src.contains("ImportedBookRow"), "导入行视图必须已删除")
         XCTAssertFalse(src.contains("ImportedBookGridItem"), "导入网格项视图必须已删除")
         XCTAssertFalse(src.contains("selectedTab == 2"), "不得残留第三 tab 分支")
-        XCTAssertTrue(src.contains("favoritesContent"), "收藏 tab 必须保留")
-        XCTAssertTrue(src.contains("historyContent"), "历史 tab 必须保留")
+        XCTAssertTrue(src.contains("favoritesContent"))
+        for removed in ["historyContent", "importMenu", "showDocumentPicker", "showOnlineImport", "showNetDiskInfo", "systemImage: \"plus\""] {
+            XCTAssertFalse(src.contains(removed), removed)
+        }
+        let mine = Self.codeOnly(try Self.loadSource("tingshu/UI/Mine/MineScreen.swift"))
+        let settings = try XCTUnwrap(mine.range(of: "Text(\"播放器设置\")"))
+        let history = try XCTUnwrap(mine.range(of: "NavigationLink(\"历史\")"))
+        let startup = try XCTUnwrap(mine.range(of: "Picker(\"启动页面\""))
+        XCTAssertLessThan(settings.lowerBound, history.lowerBound)
+        XCTAssertLessThan(history.lowerBound, startup.lowerBound)
+        XCTAssertTrue(mine.contains("HistoryScreen()"))
     }
 
     // MARK: - 工具

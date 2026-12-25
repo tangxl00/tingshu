@@ -204,6 +204,10 @@ final class DiscoverNavigationUITests: XCTestCase {
             XCTAssertLessThan(tabs[left].frame.midX, tabs[right].frame.midX)
         }
         XCTAssertTrue(app.buttons["管理"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.segmentedControls.firstMatch.exists)
+        for removed in ["全部", "最近收听", "添加时间", "导入书籍", "外部导入"] {
+            XCTAssertFalse(app.buttons[removed].exists, removed)
+        }
         tabs["发现"].tap()
         XCTAssertTrue(searchField(app).waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["热播榜"].exists)
@@ -212,9 +216,20 @@ final class DiscoverNavigationUITests: XCTestCase {
             XCTAssertTrue(app.segmentedControls.buttons[rank].waitForExistence(timeout: 5), rank)
         }
         tabs["我的"].tap()
-        let settings = app.buttons["播放器设置"]
+        let settings = app.buttons["mine_player_settings"]
+        let history = app.buttons["mine_history"]
+        let startup = app.descendants(matching: .any).matching(identifier: "mine_startup").firstMatch
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        XCTAssertTrue(history.exists)
+        XCTAssertTrue(startup.exists)
+        XCTAssertLessThan(settings.frame.midY, history.frame.midY)
+        XCTAssertLessThan(history.frame.midY, startup.frame.midY)
         XCTAssertFalse(app.buttons["备份与同步"].exists)
+        history.tap()
+        let nav = app.navigationBars["历史"]
+        XCTAssertTrue(nav.waitForExistence(timeout: 5))
+        nav.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
         settings.tap()
         XCTAssertTrue(app.navigationBars["播放器设置"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.switches["续听自动回退"].exists)

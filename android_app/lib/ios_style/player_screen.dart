@@ -305,7 +305,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                 ),
                               ),
                               '倍速',
-                              () => _showSpeedSheet(context),
+                              () => showSpeedOptions(context),
                             ),
                           ],
                         ),
@@ -337,36 +337,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ),
     ),
   );
-
-  void _showSpeedSheet(BuildContext context) {
-    final pm = context.read<PlaybackManager>();
-    showModalBottomSheet(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            const ListTile(title: Text('播放倍速')),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 12,
-              children: speeds.map((s) {
-                return ChoiceChip(
-                  label: Text(speedLabel(s)),
-                  selected: (pm.speed - s).abs() < 0.01,
-                  onSelected: (_) {
-                    pm.setSpeed(s);
-                    Navigator.of(sheetContext).pop();
-                  },
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 16),
-          ],
-        ),
-      ),
-    );
-  }
 
   void _showSleepTimer(BuildContext context) {
     final pm = context.read<PlaybackManager>();

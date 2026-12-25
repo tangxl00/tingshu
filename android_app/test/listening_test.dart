@@ -127,7 +127,7 @@ void main() {
     await store.addFavorite(record.toAlbum());
     await store.upsertHistory(record);
     await store.setOption('shelf_grid', false);
-    await tester.pumpWidget(app(ShelfScreen(onOpenPlayer: () {})));
+    await tester.pumpWidget(app(const ShelfScreen()));
     await tester.pumpAndSettle();
     await tester.longPress(find.text('书'));
     await tester.pumpAndSettle();
