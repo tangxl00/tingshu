@@ -119,6 +119,20 @@
       "devices": [
         "285379677f34fd8b"
       ]
+    },
+    "2026-12-25": {
+      "sourcePlays": {},
+      "playFailures": {},
+      "networkFailures": 3,
+      "networkFailureSources": {
+        "github": 3
+      },
+      "networkFailureReasons": {
+        "http_403": 3
+      },
+      "devices": [
+        "285379677f34fd8b"
+      ]
     }
   },
   "versions": {
@@ -138,8 +152,8 @@
     "2.5.9": 2,
     "2.6.0": 5,
     "2.6.2": 12,
-    "2.6.3": 3
+    "2.6.3": 4
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-24T02:35:59.018Z"
+  "updatedAt": "2026-12-25T08:44:52.755Z"
 }
