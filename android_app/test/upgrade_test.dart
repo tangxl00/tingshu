@@ -9,6 +9,7 @@ import 'package:tingyou/ios_style/home_screen.dart';
 import 'package:tingyou/ios_style/library_sync.dart';
 import 'package:tingyou/ios_style/listening_tools.dart';
 import 'package:tingyou/ios_style/models.dart';
+import 'package:tingyou/ios_style/playback_manager.dart';
 import 'package:tingyou/ios_style/shelf_screen.dart';
 import 'package:tingyou/ios_style/source_router.dart';
 import 'package:tingyou/ios_style/storage.dart';
@@ -57,6 +58,49 @@ void main() {
   }
 
   setUp(reset);
+  test('iOS 备份章号起点不同时仅匹配唯一标题，已有 ID 不回退', () async {
+    const chapters = [
+      AppChapter(chapterId: 71, index: 1, title: '开篇'),
+      AppChapter(chapterId: 72, index: 2, title: '夜雨'),
+    ];
+    final cross = h.toJson()..remove('chapterId');
+    await LibraryBackup.merge(
+      store,
+      jsonEncode({
+        'version': 1,
+        'favorites': [],
+        'histories': [cross],
+        'books': [],
+      }),
+    );
+    final restored = store.historyFor(a.key)!;
+    expect(restored.locate(chapters), 0);
+    await expectLater(
+      LibraryBackup.merge(
+        store,
+        jsonEncode({
+          'version': 1,
+          'favorites': [],
+          'histories': [cross..remove('albumId')],
+          'books': [],
+        }),
+      ),
+      throwsFormatException,
+    );
+    expect(store.histories.length, 1);
+    expect(restored.locate([chapters.first, chapters.first]), -1);
+    expect(h.locate(chapters), -1);
+  });
+  test('睡眠定时支持跨午夜与长时间倒计时', () {
+    final now = DateTime(2026, 12, 31, 23, 55);
+    expect(SleepConfig.nextClockTime(now, 0, 10), DateTime(2027, 1, 1, 0, 10));
+    expect(
+      SleepConfig.nextClockTime(now, 23, 57),
+      DateTime(2026, 12, 31, 23, 57),
+    );
+    expect(const SleepConfig(mode: SleepMode.minutes90).minutes, 90);
+    expect(const SleepConfig(mode: SleepMode.minutes5).minutes, 5);
+  });
   Widget view(Widget screen) => MultiProvider(
     providers: [
       ChangeNotifierProvider.value(value: store),

@@ -77,7 +77,6 @@ class QingtingApi {
   // MARK: - 搜索
 
   Future<List<AppAlbum>> search(String keyword, {int page = 1}) async {
-    final encoded = Uri.encodeQueryComponent(keyword);
     final res = await _htmlDio.get<Map<String, dynamic>>(
       'https://search.qtfm.cn/v3/search',
       queryParameters: {

@@ -470,10 +470,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
       (SleepMode.chapterEnd, '本章结束'),
       (SleepMode.twoChapters, '听完 2 章'),
       (SleepMode.threeChapters, '听完 3 章'),
+      (SleepMode.minutes5, '5 分钟'),
+      (SleepMode.minutes10, '10 分钟'),
       (SleepMode.minutes15, '15 分钟'),
       (SleepMode.minutes30, '30 分钟'),
       (SleepMode.minutes45, '45 分钟'),
       (SleepMode.minutes60, '60 分钟'),
+      (SleepMode.minutes90, '90 分钟'),
     ];
     showModalBottomSheet(
       context: context,
@@ -482,6 +485,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
           shrinkWrap: true,
           children: [
             const ListTile(title: Text('睡眠定时')),
+            ListTile(
+              leading: const Icon(Icons.alarm),
+              title: const Text('到指定时间停止'),
+              trailing: pm.sleepConfig.mode == SleepMode.scheduled
+                  ? const Icon(Icons.check)
+                  : null,
+              onTap: () async {
+                final time = await showTimePicker(
+                  context: sheetContext,
+                  initialTime: TimeOfDay.now(),
+                );
+                if (time == null || !sheetContext.mounted) return;
+                pm.applySleepTimer(
+                  SleepConfig(
+                    mode: SleepMode.scheduled,
+                    scheduledAt: SleepConfig.nextClockTime(
+                      DateTime.now(),
+                      time.hour,
+                      time.minute,
+                    ),
+                  ),
+                );
+                Navigator.of(sheetContext).pop();
+              },
+            ),
             for (final entry in modes)
               ListTile(
                 title: Text(entry.$2),

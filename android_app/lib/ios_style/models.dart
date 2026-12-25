@@ -268,18 +268,25 @@ class HistoryRecord {
     return p < 0 ? 0 : (p > 100 ? 100 : p);
   }
 
-  // 旧版只保存了源内编号（部分源从 0 开始），匹配时同时验证标题。
+  // 只在没有稳定 ID 的旧记录或跨端记录中，允许使用唯一的同名章节。
   int locate(List<AppChapter> chapters) {
-    int found=-1;
-    for (var n=0;n<chapters.length;n++){
-      final c=chapters[n];
-      if(chapterId!=null ? c.chapterId!=chapterId : c.index!=chapterIdx) continue;
-      if(chapterTitle.trim().isNotEmpty && c.title.trim()!=chapterTitle.trim()) continue;
-      if(found!=-1) return -1;
-      found=n;
+    final title = chapterTitle.trim();
+    int found = -1;
+    int byTitle = -1;
+    for (var n = 0; n < chapters.length; n++) {
+      final c = chapters[n];
+      if (title.isNotEmpty && c.title.trim() != title) continue;
+      if (title.isNotEmpty) byTitle = byTitle == -1 ? n : -2;
+      if (chapterId != null ? c.chapterId != chapterId : c.index != chapterIdx) {
+        continue;
+      }
+      if (found != -1) return -1;
+      found = n;
     }
+    if (found == -1 && chapterId == null && byTitle >= 0) return byTitle;
     return found;
   }
+
   String get progressLabel => (total??0)>0 && completedCount!=null
     ? '已听完 $completedCount/$total 章' : '本章 $percent%';
 

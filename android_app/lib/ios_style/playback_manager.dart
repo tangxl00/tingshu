@@ -8,7 +8,6 @@ import 'package:media_kit/media_kit.dart';
 import '../services/usage_tracker.dart';
 import 'audio_cache.dart';
 import 'models.dart';
-import 'listening.dart';
 import 'source_router.dart';
 import 'tingyou_api.dart';
 import 'storage.dart';
@@ -18,20 +17,38 @@ enum SleepMode {
   chapterEnd,
   twoChapters,
   threeChapters,
+  minutes5,
+  minutes10,
   minutes15,
   minutes30,
   minutes45,
   minutes60,
+  minutes90,
+  scheduled,
 }
 
 class SleepConfig {
   final SleepMode mode;
   final DateTime? startedAt;
+  final DateTime? scheduledAt;
 
-  const SleepConfig({required this.mode, this.startedAt});
+  static DateTime nextClockTime(DateTime now, int hour, int minute) {
+    final today = DateTime(now.year, now.month, now.day, hour, minute);
+    return today.isAfter(now)
+        ? today
+        : DateTime(now.year, now.month, now.day + 1, hour, minute);
+  }
+
+  const SleepConfig({required this.mode, this.startedAt, this.scheduledAt});
 
   int get minutes {
     switch (mode) {
+      case SleepMode.minutes5:
+        return 5;
+      case SleepMode.minutes10:
+        return 10;
+      case SleepMode.minutes90:
+        return 90;
       case SleepMode.minutes15:
         return 15;
       case SleepMode.minutes30:
@@ -128,7 +145,10 @@ class PlaybackManager extends ChangeNotifier {
     if (chaptersLeft > 0)
       return chaptersLeft == 1 ? '本章结束' : '剩 $chaptersLeft 章';
     if (_deadline == null) return '定时';
-    final secs = _deadline!.difference(DateTime.now()).inSeconds.clamp(0, 3600);
+    final secs = _deadline!
+        .difference(DateTime.now())
+        .inSeconds
+        .clamp(0, 90000);
     return '${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}';
   }
 
@@ -178,9 +198,11 @@ class PlaybackManager extends ChangeNotifier {
   }
 
   Future<bool> openHistory(HistoryRecord h) async {
+    final gen = _generation;
     final list = await _router.chapters(h.toAlbum());
+    if (gen != _generation) return false;
     final index = h.locate(list);
-    if (index < 0) return false;
+    if (index < 0 || list[index].paid) return false;
     await playQueue(
       album: h.toAlbum(),
       chapters: list,
@@ -477,7 +499,7 @@ class PlaybackManager extends ChangeNotifier {
   }
 
   Future<void> pause() async {
-    if (!_isPlaying) return;
+    if (!_isPlaying && !_player.state.playing) return;
     _pausedAt = DateTime.now().millisecondsSinceEpoch;
     await _player.pause();
     _isPlaying = false;
@@ -563,14 +585,17 @@ class PlaybackManager extends ChangeNotifier {
       final h = snapshot();
       unawaited(_store.setOption('sleep_start', jsonEncode(h)));
     }
-    if (config.minutes > 0) {
-      _deadline = DateTime.now().add(Duration(minutes: config.minutes));
+    if (config.minutes > 0 || config.scheduledAt != null) {
+      final now = DateTime.now();
+      _deadline =
+          config.scheduledAt ?? now.add(Duration(minutes: config.minutes));
+      final delay = _deadline!.difference(now);
       _countdown = Timer.periodic(
         const Duration(seconds: 1),
         (_) => notifyListeners(),
       );
-      _scheduleFade(Duration(minutes: config.minutes).inSeconds.toDouble());
-      _sleepTimer = Timer(Duration(minutes: config.minutes), () {
+      _scheduleFade(delay.inMilliseconds / 1000);
+      _sleepTimer = Timer(delay, () {
         unawaited(_finishSleepTimer());
       });
     }

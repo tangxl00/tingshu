@@ -618,12 +618,16 @@ class DiscoverScreenState extends State<DiscoverScreen> {
                                       final selectedName = groupCategories
                                           .firstWhere((c) => c.id == categoryId)
                                           .name;
+                                      _manualLabels.clear();
+                                      _manualLabels[groupId] = selectedName;
+                                      if (categoryId ==
+                                          groupCategories.first.id) {
+                                        _switchGroup(groupId);
+                                        return;
+                                      }
                                       setState(() {
                                         _groupId = groupId;
                                         _categoryId = categoryId;
-                                        // v2.5.7：互斥——只保留当前选中标签，其他胶囊恢复默认段名
-                                        _manualLabels.clear();
-                                        _manualLabels[groupId] = selectedName;
                                       });
                                       _load();
                                     },

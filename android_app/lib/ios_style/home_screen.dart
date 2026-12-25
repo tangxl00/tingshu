@@ -198,7 +198,10 @@ class _ListeningHomeState extends State<ListeningHome> {
     setState(() => busy = true);
     final pm = context.read<PlaybackManager>();
     try {
-      if (pm.currentAlbum?.key == h.key) {
+      if (pm.currentAlbum?.key == h.key &&
+          (pm.isPlaying ||
+              (h.locate(pm.currentChapters) == pm.currentChapterIdx &&
+                  (pm.positionMs - h.positionMs).abs() < 5000))) {
         if (!pm.isPlaying) await pm.resume();
       } else if (!await pm.openHistory(h)) {
         if (mounted) album(h.toAlbum());

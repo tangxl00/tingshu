@@ -392,7 +392,6 @@ class _MineScreenState extends State<MineScreen> {
   Future<void> _openFeedback(BuildContext context) async {
     final controller = TextEditingController();
     var savedAuthCode = false;
-    String? authVerifyMessage; // v2.2.8：验签失败时弹窗内提示，不关闭对话框
     File? attachedImage; // 优化·建议反馈加图片
     final sent = await showDialog<bool>(
       context: context,

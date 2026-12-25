@@ -63,6 +63,27 @@ class LibraryBackup {
     if (utf8.encode(json).length > backupLimit) throw const FormatException();
     final m = jsonDecode(json) as Map<String, dynamic>;
     if (m['version'] != 1) throw const FormatException();
+    for (final entry in [
+      ...m['favorites'] as List,
+      ...m['histories'] as List,
+    ]) {
+      if (entry is! Map ||
+          entry['source'] is! String ||
+          entry['albumId'] is! int) {
+        throw const FormatException();
+      }
+    }
+    for (final h in m['histories'] as List) {
+      if (h['updatedAt'] is! int ||
+          h['chapterIdx'] is! int ||
+          h['chapterTitle'] is! String ||
+          h['positionMs'] is! int ||
+          h['durationMs'] is! int ||
+          h['albumTitle'] is! String ||
+          (h['total'] != null && (h['total'] is! int || h['total'] < 0))) {
+        throw const FormatException();
+      }
+    }
     final fav = [
       for (final b in m['favorites'] as List) FavoriteRecord.fromJson(b),
     ];
@@ -83,6 +104,7 @@ class LibraryBackup {
       throw const FormatException();
     for (final b in books) {
       if (!valid(b['key']) ||
+          int.tryParse((b['key'] as String).split(':').last) == null ||
           b['group'] is! String ||
           b['pinned'] is! bool ||
           b['rate'] is! num ||
@@ -191,14 +213,21 @@ class _SyncScreenState extends State<SyncScreen> {
         String json;
         if (action == '导入 JSON') {
           final result = await FilePicker.platform.pickFiles(
-            withData: true,
+            withData: false,
+            withReadStream: true,
             type: FileType.custom,
             allowedExtensions: ['json'],
           );
           if (result == null) return;
           final file = result.files.single;
           if (file.size > backupLimit) throw const FormatException();
-          json = utf8.decode(file.bytes!);
+          final bytes = BytesBuilder();
+          await for (final chunk in file.readStream!) {
+            if (bytes.length + chunk.length > backupLimit)
+              throw const FormatException();
+            bytes.add(chunk);
+          }
+          json = utf8.decode(bytes.takeBytes());
         } else {
           final response = await http.getUri<ResponseBody>(
             davFile(url.text),
