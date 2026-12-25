@@ -132,16 +132,31 @@ jobs:
           grep -F "versionCode='$arm64_code'" "$RUNNER_TEMP/package.txt"
           grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/package.txt"
           "$bt/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/new-cert.txt"
-          grep -E 'Verified using v2|certificate SHA-256 digest:' "$RUNNER_TEMP/new-cert.txt"
-          cert=$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/new-cert.txt")
+          grep -E '^Verified using v2 .*: true$' "$RUNNER_TEMP/new-cert.txt"
+          # Build Tools reports either "V2 Signer:" or "Signer #1". Require a
+          # single distinct signer fingerprint and reject empty/malformed output.
+          signer_digest() {
+            local digest
+            digest=$(awk '/^[[:space:]]*(V[0-9.]+ Signer:|Signer #[0-9]+) certificate SHA-256 digest:/ { print tolower($NF) }' "$1" | sort -u)
+            if [[ ! "$digest" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "::error::Expected one APK signing certificate SHA-256 fingerprint" >&2
+              return 1
+            fi
+            printf '%s' "$digest"
+          }
+          cert=$(signer_digest "$RUNNER_TEMP/new-cert.txt")
+          echo "Current release certificate SHA-256: $cert"
           expected=$(keytool -exportcert -keystore "$RUNNER_TEMP/tingshu-release.jks" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" | sha256sum | cut -d' ' -f1)
-          test -n "$cert" && test "$cert" = "$expected"
+          if [[ "$cert" != "$expected" ]]; then
+            echo "::error::The APK is not signed with the configured release certificate"
+            exit 1
+          fi
           echo "Release certificate matches configured signing identity"
           if gh release download -p tingyou-android-release.apk -D "$RUNNER_TEMP/previous"; then
             "$bt/aapt" dump badging "$RUNNER_TEMP/previous/tingyou-android-release.apk" > "$RUNNER_TEMP/previous-package.txt"
             grep -F "package: name='dev.pages.tingyou'" "$RUNNER_TEMP/previous-package.txt"
-            "$bt/apksigner" verify --print-certs "$RUNNER_TEMP/previous/tingyou-android-release.apk" > "$RUNNER_TEMP/old-cert.txt"
-            prior=$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/old-cert.txt")
+            "$bt/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/previous/tingyou-android-release.apk" > "$RUNNER_TEMP/old-cert.txt"
+            prior=$(signer_digest "$RUNNER_TEMP/old-cert.txt")
             echo "Previous release certificate SHA-256: $prior"
             if [[ "$prior" == "$cert" ]]; then
               echo "Previous release signature matches"
