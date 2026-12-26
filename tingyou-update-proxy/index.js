@@ -62,158 +62,155 @@ const GATEWAY_CONFIG = {
 
 let cache = { data: null, ts: 0 };
 
-// 计数状态：pendingDelta 是尚未写回 GitHub 的增量，writeQueue 串行化写入。
-let pendingDelta = 0;
-let pendingDays = {};        // { 'YYYY-MM-DD': n } 尚未写回的按日增量
-// v2.4.4：匿名设备去重。只存 SHA-256 摘要（前 16 位 hex），无原始 UUID。
-let pendingDevices = {};     // { 'YYYY-MM-DD': Set<hash> } 当日上报设备摘要
-let pendingKnown = new Set();  // 累计设备摘要（去重后写回 knownDevices）
+// 同一实例按文件串行写入。跨实例同时修改时从新版本重算，避免陈旧快照覆盖其他增量。
+let pending = emptyBatch();
+let pendingUsage = emptyBatch();
 let writeQueue = Promise.resolve();
+let usageQueue = Promise.resolve();
 let lastStatsError = null;
+let lastUsageError = null;
 let lastWriteAt = 0;
 
-// v2.4.6：usage 增量 { sourcePlays, playFailures, networkFailures, versions }
-let pendingUsage = { days: {}, versions: {} };
-let usageQueue = Promise.resolve();
-let lastUsageError = null;
+function emptyBatch() {
+  return { total: 0, days: {}, devices: {}, versions: {}, migrations: new Map() };
+}
 
 function todayCN() {
   return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
+const V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const V8 = /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+function deviceHash(batch, rawDeviceId, alias) {
+  if (typeof rawDeviceId !== 'string' || !(V4.test(rawDeviceId) || V8.test(rawDeviceId))) return '';
+  // 旧版 UUID 的大小写参与过摘要，不能改写。迁移关系只在本次待写批次中保留。
+  const hash = hashDevice(rawDeviceId);
+  if (V4.test(rawDeviceId) && typeof alias === 'string' && V8.test(alias)) {
+    const derived = hashDevice(alias);
+    batch.migrations.set(hash, derived);
+    return derived;
+  }
+  return hash;
+}
 
-// ---------- v2.4.6 匿名使用统计 ----------
-function defaultUsage() {
-  return { days: {}, versions: {}, startedAt: new Date().toISOString(), sha: null };
+function uniqueDevices(ids, migrations) {
+  return [...new Set((Array.isArray(ids) ? ids : []).map(id => migrations.get(id) || id))];
+}
+
+async function writeBatch(load, merge, save, batch) {
+  for (let retry = 0; ; retry++) {
+    const base = await load();
+    merge(base, batch);
+    try {
+      return await save(base);
+    } catch (e) {
+      if (retry >= 2 || !(e.status === 409 || (e.status === 422 && !base.sha))) throw e;
+    }
+  }
 }
 
 async function loadUsage() {
   try {
     const file = await githubRequest('GET', USAGE_FILE_API + '?ref=' + STATS_BRANCH);
-    const content = JSON.parse(Buffer.from(file.content || '', 'base64').toString('utf8'));
+    const data = JSON.parse(Buffer.from(file.content || '', 'base64').toString('utf8'));
     return {
-      days: (content.days && typeof content.days === 'object') ? content.days : {},
-      versions: (content.versions && typeof content.versions === 'object') ? content.versions : {},
-      startedAt: content.startedAt || new Date().toISOString(),
-      sha: file.sha
+      days: data.days || {}, versions: data.versions || {}, sha: file.sha,
+      startedAt: data.startedAt || new Date().toISOString(), updatedAt: data.updatedAt || null
     };
   } catch (e) {
-    if (e.status === 404) return defaultUsage();
-    throw e;
+    if (e.status !== 404) throw e;
+    return { days: {}, versions: {}, startedAt: new Date().toISOString(), updatedAt: null };
   }
 }
 
 async function saveUsage(snapshot) {
-  let sha = snapshot.sha;
-  try {
-    const cur = await githubRequest('GET', USAGE_FILE_API + '?ref=' + STATS_BRANCH);
-    sha = cur.sha;
-  } catch (e) {
-    if (e.status !== 404) throw e;
-    sha = null;
-  }
-  const payload = {
-    message: 'chore: update anonymous usage stats',
-    branch: STATS_BRANCH,
+  const { days, versions, startedAt, sha } = snapshot;
+  return githubRequest('PUT', USAGE_FILE_API, {
+    message: 'chore: update anonymous usage stats', branch: STATS_BRANCH, sha,
     content: Buffer.from(JSON.stringify({
-      days: snapshot.days,
-      versions: snapshot.versions,
-      startedAt: snapshot.startedAt,
-      updatedAt: new Date().toISOString()
+      days, versions, startedAt, updatedAt: new Date().toISOString()
     }, null, 2)).toString('base64')
-  };
-  if (sha) payload.sha = sha;
-  return githubRequest('PUT', USAGE_FILE_API, payload);
+  });
 }
 
-function bump(obj, key, n) {
-  const k = String(key || 'unknown').slice(0, 32);
-  obj[k] = (Number(obj[k]) || 0) + (Number(n) || 0);
+function emptyUsageDay() {
+  return { sourcePlays: {}, playFailures: {}, networkFailures: 0,
+    networkFailureSources: {}, networkFailureReasons: {}, devices: [] };
 }
 
-// 接收客户端 POST /usage 的增量；版本从 User-Agent 提取，原始 UUID 仅取摘要（不入文件）。
-function recordUsage(body, rawDeviceId, userAgent) {
-  try {
-    const day = todayCN();
-    if (!pendingUsage.days[day]) {
-      pendingUsage.days[day] = { sourcePlays: {}, playFailures: {}, networkFailures: 0, networkFailureSources: {}, networkFailureReasons: {}, devices: [] };
+// 不接收任意文本维度。未识别的分类统一合计。
+const categories = {
+  sourcePlays: new Set(['tingyou', 'bili', 'import', 'ytysxs', 'qingting', 'ximalaya',
+    'wuyu_qingting', 'tingyou_web', 'children', 'tingyou_ximalaya', 'tingyou_qingting']),
+  playFailures: new Set(['PAID', 'NETWORK', 'PLAYBACK']),
+  networkFailureSources: new Set(['cloud', 'github', 'proxy', 'unknown']),
+  networkFailureReasons: new Set(['timeout', 'network', 'http_403', 'http_4xx', 'http_5xx', 'parse'])
+};
+function count(n) {
+  return Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
+
+function addCounts(target, inc) {
+  for (const [key, permitted] of Object.entries(categories)) {
+    const dest = target[key] ||= {};
+    for (const [name, value] of Object.entries(inc[key] || {})) {
+      const code = permitted.has(name) ? name : 'other';
+      if (count(value)) dest[code] = count(dest[code]) + value;
     }
-    const d = pendingUsage.days[day];
-    const b = body && typeof body === 'object' ? body : {};
-    for (const [k, v] of Object.entries(b.sourcePlays || {})) bump(d.sourcePlays, k, v);
-    for (const [k, v] of Object.entries(b.playFailures || {})) bump(d.playFailures, k, v);
-    d.networkFailures += Number(b.networkFailures) || 0;
-    for (const [k, v] of Object.entries(b.networkFailureSources || {})) bump(d.networkFailureSources, k, v);
-    for (const [k, v] of Object.entries(b.networkFailureReasons || {})) bump(d.networkFailureReasons, k, v);
+  }
+  target.networkFailures = count(target.networkFailures) + count(inc.networkFailures);
+}
 
-    // 设备摘要（仅 16 位 hex，无原文），用于按日去重与累计。
-    const h = hashDevice(rawDeviceId);
-    if (h && !d.devices.includes(h)) d.devices.push(h);
-
-    // 版本分布：从 UA 形如 TingYou/2.4.6 提取。
-    const m = String(userAgent || '').match(/TingYou\/([0-9.]+)/);
-    if (m) bump(pendingUsage.versions, m[1], 1);
-
-    flushUsage();
-  } catch (e) {
-    lastUsageError = String(e.message || e).slice(0, 200);
+function mergeUsage(base, batch) {
+  for (const [day, inc] of Object.entries(batch.days)) {
+    const current = base.days[day] ||= emptyUsageDay();
+    addCounts(current, inc);
+    current.devices = [...new Set([...(current.devices || []), ...inc.devices])];
+  }
+  if (batch.migrations.size) {
+    for (const value of Object.values(base.days)) {
+      value.devices = uniqueDevices(value.devices, batch.migrations);
+    }
+  }
+  for (const [version, amount] of Object.entries(batch.versions)) {
+    base.versions[version] = count(base.versions[version]) + amount;
   }
 }
 
-function flushUsage() {
+function recordUsage(body, rawDeviceId, userAgent, alias) {
+  const id = deviceHash(pendingUsage, rawDeviceId, alias);
+  if (!id) return;
+  const d = pendingUsage.days[todayCN()] ||= emptyUsageDay();
+  addCounts(d, body || {});
+  if (!d.devices.includes(id)) d.devices.push(id);
+  const version = String(userAgent || '').match(/^TingYou\/([0-9.]+)(?:\s|$)/);
+  if (version && /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(version[1])) {
+    const v = version[1];
+    pendingUsage.versions[v] = count(pendingUsage.versions[v]) + 1;
+  }
   usageQueue = usageQueue.then(async () => {
-    const take = pendingUsage;
-    if (Object.keys(take.days).length === 0 && Object.keys(take.versions).length === 0) return;
-    pendingUsage = { days: {}, versions: {} };
+    const batch = pendingUsage;
+    if (Object.keys(batch.days).length === 0) return;
+    pendingUsage = emptyBatch();
     try {
-      const base = await loadUsage();
-      const days = Object.assign({}, base.days);
-      for (const day of Object.keys(take.days)) {
-        const inc = take.days[day];
-        const cur = days[day] || { sourcePlays: {}, playFailures: {}, networkFailures: 0, networkFailureSources: {}, networkFailureReasons: {}, devices: [] };
-        for (const [k, v] of Object.entries(inc.sourcePlays || {})) bump(cur.sourcePlays, k, v);
-        for (const [k, v] of Object.entries(inc.playFailures || {})) bump(cur.playFailures, k, v);
-        cur.networkFailures = (Number(cur.networkFailures) || 0) + (Number(inc.networkFailures) || 0);
-        if (!cur.networkFailureSources) cur.networkFailureSources = {};
-        if (!cur.networkFailureReasons) cur.networkFailureReasons = {};
-        for (const [k, v] of Object.entries(inc.networkFailureSources || {})) bump(cur.networkFailureSources, k, v);
-        for (const [k, v] of Object.entries(inc.networkFailureReasons || {})) bump(cur.networkFailureReasons, k, v);
-        const set = new Set(Array.isArray(cur.devices) ? cur.devices : []);
-        for (const h of inc.devices || []) set.add(h);
-        cur.devices = Array.from(set);
-        days[day] = cur;
-      }
-      const versions = Object.assign({}, base.versions);
-      for (const [k, v] of Object.entries(take.versions || {})) bump(versions, k, v);
-      await saveUsage({ days, versions, startedAt: base.startedAt });
+      await writeBatch(loadUsage, mergeUsage, saveUsage, batch);
       lastUsageError = null;
-    } catch (e) {
-      // 写失败：把增量并回 pending，下次再试。
-      for (const day of Object.keys(take.days)) {
-        const inc = take.days[day];
-        const cur = pendingUsage.days[day] || (pendingUsage.days[day] = { sourcePlays: {}, playFailures: {}, networkFailures: 0, networkFailureSources: {}, networkFailureReasons: {}, devices: [] });
-        for (const [k, v] of Object.entries(inc.sourcePlays || {})) bump(cur.sourcePlays, k, v);
-        for (const [k, v] of Object.entries(inc.playFailures || {})) bump(cur.playFailures, k, v);
-        cur.networkFailures += inc.networkFailures || 0;
-        if (!cur.networkFailureSources) cur.networkFailureSources = {};
-        if (!cur.networkFailureReasons) cur.networkFailureReasons = {};
-        for (const [k, v] of Object.entries(inc.networkFailureSources || {})) bump(cur.networkFailureSources, k, v);
-        for (const [k, v] of Object.entries(inc.networkFailureReasons || {})) bump(cur.networkFailureReasons, k, v);
-        for (const h of inc.devices || []) if (!cur.devices.includes(h)) cur.devices.push(h);
-      }
-      for (const [k, v] of Object.entries(take.versions || {})) bump(pendingUsage.versions, k, v);
-      lastUsageError = String(e.message || e).slice(0, 200);
+    } catch {
+      mergeUsage(pendingUsage, batch);
+      for (const [old, next] of batch.migrations) pendingUsage.migrations.set(old, next);
+      lastUsageError = '使用数据暂未写入';
     }
-  }).catch(() => {});
-  return usageQueue;
+  });
 }
 
 async function handleUsage(event) {
-  const body = typeof event.body === 'string' ? JSON.parse(event.body || '{}') : (event.body || {});
+  let body = event.body;
+  if (typeof body === 'string') {
+    try { body = JSON.parse(body); } catch { return jsonResponse(400, { ok: false }); }
+  }
   const headers = event.headers || {};
-  const deviceId = headers['X-Device-Id'] || headers['x-device-id'] || '';
-  const ua = headers['User-Agent'] || headers['user-agent'] || '';
-  recordUsage(body, deviceId, ua);
+  recordUsage(body, headers['X-Device-Id'] || headers['x-device-id'],
+    headers['User-Agent'] || headers['user-agent'], headers['X-Device-Alias'] || headers['x-device-alias']);
   return jsonResponse(200, { ok: true });
 }
 
@@ -221,32 +218,21 @@ async function currentUsage() {
   await usageQueue;
   try {
     const base = await loadUsage();
-    const days = Object.assign({}, base.days);
-    // 合并未落库增量（读数实时）
-    for (const day of Object.keys(pendingUsage.days)) {
-      const inc = pendingUsage.days[day];
-      const cur = days[day] || { sourcePlays: {}, playFailures: {}, networkFailures: 0, networkFailureSources: {}, networkFailureReasons: {}, devices: [] };
-      for (const [k, v] of Object.entries(inc.sourcePlays || {})) bump(cur.sourcePlays, k, v);
-      for (const [k, v] of Object.entries(inc.playFailures || {})) bump(cur.playFailures, k, v);
-      cur.networkFailures = (Number(cur.networkFailures) || 0) + (Number(inc.networkFailures) || 0);
-      if (!cur.networkFailureSources) cur.networkFailureSources = {};
-      if (!cur.networkFailureReasons) cur.networkFailureReasons = {};
-      for (const [k, v] of Object.entries(inc.networkFailureSources || {})) bump(cur.networkFailureSources, k, v);
-      for (const [k, v] of Object.entries(inc.networkFailureReasons || {})) bump(cur.networkFailureReasons, k, v);
-      const set = new Set(Array.isArray(cur.devices) ? cur.devices : []);
-      for (const h of inc.devices || []) set.add(h);
-      cur.devices = Array.from(set);
-      days[day] = cur;
+    mergeUsage(base, pendingUsage);
+    const days = {};
+    for (const [date, d] of Object.entries(base.days)) {
+      // 只返回汇总，历史摘要也不下发给网页。
+      const { sourcePlays, playFailures, networkFailures, networkFailureSources, networkFailureReasons } = d;
+      days[date] = { sourcePlays, playFailures, networkFailures, networkFailureSources,
+        networkFailureReasons, deviceCount: new Set(d.devices || []).size };
     }
-    const versions = Object.assign({}, base.versions);
-    for (const [k, v] of Object.entries(pendingUsage.versions || {})) bump(versions, k, v);
-    return { days, versions, startedAt: base.startedAt, error: lastUsageError };
-  } catch (e) {
-    return { days: {}, versions: {}, error: String(e.message || e).slice(0, 200) };
+    return { days, versions: base.versions, startedAt: base.startedAt, updatedAt: base.updatedAt, error: lastUsageError };
+  } catch {
+    return { days: {}, versions: {}, error: '使用数据暂时不可用' };
   }
 }
 
-// v2.4.4：设备摘要。原始 UUID 永不写盘、不出本机；只留 16 位 hex 摘要。
+// 原始应用标识仅在请求处理时计算摘要，不写入文件。
 function hashDevice(raw) {
   if (!raw || typeof raw !== 'string') return '';
   try {
@@ -281,7 +267,7 @@ function githubRequest(method, url, bodyObj) {
         try {
           resolve(buf ? JSON.parse(buf) : {});
         } catch (e) {
-          reject(new Error('GitHub JSON parse failed: ' + e.message));
+          reject(new Error('GitHub JSON parse failed'));
         }
       });
     });
@@ -310,6 +296,7 @@ async function loadStats() {
       newDevices: (content.newDevices && typeof content.newDevices === 'object') ? content.newDevices : {},
       knownDevices: Array.isArray(content.knownDevices) ? content.knownDevices : [],
       startedAt: content.startedAt || new Date().toISOString(),
+      updatedAt: content.updatedAt || null,
       sha: file.sha
     };
   } catch (e) {
@@ -319,14 +306,7 @@ async function loadStats() {
 }
 
 async function saveStats(snapshot) {
-  let sha = snapshot.sha;
-  try {
-    const cur = await githubRequest('GET', STATS_FILE_API + '?ref=' + STATS_BRANCH);
-    sha = cur.sha;
-  } catch (e) {
-    if (e.status !== 404) throw e;
-    sha = null;
-  }
+  const sha = snapshot.sha;
   const payload = {
     message: 'chore: update proxy call stats',
     branch: STATS_BRANCH,
@@ -344,87 +324,75 @@ async function saveStats(snapshot) {
   return githubRequest('PUT', STATS_FILE_API, payload);
 }
 
-// 把待写增量刷回 GitHub，串行执行。每次写前 GET 最新 sha，避免 409 冲突。
-function flushStats() {
-  writeQueue = writeQueue.then(async () => {
-    // 写入目标是 proxy-stats 分支，不再触碰 main，因此无需发版窗口暂停开关。
-    if (pendingDelta <= 0) return;
-    const takeDelta = pendingDelta;
-    const takeDays = Object.assign({}, pendingDays);
-    const takeDevices = {};
-    for (const d of Object.keys(pendingDevices)) {
-      takeDevices[d] = new Set(pendingDevices[d]);
-    }
-    const takeKnown = new Set(pendingKnown);
-    try {
-      const base = await loadStats();
-      const days = Object.assign({}, base.days);
-      for (const d of Object.keys(takeDays)) {
-        days[d] = (Number(days[d]) || 0) + takeDays[d];
-      }
-      // v2.4.4：合并设备摘要；按天去重得 DAU，按全量去重得累计设备数。
-      const devices = Object.assign({}, base.devices);
-      const newDevices = Object.assign({}, base.newDevices);
-      const knownSet = new Set(base.knownDevices);
-      for (const d of Object.keys(takeDevices)) {
-        const set = new Set(Array.isArray(devices[d]) ? devices[d] : []);
-        let added = 0;
-        for (const h of takeDevices[d]) {
-          set.add(h);
-          if (!knownSet.has(h)) {
-            knownSet.add(h);
-            added += 1;
-          }
-        }
-        devices[d] = Array.from(set);
-        newDevices[d] = (Number(newDevices[d]) || 0) + added;
-      }
-      for (const h of takeKnown) knownSet.add(h);
-      await saveStats({
-        total: (Number(base.total) || 0) + takeDelta,
-        days,
-        devices,
-        newDevices,
-        knownDevices: Array.from(knownSet),
-        startedAt: base.startedAt
-      });
-      pendingDelta -= takeDelta;
-      for (const d of Object.keys(takeDays)) {
-        pendingDays[d] = (pendingDays[d] || 0) - takeDays[d];
-        if (pendingDays[d] <= 0) delete pendingDays[d];
-      }
-      for (const d of Object.keys(takeDevices)) {
-        for (const h of takeDevices[d]) pendingDevices[d].delete(h);
-        if (pendingDevices[d].size === 0) delete pendingDevices[d];
-      }
-      for (const h of takeKnown) pendingKnown.delete(h);
-      lastWriteAt = Date.now();
-      lastStatsError = null;
-    } catch (e) {
-      // 写失败时保留增量，下次再试；不影响主流程。
-      lastStatsError = String(e.message || e).slice(0, 200);
-    }
-  }).catch(() => {});
-  return writeQueue;
+function mergeStats(base, batch) {
+  base.total += batch.total;
+  for (const [day, n] of Object.entries(batch.days)) {
+    base.days[day] = count(base.days[day]) + n;
+  }
+
+  // 以最早出现日决定新增。若迁移前两个摘要都出现过，合并后只计最早一天。
+  const original = new Set(Object.values(base.devices).flat());
+  const known = new Set(uniqueDevices(base.knownDevices.filter(id => !original.has(id)), batch.migrations));
+  for (const [day, ids] of Object.entries(batch.devices)) {
+    base.devices[day] = [...(base.devices[day] || []), ...ids];
+  }
+  for (const day of Object.keys(base.devices).sort()) {
+    const ids = uniqueDevices(base.devices[day], batch.migrations);
+    base.devices[day] = ids;
+    const before = known.size;
+    for (const id of ids) known.add(id);
+    base.newDevices[day] = known.size - before;
+  }
+  base.knownDevices = [...known];
 }
 
-// 记录一次 /latest 调用。增量立即进内存，异步刷回 GitHub。
-// rawDeviceId 为客户端上报的匿名 UUID；只取其 SHA-256 摘要入内存。
-function recordCall(rawDeviceId) {
-  try {
-    const day = todayCN();
-    pendingDelta += 1;
-    pendingDays[day] = (pendingDays[day] || 0) + 1;
-    const h = hashDevice(rawDeviceId);
-    if (h) {
-      if (!pendingDevices[day]) pendingDevices[day] = new Set();
-      pendingDevices[day].add(h);
-      pendingKnown.add(h);
+function recordCall(rawDeviceId, alias) {
+  const day = todayCN();
+  pending.total += 1;
+  pending.days[day] = count(pending.days[day]) + 1;
+  const id = deviceHash(pending, rawDeviceId, alias);
+  if (id) (pending.devices[day] ||= new Set()).add(id);
+  writeQueue = writeQueue.then(async () => {
+    const batch = pending;
+    if (!batch.total) return;
+    pending = emptyBatch();
+    try {
+      await writeBatch(loadStats, mergeStats, saveStats, batch);
+      lastStatsError = null;
+      lastWriteAt = Date.now();
+    } catch {
+      pending.total += batch.total;
+      for (const [date, n] of Object.entries(batch.days)) {
+        pending.days[date] = count(pending.days[date]) + n;
+      }
+      for (const [date, ids] of Object.entries(batch.devices)) {
+        const dest = pending.devices[date] ||= new Set();
+        for (const hash of ids) dest.add(hash);
+      }
+      for (const [old, next] of batch.migrations) pending.migrations.set(old, next);
+      lastStatsError = '设备数据暂未写入';
     }
-    flushStats();
-  } catch (e) {
-    lastStatsError = String(e.message || e).slice(0, 200);
+  });
+}
+
+function deviceMetrics(base, day) {
+  const daySet = new Set(base.devices[day] || []);
+  const totalSet = new Set(base.knownDevices);
+  const since = Object.keys(base.devices).filter(date => base.devices[date].length).sort()[0] || null;
+  const week = new Set();
+  const trend = [];
+  const midnight = Date.parse(day + 'T00:00:00Z');
+  for (let i = 6; i >= 0; --i) {
+    const date = new Date(midnight - i * 86400000).toISOString().slice(0, 10);
+    if (!since || date < since) continue;
+    const ids = base.devices[date] || [];
+    for (const id of ids) week.add(id);
+    trend.push({ date, active: ids.length, newDevices: count(base.newDevices[date]) });
   }
+  return {
+    dau: daySet.size, totalDevices: totalSet.size, newDevices: count(base.newDevices[day]),
+    deviceStatsSince: since, active7d: trend.length === 7 ? week.size : null, deviceTrend: trend
+  };
 }
 
 function fetchLatest() {
@@ -447,7 +415,7 @@ function fetchLatest() {
         try {
           resolve(JSON.parse(buf));
         } catch (e) {
-          reject(new Error('GitHub JSON parse failed: ' + e.message));
+          reject(new Error('GitHub JSON parse failed'));
         }
       });
     });
@@ -535,24 +503,17 @@ async function handleStats() {
   try {
     const base = await loadStats();
     const day = todayCN();
-    const days = Object.assign({}, base.days);
-    // v2.4.4：DAU/累计设备数含尚未落库的 pending 摘要，保证读数实时。
-    const daySet = new Set(Array.isArray(base.devices[day]) ? base.devices[day] : []);
-    if (pendingDevices[day]) {
-      for (const h of pendingDevices[day]) daySet.add(h);
-    }
-    const totalSet = new Set(base.knownDevices);
-    for (const h of pendingKnown) totalSet.add(h);
+    mergeStats(base, pending);
     return jsonResponse(200, {
-      total: Number(base.total) || 0,
-      today: Number(days[day]) || 0,
+      total: base.total,
+      today: count(base.days[day]),
       todayDate: day,
-      days,
-      dau: daySet.size,
-      newDevices: Number(base.newDevices[day]) || 0,
-      totalDevices: totalSet.size,
+      days: base.days,
+      ...deviceMetrics(base, day),
+      updatedAt: base.updatedAt || null,
+      latestVersion: cache.data ? cache.data.tag_name : null,
       startedAt: base.startedAt,
-      pending: pendingDelta,
+      pending: pending.total,
       lastWriteAt: lastWriteAt ? new Date(lastWriteAt).toISOString() : null,
       error: lastStatsError,
       usage: await currentUsage(),
@@ -568,9 +529,9 @@ async function handleStats() {
       newDevices: 0,
       totalDevices: 0,
       startedAt: new Date().toISOString(),
-      pending: pendingDelta,
+      pending: pending.total,
       degraded: true,
-      error: String(e.message || e).slice(0, 200),
+      error: '设备数据暂时不可用',
       usage: { days: {}, versions: {} }
     });
   }
@@ -591,7 +552,7 @@ exports.main = async function main(event) {
     return handleYtysxsIndex();
   }
 
-  recordCall(event && event.deviceId);
+  recordCall(event && event.deviceId, event && event.deviceAlias);
 
   const now = Date.now();
   if (cache.data && now - cache.ts < CACHE_TTL_MS) {

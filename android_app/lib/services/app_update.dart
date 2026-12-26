@@ -119,6 +119,18 @@ class AppUpdate {
     'https://gh-proxy.com/https://api.github.com/repos/tangxl00/tingshu/releases/latest',
   ];
 
+  static const _proxyHost = '1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com';
+
+  static Map<String, String> statisticsHeaders(String url, DeviceId? identity) {
+    if (identity == null || !identity.enabled || url != 'https://$_proxyHost/latest') {
+      return const {};
+    }
+    return {
+      'X-Device-Id': identity.id,
+      if (identity.alias != null) 'X-Device-Alias': identity.alias!,
+    };
+  }
+
   /// v2.5.1：更新源短码（只存分类，不存 URL）。
   static String _updateSourceCode(String url) {
     if (url.contains('gh-proxy.com')) return 'proxy';
@@ -160,21 +172,24 @@ class AppUpdate {
       return const UpdateResult(configured: false);
     }
     UpdateResult? best;
+    final tracker = UsageTracker.instance;
+    await tracker.initialize();
     for (final apiUrl in apiUrls) {
+      final identity = tracker.identity;
+      final stats = statisticsHeaders(apiUrl, identity);
+      final token = stats.isEmpty ? null : tracker.trackRequest();
       try {
-        // v2.4.4：仅对自有云函数上报匿名设备标识；GitHub 官方/代理源不带。
-        // 云函数侧只存 SHA-256 摘要，原始 UUID 不出本机。
         final headers = <String, String>{
           'Accept': 'application/vnd.github+json',
           'User-Agent': 'TingYou/${AppMeta.version}',
+          ...stats,
         };
-        if (apiUrl.contains('1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com')) {
-          headers['X-Device-Id'] = await DeviceId.current();
-        }
         final resp = await Dio().get(
           apiUrl,
+          cancelToken: token,
           options: Options(
             headers: headers,
+            followRedirects: stats.isEmpty,
             responseType: ResponseType.json,
             connectTimeout: const Duration(seconds: 10),
             receiveTimeout: const Duration(seconds: 10),
@@ -219,12 +234,17 @@ class AppUpdate {
           best = candidate;
         }
       } catch (e) {
-        // v2.4.6 / v2.5.1：匿名网络失败计数（源 + 原因短码，不含原文）。
+        // 不把设置切换前的请求或主动取消记为新标识的失败。
+        if (identity == null || !identical(identity, tracker.identity) ||
+            (e is DioException && CancelToken.isCancel(e))) {
+          continue;
+        }
         UsageTracker.instance.recordNetworkFailure(
           source: _updateSourceCode(apiUrl),
           reason: _updateFailureCode(e),
         );
-        continue;
+      } finally {
+        if (token != null) tracker.finishRequest(token);
       }
     }
     return best ?? UpdateResult(configured: true, error: '检查更新失败，请稍后重试');

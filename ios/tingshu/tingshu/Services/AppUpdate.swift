@@ -204,20 +204,24 @@ enum AppUpdate {
         return best
     }
 
-    /// 单个源的检查更新请求与解析（原 check 逻辑，参数化 URL）。
-    private static func fetch(from apiURL: String) async throws -> UpdateInfo {
-        guard let url = URL(string: apiURL) else { throw UpdateError.badJSON }
-        var request = URLRequest(url: url)
+    static func updateRequest(for url: URL, identity: DeviceIdStore = .shared) -> URLRequest {
+        var request = URLRequest(url: url, timeoutInterval: 10)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("TingYou/\(UpdateInfo.currentVersion)", forHTTPHeaderField: "User-Agent")
-        // v2.4.4：仅对自有云函数上报匿名设备标识；GitHub 官方/代理源不带。
-        // 云函数侧只存 SHA-256 摘要，原始 UUID 不出本机。
-        if url.absoluteString.contains("1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com") {
-            request.setValue(DeviceIdStore.current, forHTTPHeaderField: "X-Device-Id")
+        if url.scheme?.lowercased() == "https",
+           url.host?.lowercased() == "1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com",
+           url.absoluteString == apiURLs[0], let id = identity.current {
+            request.setValue(id, forHTTPHeaderField: "X-Device-Id")
         }
-        request.timeoutInterval = 10
+        return request
+    }
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+    private static func fetch(from apiURL: String) async throws -> UpdateInfo {
+        guard let url = URL(string: apiURL) else { throw UpdateError.badJSON }
+        let request = updateRequest(for: url)
+        let session = request.value(forHTTPHeaderField: "X-Device-Id") == nil
+            ? URLSession.shared : StatisticsTransport.session
+        let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw UpdateError.badJSON }
         guard (200...299).contains(http.statusCode) else {
             throw UpdateError.badStatus(http.statusCode)

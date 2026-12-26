@@ -2,7 +2,7 @@ import XCTest
 @testable import tingshu
 
 /// v2.4.7 守卫：
-/// 1. 匿名设备标识双端持久化（UserDefaults / SharedPreferences），仅用于 DAU 去重；
+/// 1. 匿名设备标识双端持久化（钥匙串 / 应用私有文件），仅用于 DAU 去重；
 /// 2. 仅自有云函数源带 X-Device-Id，GitHub 官方/代理源不带；
 /// 3. 云函数只存 SHA-256 摘要，/stats 暴露 dau / newDevices / totalDevices；
 /// 4. 版本号 2.4.7 / 116 / 2.4.7+65。
@@ -13,15 +13,20 @@ final class Build244FeatureTests: XCTestCase {
     func testDeviceIdPersistedBothPlatforms() throws {
         let ios = try Self.source("tingshu/Services/DeviceIdStore.swift")
         XCTAssertTrue(ios.contains("UUID().uuidString"), "iOS 须生成匿名 UUID")
-        XCTAssertTrue(ios.contains("UserDefaults.standard.set(fresh, forKey: key)"),
-                      "iOS 设备 ID 须持久化，卸载重装才视为新设备")
+        for marker in ["tingshu.anonymous.device.id", "kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly",
+                       "kSecAttrSynchronizable as String: false", "SecItemAdd"] {
+            XCTAssertTrue(ios.contains(marker), "须迁移旧标识并仅在本机钥匙串保存")
+        }
         XCTAssertFalse(ios.contains("login") && ios.contains("password"),
                        "设备 ID 不得引入登录/密码语义")
 
         let and = try Self.source("../../android_app/lib/services/device_id.dart")
         XCTAssertTrue(and.contains("Random.secure()"), "Android 须用安全随机源生成 UUID v4")
-        XCTAssertTrue(and.contains("prefs.setString(_key, fresh)"),
-                      "Android 设备 ID 须持久化")
+        XCTAssertTrue(and.contains("prefs.getString(_key)"))
+        XCTAssertTrue(and.contains("_storage.invokeMethod<bool>('write'"))
+        let native = try Self.source("../../android_app/android/app/src/main/kotlin/dev/pages/tingyou/StatisticsIdentity.kt")
+        XCTAssertTrue(native.contains("noBackupFilesDir"))
+        XCTAssertTrue(native.contains("context.packageName"))
         XCTAssertFalse(and.contains("login") && and.contains("password"),
                        "设备 ID 不得引入登录/密码语义")
     }
@@ -31,9 +36,9 @@ final class Build244FeatureTests: XCTestCase {
     func testDeviceHeaderOnlyForProxy() throws {
         let ios = try Self.source("tingshu/Services/AppUpdate.swift")
         XCTAssertTrue(ios.contains("X-Device-Id"), "iOS 须上报匿名设备 ID")
-        XCTAssertTrue(ios.contains("if url.absoluteString.contains(\"1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com\")"),
-                      "仅自有云函数源带设备头，GitHub 官方/代理源不得带")
-
+        XCTAssertTrue(ios.contains("url.scheme?.lowercased() == \"https\""))
+        XCTAssertTrue(ios.contains("url.host?.lowercased() == \"1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com\""))
+        XCTAssertTrue(ios.contains("url.absoluteString == apiURLs[0]"))
         let and = try Self.source("../../android_app/lib/services/app_update.dart")
         XCTAssertTrue(and.contains("X-Device-Id"), "Android 须上报匿名设备 ID")
         XCTAssertTrue(and.contains("'1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com'"),
@@ -51,24 +56,27 @@ final class Build244FeatureTests: XCTestCase {
         XCTAssertTrue(fn.contains("dau: daySet.size"), "/stats 须返回 DAU")
         XCTAssertTrue(fn.contains("newDevices:"), "/stats 须返回新增设备数")
         XCTAssertTrue(fn.contains("totalDevices: totalSet.size"), "/stats 须返回累计设备数")
-        XCTAssertTrue(fn.contains("recordCall(event && event.deviceId)"), "须从请求接收设备 ID")
-        // 注：server.js 仅存在于云函数部署目录、不在本仓库，CI 无法读取；
-        // 其 X-Device-Id 透传已通过真实请求验证（/stats dau 从 0→1），此处不作源码断言。
+        XCTAssertTrue(fn.contains("recordCall(event && event.deviceId, event && event.deviceAlias)"))
+        let server = try Self.source("../../tingyou-update-proxy/server.js")
+        for header in ["x-device-id", "x-device-alias"] {
+            XCTAssertTrue(server.contains("req.headers['\(header)']"))
+        }
+
     }
 
     // MARK: - 4. 版本号
 
     func testVersionLanding244() throws {
         let yml = try Self.source("project.yml")
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.7.3"))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 136"))
+        XCTAssertTrue(yml.contains("MARKETING_VERSION: 2.7.4"))
+        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: 137"))
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.7.3</string>"))
-        XCTAssertTrue(plist.contains("<string>136</string>"))
+        XCTAssertTrue(plist.contains("<string>2.7.4</string>"))
+        XCTAssertTrue(plist.contains("<string>137</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.7.3+85"))
+        XCTAssertTrue(pubspec.contains("version: 2.7.4+86"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.7.3'"))
+        XCTAssertTrue(meta.contains("version = '2.7.4'"))
     }
 
     private static func source(_ rel: String) throws -> String {

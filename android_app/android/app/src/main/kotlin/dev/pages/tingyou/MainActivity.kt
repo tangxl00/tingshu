@@ -150,6 +150,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        StatisticsIdentity.register(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
         // 注册「即将变噪音」广播（拔耳机/蓝牙断开）→ 自动暂停

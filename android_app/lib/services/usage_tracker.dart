@@ -3,16 +3,26 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 
 import '../core/app_meta.dart';
+import '../ios_style/source_registry.dart';
 import 'device_id.dart';
 
-/// v2.4.6 · 匿名使用统计上报（无登录、无个人信息）。
-/// 只累加 4 类计数：音源播放 / 播放失败 / 网络失败；版本分布由云函数从 UA 提取。
-/// 本地累加，定时（5 分钟）或退后台批量上报云函数 /usage。
-/// 不上报：搜索词、时长、章节内容、任何可识别信息。
+/// 无需登录。只累加白名单内的音源、播放及网络失败分类，版本由 UA 提供。
 class UsageTracker {
-  static final UsageTracker instance = UsageTracker._();
+  UsageTracker({Dio? client}) : _client = client ?? Dio();
 
-  static const _endpoint = 'https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/usage';
+  static final UsageTracker instance = UsageTracker();
+  static const _endpoint =
+      'https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/usage';
+  static const _sources = {
+    ...SourceRegistry.searchSources,
+    ...SourceRegistry.gatedSources,
+    SourceRegistry.tingyouWeb,
+    SourceRegistry.tingyouXimalaya,
+    SourceRegistry.tingyouQingting,
+    SourceRegistry.importSource,
+  };
+  final Dio _client;
+  final Set<CancelToken> _requests = {};
   final Map<String, int> _sourcePlays = {};
   final Map<String, int> _playFailures = {};
   int _networkFailures = 0;
@@ -20,78 +30,150 @@ class UsageTracker {
   final Map<String, int> _networkFailureReasons = {};
   Timer? _timer;
   bool _started = false;
+  bool _changing = false;
+  DeviceId? _identity;
+  Future<void>? _loading;
 
-  UsageTracker._();
+  bool get available => _identity != null && !_changing;
+  bool get enabled => available && _identity!.enabled;
+  DeviceId? get identity => enabled ? _identity : null;
+
+  // 自动检查更新与播放器启动可能并发，两者共用一次读取和迁移。
+  Future<void> initialize() {
+    if (_identity != null) return Future<void>.value();
+    return _loading ??= _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      _identity = await DeviceId.load();
+    } catch (_) {
+      // 已有选择无法读取时保持停用，不能按首次安装处理。
+      _identity = null;
+    } finally {
+      _loading = null;
+      _syncTimer();
+    }
+  }
+
+  Future<void> setEnabled(bool value) =>
+      _change((current) => current.setEnabled(value));
+
+  Future<void> reset() => _change((current) => current.reset());
+
+  Future<void> _change(Future<DeviceId> Function(DeviceId) save) async {
+    if (!available) throw StateError('无法访问统计设置');
+    _changing = true;
+    _syncTimer();
+    _discardCounters();
+    for (final token in _requests.toList()) {
+      token.cancel();
+    }
+    try {
+      _identity = await save(_identity!);
+    } catch (_) {
+      _identity = null;
+      rethrow;
+    } finally {
+      _changing = false;
+      _syncTimer();
+    }
+  }
+
+  // 带标识的更新检查也需在关闭或重置时取消。
+  CancelToken trackRequest() {
+    final token = CancelToken();
+    _requests.add(token);
+    return token;
+  }
+
+  void finishRequest(CancelToken token) => _requests.remove(token);
 
   void recordSourcePlay(String source) {
-    if (source.isEmpty) return;
-    _sourcePlays[source] = (_sourcePlays[source] ?? 0) + 1;
+    if (!enabled || source.isEmpty) return;
+    final key = _sources.contains(source) ? source : 'other';
+    _sourcePlays[key] = (_sourcePlays[key] ?? 0) + 1;
   }
 
   void recordPlayFailure(String code) {
-    final key = code.length > 24 ? code.substring(0, 24) : code;
+    if (!enabled) return;
+    final key = code == 'PLAYBACK' ? code : 'other';
     _playFailures[key] = (_playFailures[key] ?? 0) + 1;
   }
 
-  /// v2.5.1：按更新源 + 原因短码归类；短码白名单，不存错误原文/URL。
   void recordNetworkFailure({String source = 'unknown', String reason = 'other'}) {
-    final src = _shortCode(source);
-    final why = _shortCode(reason);
+    if (!enabled) return;
+    const sources = {'github', 'proxy', 'cloud', 'unknown'};
+    const reasons = {'timeout', 'network', 'http_403', 'http_4xx', 'http_5xx'};
+    final src = sources.contains(source) ? source : 'other';
+    final why = reasons.contains(reason) ? reason : 'other';
     _networkFailures++;
     _networkFailureSources[src] = (_networkFailureSources[src] ?? 0) + 1;
     _networkFailureReasons[why] = (_networkFailureReasons[why] ?? 0) + 1;
   }
 
-  static String _shortCode(String raw) {
-    final s = raw.length > 24 ? raw.substring(0, 24) : raw;
-    return RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(s) ? s : 'other';
-  }
-
-  /// App 启动：起 5 分钟定时上报。
   void start() {
     if (_started) return;
     _started = true;
-    _timer ??= Timer.periodic(const Duration(minutes: 5), (_) => flush());
+    unawaited(initialize());
+    _syncTimer();
   }
 
-  /// 退后台立即上报。
+  void _syncTimer() {
+    if (_started && enabled) {
+      _timer ??= Timer.periodic(const Duration(minutes: 5), (_) => flush());
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
   void flushOnBackground() => flush();
 
-  Future<void> flush() async {
-    if (_sourcePlays.isEmpty && _playFailures.isEmpty && _networkFailures == 0) return;
-    final plays = Map<String, int>.from(_sourcePlays);
-    final fails = Map<String, int>.from(_playFailures);
-    final net = _networkFailures;
-    final netSources = Map<String, int>.from(_networkFailureSources);
-    final netReasons = Map<String, int>.from(_networkFailureReasons);
+  void _discardCounters() {
     _sourcePlays.clear();
     _playFailures.clear();
     _networkFailures = 0;
     _networkFailureSources.clear();
     _networkFailureReasons.clear();
+  }
 
+  Future<void> flush() async {
+    final current = identity;
+    if (current == null ||
+        (_sourcePlays.isEmpty && _playFailures.isEmpty && _networkFailures == 0)) {
+      return;
+    }
+    final data = {
+      'sourcePlays': Map<String, int>.from(_sourcePlays),
+      'playFailures': Map<String, int>.from(_playFailures),
+      'networkFailures': _networkFailures,
+      'networkFailureSources': Map<String, int>.from(_networkFailureSources),
+      'networkFailureReasons': Map<String, int>.from(_networkFailureReasons),
+    };
+    _discardCounters();
+    final token = trackRequest();
     try {
-      final deviceId = await DeviceId.current();
-      await Dio().post(
+      await _client.post(
         _endpoint,
-        data: {
-          'sourcePlays': plays,
-          'playFailures': fails,
-          'networkFailures': net,
-          'networkFailureSources': netSources,
-          'networkFailureReasons': netReasons,
-        },
+        data: data,
+        cancelToken: token,
         options: Options(
           headers: {
-            'X-Device-Id': deviceId,
+            'X-Device-Id': current.id,
+            if (current.alias != null) 'X-Device-Alias': current.alias!,
             'User-Agent': 'TingYou/${AppMeta.version}',
           },
+          followRedirects: false,
+          connectTimeout: const Duration(seconds: 8),
           receiveTimeout: const Duration(seconds: 8),
           sendTimeout: const Duration(seconds: 8),
         ),
       );
     } catch (_) {
-      // 上报失败最多丢一批（增量语义，不重复计数）。
+      // 不重试，避免重复计数或在设置改变后补发。
+    } finally {
+      finishRequest(token);
     }
   }
 }
