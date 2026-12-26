@@ -48,7 +48,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
       context: context,
       builder: (dialog) => AlertDialog(
         title: const Text('清空播放历史'),
-        content: Text('将删除全部 ${store.histories.length} 条播放记录，且无法恢复。确定吗？'),
+        content: Text(
+          '确定清空全部 ${store.histories.length} 条播放记录吗？'
+          '清空后，书架内书籍的播放进度和已听标记会保留，未加入书架的书籍将失去这些信息。',
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('取消')),
           TextButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('清空')),

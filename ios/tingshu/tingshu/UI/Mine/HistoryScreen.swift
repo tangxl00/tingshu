@@ -3,11 +3,13 @@ import SwiftData
 
 /// 「我的 → 常用 → 听书历史」使用原播放记录，保留整本续听和单条移除。
 struct HistoryScreen: View {
-    @Query(sort: \HistoryModel.updatedAt, order: .reverse) private var histories: [HistoryModel]
+    @Query(filter: HistoryModel.visibleHistory, sort: \HistoryModel.updatedAt, order: .reverse)
+    private var histories: [HistoryModel]
     @Environment(\.appContainer) private var container
     @Environment(\.modelContext) private var modelContext
     @Environment(\.openPlayer) private var onOpenPlayer
     @State private var showClearConfirm = false
+    @State private var clearFailed = false
     @State private var unavailable = false
     @State private var resumeRequest = UUID()
 
@@ -44,7 +46,10 @@ struct HistoryScreen: View {
             Button("清空", role: .destructive) { clearAllHistory() }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将删除全部 \(histories.count) 条播放记录，且无法恢复。确定吗？")
+            Text("清空后，书架内书籍的播放进度和已听标记会保留，未加入书架的书籍将失去这些信息。")
+        }
+        .alert("未能清空听书历史，请重试", isPresented: $clearFailed) {
+            Button("知道了") {}
         }
         .alert("原章节已变更，请从目录重新选择", isPresented: $unavailable) {
             Button("知道了") {}
@@ -127,15 +132,10 @@ struct HistoryScreen: View {
 
     private func clearAllHistory() {
         resumeRequest = UUID()
-        ListeningLibrary.shared.clear()
-        guard let repo = container?.albumRepository else {
-            for h in histories { modelContext.delete(h) }
-            do { try modelContext.save() } catch { print("clearAllHistory save failed: \(error)") }
-            return
-        }
+        let repo = container?.albumRepository ?? AlbumRepository(apiClient: APIClient(), modelContext: modelContext)
         Task {
-            // 清空 = 经统一仓储出口逐条删库
-            _ = await repo.clearAllHistories()
+            do { try await repo.clearAllHistories() }
+            catch { clearFailed = true }
         }
     }
 }

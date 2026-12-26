@@ -28,7 +28,7 @@ Uri davFile(String input) {
 class LibraryBackup {
   static String export(LocalStore store) {
     final fav = store.favorites.where((b) => b.source != 'import').toList();
-    final hist = store.histories.where((b) => b.source != 'import').toList();
+    final hist = store.playbackRecords.where((b) => b.source != 'import').toList();
     final keys = {
       for (final b in fav) b.key,
       for (final h in hist) h.key,

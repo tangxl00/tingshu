@@ -51,6 +51,12 @@ final class HistoryModel {
     var durationMs: Int64
     var detailPath: String?
     var updatedAt: Int64
+    /// 旧库没有此字段。清空后仍供书架、详情和播放队列续听。
+    var hiddenFromHistory: Bool?
+
+    static var visibleHistory: Predicate<HistoryModel> {
+        #Predicate<HistoryModel> { $0.hiddenFromHistory == nil || $0.hiddenFromHistory == false }
+    }
 
     init(src: String, albumId: Int64, albumTitle: String, coverUrl: String? = nil,
          chapterIdx: Int, chapterTitle: String, positionMs: Int64, durationMs: Int64,

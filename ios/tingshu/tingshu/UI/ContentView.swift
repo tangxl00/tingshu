@@ -209,8 +209,10 @@ struct ContentView: View {
         guard let container else { return }
         let ctx = container.modelContainer.mainContext
         let descriptor = FetchDescriptor<HistoryModel>(
+            predicate: HistoryModel.visibleHistory,
             sortBy: [SortDescriptor(\.updatedAt, order: .reverse)])
         guard let latest = try? ctx.fetch(descriptor).first else { return }
+        let clearedAt = ListeningLibrary.shared.historyClearedAt
 
         let album = Album(
             albumId: latest.albumId, title: latest.albumTitle, author: nil, teller: nil,
@@ -234,7 +236,9 @@ struct ContentView: View {
         // 给出的是**数组位置（0 基）**，旧实现传 `startIdx:` 会被当成「章 index 值」
         // 再匹配一次——1 基源上位置 k-1 命中章号 k-1，启动恢复稳定早一章。
         // 现显式走 `start:` 的 `.arrayPosition`，不做二次猜测。
-        guard container.playbackManager.currentAlbum == nil else { return }
+        // 请求目录期间可能已经清空历史，不能再加载之前的书。
+        guard clearedAt == ListeningLibrary.shared.historyClearedAt,
+              container.playbackManager.currentAlbum == nil else { return }
         switch outcome {
         // build 54 · 需求 c：启动恢复同样 silentWrite——恢复是「读取历史」而非「产生进度」，
         // 若照写会把本书 updatedAt 顶成「现在」，覆盖用户上次真实收听的位置，

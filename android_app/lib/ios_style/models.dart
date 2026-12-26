@@ -237,6 +237,7 @@ class HistoryRecord {
   final int durationMs;
   final String? detailPath;
   final int updatedAt;
+  final bool hiddenFromHistory;
 
   const HistoryRecord({
     required this.source,
@@ -250,7 +251,12 @@ class HistoryRecord {
     required this.durationMs,
     this.detailPath,
     required this.updatedAt,
+    this.hiddenFromHistory = false,
   });
+
+  HistoryRecord hideFromHistory() => hiddenFromHistory
+      ? this
+      : HistoryRecord.fromJson({...toJson(), 'hiddenFromHistory': true});
 
   AppAlbum toAlbum() => AppAlbum(
         albumId: albumId,
@@ -311,6 +317,7 @@ class HistoryRecord {
         'durationMs': durationMs,
         'detailPath': detailPath,
         'updatedAt': updatedAt,
+        if (hiddenFromHistory) 'hiddenFromHistory': true,
       };
 
   factory HistoryRecord.fromJson(Map<String, dynamic> m) => HistoryRecord(
@@ -325,6 +332,7 @@ class HistoryRecord {
         durationMs: int.tryParse('${m['durationMs'] ?? 0}') ?? 0,
         detailPath: m['detailPath'] as String?,
         updatedAt: int.tryParse('${m['updatedAt'] ?? 0}') ?? 0,
+        hiddenFromHistory: m['hiddenFromHistory'] == true,
       );
 }
 

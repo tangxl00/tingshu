@@ -202,8 +202,12 @@ class LocalStore extends ChangeNotifier {
     };
     final historyByKey = {for (final h in _histories) h.key: h};
     for (final h in hist) {
-      if (h.updatedAt > (historyByKey[h.key]?.updatedAt ?? -1)) {
+      final local = historyByKey[h.key];
+      // 清空不会改变播放时间。相同进度的备份以清空后的状态为准。
+      if (local == null || h.updatedAt > local.updatedAt) {
         historyByKey[h.key] = h;
+      } else if (h.updatedAt == local.updatedAt && h.hiddenFromHistory) {
+        historyByKey[h.key] = local.hideFromHistory();
       }
     }
     for (final b in books) {
@@ -306,7 +310,13 @@ class LocalStore extends ChangeNotifier {
 
   // ---------- 历史 ----------
 
-  List<HistoryRecord> get histories => List.unmodifiable(_histories);
+  // 续听和备份使用完整进度，历史页、启动恢复只读取未清空的记录。
+  List<HistoryRecord> get playbackRecords => List.unmodifiable(_histories);
+  List<HistoryRecord> get histories =>
+      List.unmodifiable(_histories.where((h) => !h.hiddenFromHistory));
+
+  int _historyRevision = 0;
+  int get historyRevision => _historyRevision;
 
   HistoryRecord? historyFor(String key) {
     for (final h in _histories) {
@@ -315,7 +325,16 @@ class LocalStore extends ChangeNotifier {
     return null;
   }
 
-  Future<void> upsertHistory(HistoryRecord record) async {
+  Future<void> upsertHistory(
+    HistoryRecord record, {
+    int? playbackRevision,
+  }) async {
+    // 清空前已打开的章节仍会定时、暂停和退后台写入，但不能重建历史。
+    if (playbackRevision != null && playbackRevision != _historyRevision) {
+      if (!isFavorite(record.key) ||
+          historyFor(record.key)?.hiddenFromHistory == false) return;
+      record = record.hideFromHistory();
+    }
     _histories.removeWhere((h) => h.key == record.key);
     _histories.insert(0, record);
     await _save();
@@ -330,11 +349,18 @@ class LocalStore extends ChangeNotifier {
   }
 
   Future<void> clearHistories() async {
-    for (final h in _histories) {
-      await _prefs?.remove('done_${h.key}');
-    }
-    _histories.clear();
-    await _save();
+    final shelf = _favorites.map((book) => book.key).toSet();
+    final previous = _histories;
+    _historyRevision++;
+    _histories = [
+      for (final h in previous)
+        if (shelf.contains(h.key)) h.hideFromHistory(),
+    ];
+    await Future.wait<void>([
+      _save(),
+      for (final h in previous)
+        if (!shelf.contains(h.key)) _prefs!.remove('done_${h.key}'),
+    ]);
     notifyListeners();
   }
 

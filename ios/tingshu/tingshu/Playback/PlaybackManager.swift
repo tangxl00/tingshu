@@ -694,7 +694,9 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         let chapter: Chapter
         let positionMs: Int64
         let durationMs: Int64
+        let sessionStartedAt: ContinuousClock.Instant
     }
+    @ObservationIgnored private var historySessionStartedAt: ContinuousClock.Instant = .now
     private var pendingHistoryWrite: PendingHistoryWrite?
     private var historyDrainTask: Task<Void, Never>?
     private let historyLock = NSLock()
@@ -720,7 +722,10 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     private(set) var historyWriteSuppressed = false
 
     private func suppressHistoryWrites() { historyWriteSuppressed = true }
-    private func releaseHistorySuppression() { historyWriteSuppressed = false }
+    private func releaseHistorySuppression() {
+        historyWriteSuppressed = false
+        historySessionStartedAt = .now
+    }
 
     /// 测试可观测（build 55 · P1-2）：抑制态下被闸门拦下的写历史尝试。
     ///
@@ -2340,7 +2345,8 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         let pos = positionMs ?? currentPositionMs
         let dur = durationMs
         // build 19 P1-2：不再直接 spawn 无序 Task，改为入队串行排水（只保留最新）
-        enqueueHistory(PendingHistoryWrite(album: album, chapter: ch, positionMs: pos, durationMs: dur))
+        enqueueHistory(PendingHistoryWrite(album: album, chapter: ch, positionMs: pos, durationMs: dur,
+                                           sessionStartedAt: historySessionStartedAt))
     }
 
     /// 历史写入入队：待写槽位只保留最新一次（旧章节未落库前被覆盖即丢弃），
@@ -2371,7 +2377,8 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
             historyLock.unlock()
             if let recorder = historyRecorder, let w = next {
                 await recorder.recordHistory(album: w.album, chapter: w.chapter,
-                                             positionMs: w.positionMs, durationMs: w.durationMs)
+                                             positionMs: w.positionMs, durationMs: w.durationMs,
+                                             sessionStartedAt: w.sessionStartedAt)
             }
         }
     }
@@ -2398,8 +2405,8 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     /// 生产路径完全不使用它（`recordHistory` 才是生产入口）。
     func enqueueHistoryForTesting(album: Album, chapter: Chapter,
                                   positionMs: Int64, durationMs: Int64) {
-        enqueueHistory(PendingHistoryWrite(album: album, chapter: chapter,
-                                           positionMs: positionMs, durationMs: durationMs))
+        enqueueHistory(PendingHistoryWrite(album: album, chapter: chapter, positionMs: positionMs,
+                                           durationMs: durationMs, sessionStartedAt: historySessionStartedAt))
     }
 
     /// build 55 · P1-2：落历史**入口**的可独立驱动接缝（周期观察器 / pause / deinit

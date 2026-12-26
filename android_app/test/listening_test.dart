@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tingyou/ios_style/listening.dart';
+import 'package:tingyou/ios_style/history_screen.dart';
+import 'package:tingyou/ios_style/library_sync.dart';
 import 'package:tingyou/ios_style/models.dart';
 import 'package:tingyou/ios_style/storage.dart';
 import 'package:tingyou/ios_style/chapter_picker.dart';
@@ -83,6 +85,70 @@ void main() {
     await store.toggleMark(record);
     expect(store.bookmarks(record.key), isEmpty);
   });
+  test('清空历史后仅保留书架续听，同 ID 不同音源独立，重新播放才再次显示', () async {
+    final other = HistoryRecord.fromJson({...record.toJson(), 'source': 'b'});
+    final revision = store.historyRevision;
+    await store.addFavorite(record.toAlbum());
+    for (final book in [record, other]) {
+      await store.upsertHistory(book);
+      await store.mark(book.key, [20], true);
+      await store.toggleMark(book);
+    }
+    await store.setOption('rate_${record.key}', 1.5);
+    await store.setSkipIntro(record.key, 10);
+    await store.clearHistories();
+    await store.load();
+    expect(store.histories, isEmpty);
+    final saved = store.historyFor(record.key)!;
+    expect(saved.locate(chapters), 1);
+    expect(saved.positionMs, record.positionMs);
+    expect(saved.durationMs, record.durationMs);
+    expect(saved.updatedAt, record.updatedAt);
+    expect(saved.progressLabel, '已听完 1/2500 章');
+    expect(store.finished(record.key), {'20'});
+    expect(store.historyFor(other.key), isNull);
+    expect(store.finished(other.key), isEmpty);
+    expect(store.bookmarks(record.key).single.positionMs, 45000);
+    expect(store.bookmarks(other.key).single.positionMs, 45000);
+    expect(store.speedFor(record.key), 1.5);
+    expect(store.skipIntro(record.key), 10);
+
+    // 后台或暂停写回的是清空之前的会话。
+    final tick = HistoryRecord.fromJson({
+      ...record.toJson(),
+      'positionMs': 51000,
+    });
+    await store.upsertHistory(tick, playbackRevision: revision);
+    await store.upsertHistory(other, playbackRevision: revision);
+    await store.mark(record.key, [21], true);
+    await store.load();
+    expect(store.histories, isEmpty);
+    expect(store.historyFor(other.key), isNull);
+    expect(store.historyFor(record.key)!.positionMs, 51000);
+    expect(store.historyFor(record.key)!.completedCount, 2);
+
+    await store.upsertHistory(tick, playbackRevision: store.historyRevision);
+    await store.load();
+    expect(store.histories.single.key, record.key);
+    expect(store.playbackRecords, hasLength(1));
+  });
+  test('清空后导出再合并备份，进度保留且不恢复已清空的历史', () async {
+    await store.addFavorite(record.toAlbum());
+    await store.upsertHistory(record);
+    final oldBackup = LibraryBackup.export(store);
+    await store.clearHistories();
+    final cleared = LibraryBackup.export(store);
+    SharedPreferences.setMockInitialValues({});
+    await store.load();
+    await LibraryBackup.merge(store, oldBackup);
+    expect(store.histories.single.key, record.key);
+    await LibraryBackup.merge(store, cleared);
+    await LibraryBackup.merge(store, oldBackup);
+    await store.load();
+    expect(store.histories, isEmpty);
+    expect(store.historyFor(record.key)?.positionMs, record.positionMs);
+    expect(store.favorites.single.key, record.key);
+  });
   test('版本按明确书名作者聚合，未知作者分开，音源内去重', () {
     AppAlbum book(int id, String? author) =>
         AppAlbum(albumId: id, title: '海', source: 's', author: author);
@@ -107,6 +173,24 @@ void main() {
     value: store,
     child: MaterialApp(home: Scaffold(body: child)),
   );
+  testWidgets('确认清空后历史页为空，重载书架仍显示原来章节和时间', (tester) async {
+    await store.addFavorite(record.toAlbum());
+    await store.upsertHistory(record);
+    await tester.pumpWidget(app(HistoryScreen(onOpenPlayer: () {})));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('清空'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('书架内书籍的播放进度'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '清空').last);
+    await tester.pumpAndSettle();
+    expect(find.text('暂无播放历史'), findsOneWidget);
+    expect(find.text('书'), findsNothing);
+    await store.load();
+    await tester.pumpWidget(app(const ShelfScreen()));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('第2章 00:45'), findsOneWidget);
+    expect(find.text('未开始'), findsNothing);
+  });
   testWidgets('长目录查找与标记不影响前面的章节', (tester) async {
     await tester.pumpWidget(
       app(ChapterPicker(book: record.key, list: chapters, index: 127)),

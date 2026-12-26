@@ -23,6 +23,7 @@ struct LibraryArchive: Codable {
         let positionMs, durationMs: Int64
         let detailPath: String?
         let updatedAt: Int64
+        let hiddenFromHistory: Bool?
         var key: String { "\(source):\(albumId)" }
     }
     struct Book: Codable {
@@ -42,7 +43,7 @@ struct LibraryArchive: Codable {
             Favorite(source: $0.src, albumId: $0.albumId, title: $0.title, author: $0.author, teller: $0.teller, coverUrl: $0.coverUrl, chapterCount: $0.chapterCount, detailPath: $0.detailPath, createdAt: $0.createdAt)
         }
         let histories = try context.fetch(FetchDescriptor<HistoryModel>()).filter { $0.src != "import" }.map {
-            History(source: $0.src, albumId: $0.albumId, albumTitle: $0.albumTitle, coverUrl: $0.coverUrl, chapterIdx: $0.chapterIdx, chapterTitle: $0.chapterTitle, positionMs: $0.positionMs, durationMs: $0.durationMs, detailPath: $0.detailPath, updatedAt: $0.updatedAt)
+            History(source: $0.src, albumId: $0.albumId, albumTitle: $0.albumTitle, coverUrl: $0.coverUrl, chapterIdx: $0.chapterIdx, chapterTitle: $0.chapterTitle, positionMs: $0.positionMs, durationMs: $0.durationMs, detailPath: $0.detailPath, updatedAt: $0.updatedAt, hiddenFromHistory: $0.hiddenFromHistory)
         }
         let defaults = UserDefaults.standard
         let library = ListeningLibrary.shared
@@ -72,7 +73,11 @@ struct LibraryArchive: Codable {
         for h in try context.fetch(FetchDescriptor<HistoryModel>()) { local[h.toAlbum().listeningKey] = h }
         for h in histories {
             if let item = local[h.key] {
+                if item.updatedAt == h.updatedAt && h.hiddenFromHistory == true {
+                    item.hiddenFromHistory = true
+                }
                 if item.updatedAt >= h.updatedAt { continue }
+                item.hiddenFromHistory = h.hiddenFromHistory
                 item.chapterIdx = h.chapterIdx
                 item.chapterTitle = h.chapterTitle
                 item.positionMs = h.positionMs
@@ -83,6 +88,7 @@ struct LibraryArchive: Codable {
                 item.albumTitle = h.albumTitle
             } else {
                 let row = HistoryModel(src: h.source, albumId: h.albumId, albumTitle: h.albumTitle, coverUrl: h.coverUrl, chapterIdx: h.chapterIdx, chapterTitle: h.chapterTitle, positionMs: h.positionMs, durationMs: h.durationMs, detailPath: h.detailPath, updatedAt: h.updatedAt)
+                row.hiddenFromHistory = h.hiddenFromHistory
                 context.insert(row)
                 local[h.key] = row
             }

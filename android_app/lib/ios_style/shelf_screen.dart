@@ -201,7 +201,7 @@ class _ShelfScreenState extends State<ShelfScreen> {
       );
     }
     final grid = store.flag('shelf_grid', fallback: true);
-    final histories = {for (final h in store.histories) h.key: h};
+    final histories = {for (final h in store.playbackRecords) h.key: h};
     final items = favorites.toList();
     if (store.flag('shelf_by_name')) {
       items.sort((a, b) {

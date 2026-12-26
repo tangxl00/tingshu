@@ -224,6 +224,7 @@ class PlaybackManager extends ChangeNotifier {
   }
 
   int _lastHistoryWriteMs = 0;
+  int _playbackRevision = 0;
   int _lastListeningTickMs = 0;
   bool _silentWrite = false;
 
@@ -280,14 +281,15 @@ class PlaybackManager extends ChangeNotifier {
 
   /// 启动恢复：读最新历史 → 重建队列 → 静默定位，不自动出声。
   Future<void> restoreLastSession() async {
-    final latest = _store.histories.isEmpty ? null : _store.histories.first;
+    final revision = _store.historyRevision;
+    final latest = _store.histories.firstOrNull;
     if (latest == null) return;
     if (!hasMedia) AudioCache.instance.prioritize(latest.key, [latest.chapterIdx]);
     try {
       final chapters = await _router.chapters(latest.toAlbum());
       if (chapters.isEmpty) return;
       final pos = latest.locate(chapters);
-      if (pos < 0 || hasMedia) return;
+      if (pos < 0 || hasMedia || revision != _store.historyRevision) return;
       _pausedAt = latest.updatedAt;
       prepareQueue(
         album: latest.toAlbum(),
@@ -378,6 +380,7 @@ class PlaybackManager extends ChangeNotifier {
     if (updateRequired || album == null || _currentChapterIdx < 0) return;
     final chapter = _currentChapters[_currentChapterIdx];
     _positionMs = startPosMs;
+    _playbackRevision = _store.historyRevision;
     final generation = ++_generation;
     _isChapterLoading = true;
     _silentWrite = false;
@@ -545,6 +548,7 @@ class PlaybackManager extends ChangeNotifier {
 
   Future<void> resume() async {
     if (updateRequired || !hasMedia || _isChapterLoading || _player.state.playing) return;
+    _playbackRevision = _store.historyRevision;
     final at = _resumeAt(_positionMs, _pausedAt);
     _pausedAt = null;
     if (_silentWrite || _playbackError != null) {
@@ -706,7 +710,7 @@ class PlaybackManager extends ChangeNotifier {
     if (_currentChapterIdx >= _currentChapters.length) return;
     if (_silentWrite || _isChapterLoading || _playbackError != null) return;
     _lastHistoryWriteMs = DateTime.now().millisecondsSinceEpoch;
-    await _store.upsertHistory(snapshot());
+    await _store.upsertHistory(snapshot(), playbackRevision: _playbackRevision);
   }
 
   HistoryRecord snapshot() {
@@ -795,7 +799,10 @@ class PlaybackManager extends ChangeNotifier {
     _ending = true;
     final gen = _generation;
     try {
-      await _store.mark(_currentAlbum!.key, [current!.chapterId], true);
+      final key = _currentAlbum!.key;
+      if (_playbackRevision == _store.historyRevision || _store.isFavorite(key)) {
+        await _store.mark(key, [current!.chapterId], true);
+      }
       if (gen != _generation) return;
       await flushProgress();
       if (gen != _generation) return;

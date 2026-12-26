@@ -6,6 +6,15 @@ import SwiftData
 protocol PlaybackHistoryRecording: Sendable {
     /// 起播 / 切章 / 每 ~5s / 暂停时上报；按 (src, albumId) upsert，同一本书只保留一条。
     func recordHistory(album: Album, chapter: Chapter, positionMs: Int64, durationMs: Int64) async
+    func recordHistory(album: Album, chapter: Chapter, positionMs: Int64, durationMs: Int64,
+                       sessionStartedAt: ContinuousClock.Instant) async
+}
+
+extension PlaybackHistoryRecording {
+    func recordHistory(album: Album, chapter: Chapter, positionMs: Int64, durationMs: Int64,
+                       sessionStartedAt: ContinuousClock.Instant) async {
+        await recordHistory(album: album, chapter: chapter, positionMs: positionMs, durationMs: durationMs)
+    }
 }
 
 // build 19 返修：补上协议遵循声明——方法签名已匹配但类型未声明遵循，
@@ -20,12 +29,14 @@ struct RemovedFavorite: Sendable {
 actor AlbumRepository: PlaybackHistoryRecording {
     private let apiClient: APIClient
     private let modelContext: ModelContext?
+    private let library: ListeningLibrary
     private var cache: [String: Album] = [:]
     private let cacheLock = NSLock()
 
-    init(apiClient: APIClient, modelContext: ModelContext? = nil) {
+    init(apiClient: APIClient, modelContext: ModelContext? = nil, library: ListeningLibrary = .shared) {
         self.apiClient = apiClient
         self.modelContext = modelContext
+        self.library = library
     }
 
     // MARK: - 播放历史 / 收藏落库（Bug 2）
@@ -33,16 +44,27 @@ actor AlbumRepository: PlaybackHistoryRecording {
     /// mainContext 必须在主线程使用：所有 SwiftData 写入统一经 MainActor.run 执行。
     /// 落库失败静默降级（历史/收藏是体验增强，不阻断播放）。
     func recordHistory(album: Album, chapter: Chapter, positionMs: Int64, durationMs: Int64) async {
+        await recordHistory(album: album, chapter: chapter, positionMs: positionMs,
+                            durationMs: durationMs, sessionStartedAt: .now)
+    }
+
+    func recordHistory(album: Album, chapter: Chapter, positionMs: Int64, durationMs: Int64,
+                       sessionStartedAt: ContinuousClock.Instant) async {
         guard let ctx = modelContext else { return }
+        let library = self.library
         let src = album.source
         let albumId = album.albumId
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         let pos = max(0, positionMs)
         let dur = max(0, durationMs)
         await MainActor.run {
+            // 在实际写入时再判断，覆盖清空前已入队以及清空后同一章的暂停、定时回写。
+            let resumeOnly = library.historyClearedAt.map { sessionStartedAt <= $0 } ?? false
             let fd = FetchDescriptor<HistoryModel>(
                 predicate: #Predicate { $0.src == src && $0.albumId == albumId })
             if let h = (try? ctx.fetch(fd))?.first {
+                if resumeOnly && h.hiddenFromHistory != true { return }
+                h.hiddenFromHistory = resumeOnly
                 h.albumTitle = album.title
                 h.coverUrl = album.coverUrl
                 h.chapterIdx = chapter.index
@@ -52,10 +74,17 @@ actor AlbumRepository: PlaybackHistoryRecording {
                 h.detailPath = album.detailPath
                 h.updatedAt = now
             } else {
-                ctx.insert(HistoryModel(src: src, albumId: albumId, albumTitle: album.title,
-                                        coverUrl: album.coverUrl, chapterIdx: chapter.index,
-                                        chapterTitle: chapter.title, positionMs: pos, durationMs: dur,
-                                        detailPath: album.detailPath, updatedAt: now))
+                if resumeOnly {
+                    let shelf = FetchDescriptor<FavoriteModel>(
+                        predicate: #Predicate { $0.src == src && $0.albumId == albumId })
+                    guard (try? ctx.fetch(shelf).first) != nil else { return }
+                }
+                let row = HistoryModel(src: src, albumId: albumId, albumTitle: album.title,
+                                       coverUrl: album.coverUrl, chapterIdx: chapter.index,
+                                       chapterTitle: chapter.title, positionMs: pos, durationMs: dur,
+                                       detailPath: album.detailPath, updatedAt: now)
+                row.hiddenFromHistory = resumeOnly
+                ctx.insert(row)
             }
             do { try ctx.save() } catch {
                 // build 19 P1-1：落库失败不允许静默——打印错误便于排查（历史为体验增强，仍不阻断播放）
@@ -125,18 +154,24 @@ actor AlbumRepository: PlaybackHistoryRecording {
         }
     }
 
-    /// 清空全部播放历史 = 逐条本地删库。
-    /// 返回实际处理条数（供 UI 提示与测试断言）。
+    /// 书架和历史共用一份进度。先完整读取收藏，避免查询失败时误删所有进度。
     @discardableResult
-    func clearAllHistories() async -> Int {
+    func clearAllHistories() async throws -> Int {
         guard let ctx = modelContext else { return 0 }
-        return await MainActor.run {
-            let all = (try? ctx.fetch(FetchDescriptor<HistoryModel>())) ?? []
-            for h in all { ctx.delete(h) }
-            do { try ctx.save() } catch {
-                print("clearAllHistories save failed: \(error)")
+        let library = self.library
+        return try await MainActor.run {
+            let shelf = Set(try ctx.fetch(FetchDescriptor<FavoriteModel>()).map { $0.toAlbum().listeningKey })
+            let rows = try ctx.fetch(FetchDescriptor<HistoryModel>())
+            var count = 0
+            for row in rows {
+                if row.hiddenFromHistory != true { count += 1 }
+                if shelf.contains(row.toAlbum().listeningKey) { row.hiddenFromHistory = true }
+                else { ctx.delete(row) }
             }
-            return all.count
+            do { try ctx.save() }
+            catch { ctx.rollback(); throw error }
+            library.clearHistory(keeping: shelf)
+            return count
         }
     }
 

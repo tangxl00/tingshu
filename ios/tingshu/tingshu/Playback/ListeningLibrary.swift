@@ -56,8 +56,17 @@ extension Album {
         defaults.set(try? JSONEncoder().encode(heard), forKey: "finished_chapters")
     }
 
-    func clear(_ key: String? = nil) {
-        if let key { heard.removeValue(forKey: key) } else { heard.removeAll() }
+    func clear(_ key: String) {
+        heard.removeValue(forKey: key)
+        defaults.set(try? JSONEncoder().encode(heard), forKey: "finished_chapters")
+    }
+
+    /// 只用于当前进程，区分清空前的播放回调与之后的新收听。
+    @ObservationIgnored private(set) var historyClearedAt: ContinuousClock.Instant?
+
+    func clearHistory(keeping shelf: Set<String>) {
+        historyClearedAt = .now
+        heard = heard.filter { shelf.contains($0.key) }
         defaults.set(try? JSONEncoder().encode(heard), forKey: "finished_chapters")
     }
 

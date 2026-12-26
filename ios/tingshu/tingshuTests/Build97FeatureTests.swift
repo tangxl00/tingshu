@@ -79,12 +79,12 @@ final class Build97FeatureTests: XCTestCase {
 
     func testVersionLanding() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.7.4</string>"))
-        XCTAssertTrue(plist.contains("<string>137</string>"))
+        XCTAssertTrue(plist.contains("<string>2.7.5</string>"))
+        XCTAssertTrue(plist.contains("<string>138</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.7.4+86"))
+        XCTAssertTrue(pubspec.contains("version: 2.7.5+87"))
         let meta = try Self.source("../../android_app/lib/core/app_meta.dart")
-        XCTAssertTrue(meta.contains("version = '2.7.4'"))
+        XCTAssertTrue(meta.contains("version = '2.7.5'"))
     }
 
     // MARK: - 工具

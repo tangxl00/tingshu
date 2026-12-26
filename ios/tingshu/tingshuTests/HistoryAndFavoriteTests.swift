@@ -54,6 +54,131 @@ final class HistoryAndFavoriteTests: XCTestCase {
         XCTAssertEqual(total, 2, "两本书应有两条独立记录")
     }
 
+    @MainActor
+    func testClearHistoryRetainsShelfResumeAndFinishedChaptersAfterReload() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let library = ListeningLibrary(defaults: defaults)
+        let ctx = container.mainContext
+        let repository = AlbumRepository(apiClient: APIClient(), modelContext: ctx, library: library)
+        let favorite = FavoriteModel(src: "tingyou", albumId: 42, title: "同名书", lastChapterIdx: 5)
+        ctx.insert(favorite)
+        ctx.insert(FavoriteModel(src: "bili", albumId: 80, title: "仅有已听标记"))
+        for src in ["tingyou", "bili"] {
+            // 旧版记录没有可见性字段。不同音源的相同书号不可混淆。
+            ctx.insert(HistoryModel(src: src, albumId: 42, albumTitle: "同名书", chapterIdx: 5,
+                                    chapterTitle: "第五章", positionMs: 45678, durationMs: 200000,
+                                    detailPath: "/books/42", updatedAt: 1000))
+            library.finish(4, in: "\(src):42")
+        }
+        library.finish(7, in: "bili:80")
+        library.toggle(ListeningMark(chapter: 5, title: "第五章", position: 3000), in: "tingyou:42")
+        try ctx.save()
+        let visible = FetchDescriptor<HistoryModel>(predicate: HistoryModel.visibleHistory)
+        XCTAssertEqual(try ctx.fetchCount(visible), 2)
+        let cleared = try await repository.clearAllHistories()
+        let repeated = try await repository.clearAllHistories()
+        XCTAssertEqual(cleared, 2)
+        XCTAssertEqual(repeated, 0)
+
+        let newContext = ModelContext(container)
+        XCTAssertEqual(try newContext.fetchCount(visible), 0)
+        XCTAssertEqual(try newContext.fetchCount(FetchDescriptor<FavoriteModel>()), 2)
+        let rows = try newContext.fetch(FetchDescriptor<HistoryModel>())
+        XCTAssertEqual(rows.count, 1)
+        let saved = try XCTUnwrap(rows.first)
+        XCTAssertEqual(HistorySnapshot(saved), HistorySnapshot(src: "tingyou", albumId: 42,
+            chapterIdx: 5, chapterTitle: "第五章", positionMs: 45678, durationMs: 200000,
+            updatedAt: 1000, detailPath: "/books/42"))
+        let plan = OpenResumePlanner.plan(album: favorite.toAlbum(),
+            chapters: [Chapter(chapterId: 5, index: 5, title: "第五章", durationSec: 200)],
+            snapshot: HistorySnapshot(saved), anchor: nil, isPlaying: false)
+        XCTAssertEqual(plan?.startPosMs, 45678)
+        XCTAssertEqual(favorite.lastChapterIdx, 5)
+        let reloaded = ListeningLibrary(defaults: defaults)
+        XCTAssertEqual(reloaded.completed("tingyou:42"), [4])
+        XCTAssertEqual(reloaded.completed("bili:80"), [7])
+        XCTAssertTrue(reloaded.completed("bili:42").isEmpty)
+        XCTAssertEqual(reloaded.bookmarks("tingyou:42").first?.position, 3000)
+    }
+
+    @MainActor
+    func testClearedPlaybackSessionUpdatesOnlyShelfResumeUntilNextPlayOrChapter() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let ctx = container.mainContext
+        let repository = AlbumRepository(apiClient: APIClient(), modelContext: ctx,
+                                         library: ListeningLibrary(defaults: defaults))
+        let pm = PlaybackManager(playbackRepository: nil, skipStore: SkipSettingsStore(defaults: defaults))
+        pm.historyRecorder = repository
+        func drain() async throws {
+            for _ in 0..<400 {
+                if pm.isHistoryWriteIdle { return }
+                try await Task.sleep(nanoseconds: 5_000_000)
+            }
+            XCTFail("历史写入尚未完成")
+        }
+        let book = makeAlbum(id: 101, title: "书架")
+        let other = makeAlbum(id: 102, title: "未收藏")
+        let chapters = [Chapter(chapterId: 1, index: 1, title: "上", durationSec: 120),
+                        Chapter(chapterId: 2, index: 2, title: "下", durationSec: 120)]
+        let visible = FetchDescriptor<HistoryModel>(predicate: HistoryModel.visibleHistory)
+        await repository.addFavorite(album: book)
+        pm.prepareQueue(album: book, chapters: chapters, startIdx: 1, startPosMs: 1234)
+        try await drain()
+        try await repository.clearAllHistories()
+        pm.pause()
+        try await drain()
+        pm.enqueueHistoryForTesting(album: book, chapter: chapters[0], positionMs: 5555, durationMs: 120000)
+        try await drain()
+        pm.enqueueHistoryForTesting(album: other, chapter: chapters[0], positionMs: 9000, durationMs: 120000)
+        try await drain()
+        XCTAssertEqual(try ctx.fetchCount(visible), 0)
+        let saved = try ctx.fetch(FetchDescriptor<HistoryModel>())
+        XCTAssertEqual(saved.count, 1)
+        XCTAssertEqual(saved.first?.positionMs, 5555)
+        pm.play()
+        pm.pause()
+        try await drain()
+        XCTAssertEqual(try ctx.fetch(visible).map(\.albumId), [101])
+        try await repository.clearAllHistories()
+        pm.nextChapter()
+        try await drain()
+        XCTAssertEqual(try ctx.fetch(visible).map(\.chapterIdx), [2])
+        XCTAssertEqual(try ctx.fetchCount(FetchDescriptor<HistoryModel>()), 1)
+    }
+
+    @MainActor
+    func testBackupKeepsClearedProgressHiddenEvenWhenTimestampsMatch() async throws {
+        let ctx = container.mainContext
+        let legacy = Data(#"""
+        {"version":1,"favorites":[],"histories":[{"source":"bili","albumId":42,"albumTitle":"书","chapterIdx":1,"chapterTitle":"序","positionMs":456,"durationMs":100000,"updatedAt":1000}],"books":[]}
+        """#.utf8)
+        let archive = try JSONDecoder().decode(LibraryArchive.self, from: legacy)
+        try archive.merge(ctx)
+        let visible = FetchDescriptor<HistoryModel>(predicate: HistoryModel.visibleHistory)
+        let row = try XCTUnwrap(try ctx.fetch(visible).first)
+        row.hiddenFromHistory = true
+        try ctx.save()
+        let data = try JSONEncoder().encode(LibraryArchive.snapshot(ctx))
+        let backup = try JSONDecoder().decode(LibraryArchive.self, from: data)
+        XCTAssertEqual(backup.histories.first?.hiddenFromHistory, true)
+        let progress = LibraryArchive(version: 1, favorites: [], histories: backup.histories, books: [])
+        row.hiddenFromHistory = false
+        try ctx.save()
+        try progress.merge(ctx)
+        try archive.merge(ctx)
+        XCTAssertEqual(try ctx.fetchCount(visible), 0)
+        XCTAssertEqual(row.positionMs, 456)
+        ctx.delete(row)
+        try ctx.save()
+        try progress.merge(ctx)
+        XCTAssertEqual(try ctx.fetchCount(visible), 0)
+        XCTAssertEqual(try ctx.fetch(FetchDescriptor<HistoryModel>()).first?.positionMs, 456)
+    }
+
     // MARK: - 收藏写/删/复查
 
     func testFavoriteAddRemoveAndRequery() async throws {
