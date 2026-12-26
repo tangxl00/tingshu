@@ -4,9 +4,7 @@
 // 作用：集中一个独占出口 IP 请求 GitHub API，带 token 提额，结果缓存 10 分钟。
 // App 端只访问本函数，不再直连 api.github.com，从根本上规避共享 NAT 出口的 403。
 //
-// v2 新增：调用量统计。计数持久化到 GitHub 仓库 stats/proxy-count.json。
-// GitHub 文件是唯一真源；每次 /latest 累加增量，串行化写回，/stats 读真源。
-// v3：计数写入迁到独立分支 proxy-stats，main 不再产生计数 commit，彻底与 CI 解耦。
+// v2.7.4：设备与用量数据只允许读写独立私有仓库。未配置时，版本检查和索引照常工作。
 
 const https = require('https');
 const crypto = require('crypto');
@@ -19,20 +17,23 @@ const CACHE_TTL_MS = 10 * 60 * 1000;
 const REQ_TIMEOUT_MS = 8000;
 
 const STATS_PATH = 'stats/proxy-count.json';
-// 计数写入独立分支：main 不再产生计数 commit，CI 不受发版窗口以外的写操作干扰。
-const STATS_BRANCH = 'proxy-stats';
-const STATS_FILE_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${STATS_PATH}`;
+const STATS_REPOSITORY = (process.env.STATS_REPOSITORY || '').trim();
+const STATS_TOKEN = (process.env.STATS_GITHUB_TOKEN || '').trim();
+const statsConfigured = Boolean(STATS_TOKEN) &&
+  STATS_REPOSITORY.startsWith(REPO_OWNER + '/') &&
+  /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,99}$/.test(STATS_REPOSITORY.slice(REPO_OWNER.length + 1)) &&
+  STATS_REPOSITORY.toLowerCase() !== REPO_OWNER + '/' + REPO_NAME;
 
-// v2.4.1：悦听索引远程更新。索引文件托管在 proxy-stats 分支（与计数同分支、不触发 CI）。
+// v2.4.1：悦听索引仍从公开仓库的 proxy-stats 分支读取。
 // 换索引只推该分支文件，已安装用户冷启动每日检查即自动更新，无需发版。
 // App 拉到后写本地覆盖索引；失败/缺失回退随包 ytysxs_index.txt。
 const YTYSXS_INDEX_PATH = 'stats/ytysxs_index.txt';
+const YTYSXS_INDEX_BRANCH = 'proxy-stats';
 const YTYSXS_INDEX_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${YTYSXS_INDEX_PATH}`;
 
 // v2.4.6：匿名使用统计（音源分布 / 播放失败 / 网络失败 / 版本分布）。
-// 独立文件，与调用量计数解耦；只存聚合计数与设备摘要，无原文、无个人信息。
+// 设备摘要仍可跨天关联，只允许存放在受限的私有仓库中。
 const USAGE_PATH = 'stats/usage-stats.json';
-const USAGE_FILE_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${USAGE_PATH}`;
 
 // v2.2.2：音源配置下发（与仓库根 source_config.json 同构）。
 // 换域时只改这份常量并重新部署云函数，已安装用户冷启动拉更新即自动切新域，无需更新 App。
@@ -109,9 +110,28 @@ async function writeBatch(load, merge, save, batch) {
   }
 }
 
+class StorageUnavailable extends Error {}
+
+async function statsRequest(method, path, body) {
+  if (!statsConfigured) throw new StorageUnavailable();
+  const repo = 'https://api.github.com/repos/' + STATS_REPOSITORY;
+  // A branch in a public repository is also public. Recheck visibility before
+  // every write, including retries, and never follow redirects or fall back.
+  let meta;
+  try {
+    meta = await githubRequest('GET', repo, null, STATS_TOKEN);
+  } catch {
+    // A missing repository must not be mistaken for a missing data file.
+    throw new StorageUnavailable();
+  }
+  if (meta?.private !== true || meta.visibility !== 'private' ||
+      meta.full_name !== STATS_REPOSITORY) throw new StorageUnavailable();
+  return githubRequest(method, repo + '/contents/' + path, body, STATS_TOKEN);
+}
+
 async function loadUsage() {
   try {
-    const file = await githubRequest('GET', USAGE_FILE_API + '?ref=' + STATS_BRANCH);
+    const file = await statsRequest('GET', USAGE_PATH);
     const data = JSON.parse(Buffer.from(file.content || '', 'base64').toString('utf8'));
     return {
       days: data.days || {}, versions: data.versions || {}, sha: file.sha,
@@ -125,8 +145,8 @@ async function loadUsage() {
 
 async function saveUsage(snapshot) {
   const { days, versions, startedAt, sha } = snapshot;
-  return githubRequest('PUT', USAGE_FILE_API, {
-    message: 'chore: update anonymous usage stats', branch: STATS_BRANCH, sha,
+  return statsRequest('PUT', USAGE_PATH, {
+    message: 'chore: update usage counts', sha,
     content: Buffer.from(JSON.stringify({
       days, versions, startedAt, updatedAt: new Date().toISOString()
     }, null, 2)).toString('base64')
@@ -178,6 +198,7 @@ function mergeUsage(base, batch) {
 }
 
 function recordUsage(body, rawDeviceId, userAgent, alias) {
+  if (!statsConfigured) return;
   const id = deviceHash(pendingUsage, rawDeviceId, alias);
   if (!id) return;
   const d = pendingUsage.days[todayCN()] ||= emptyUsageDay();
@@ -195,10 +216,11 @@ function recordUsage(body, rawDeviceId, userAgent, alias) {
     try {
       await writeBatch(loadUsage, mergeUsage, saveUsage, batch);
       lastUsageError = null;
-    } catch {
+    } catch (e) {
+      lastUsageError = '使用数据暂未写入';
+      if (e instanceof StorageUnavailable) return;
       mergeUsage(pendingUsage, batch);
       for (const [old, next] of batch.migrations) pendingUsage.migrations.set(old, next);
-      lastUsageError = '使用数据暂未写入';
     }
   });
 }
@@ -242,14 +264,14 @@ function hashDevice(raw) {
   }
 }
 
-function githubRequest(method, url, bodyObj) {
+function githubRequest(method, url, bodyObj, token = GITHUB_TOKEN) {
   return new Promise((resolve, reject) => {
     const headers = {
       'Accept': 'application/vnd.github+json',
       'User-Agent': 'TingYou-Update-Proxy/2.0',
       'X-GitHub-Api-Version': '2022-11-28'
     };
-    if (GITHUB_TOKEN) headers['Authorization'] = 'Bearer ' + GITHUB_TOKEN;
+    if (token) headers['Authorization'] = 'Bearer ' + token;
     if (bodyObj) headers['Content-Type'] = 'application/json';
     const bodyText = bodyObj ? JSON.stringify(bodyObj) : null;
     if (bodyText) headers['Content-Length'] = Buffer.byteLength(bodyText);
@@ -287,7 +309,7 @@ function defaultStats() {
 
 async function loadStats() {
   try {
-    const file = await githubRequest('GET', STATS_FILE_API + '?ref=' + STATS_BRANCH);
+    const file = await statsRequest('GET', STATS_PATH);
     const content = JSON.parse(Buffer.from(file.content || '', 'base64').toString('utf8'));
     return {
       total: Number(content.total) || 0,
@@ -309,7 +331,6 @@ async function saveStats(snapshot) {
   const sha = snapshot.sha;
   const payload = {
     message: 'chore: update proxy call stats',
-    branch: STATS_BRANCH,
     content: Buffer.from(JSON.stringify({
       total: snapshot.total,
       days: snapshot.days,
@@ -321,7 +342,7 @@ async function saveStats(snapshot) {
     }, null, 2)).toString('base64')
   };
   if (sha) payload.sha = sha;
-  return githubRequest('PUT', STATS_FILE_API, payload);
+  return statsRequest('PUT', STATS_PATH, payload);
 }
 
 function mergeStats(base, batch) {
@@ -347,6 +368,7 @@ function mergeStats(base, batch) {
 }
 
 function recordCall(rawDeviceId, alias) {
+  if (!statsConfigured) return;
   const day = todayCN();
   pending.total += 1;
   pending.days[day] = count(pending.days[day]) + 1;
@@ -360,7 +382,9 @@ function recordCall(rawDeviceId, alias) {
       await writeBatch(loadStats, mergeStats, saveStats, batch);
       lastStatsError = null;
       lastWriteAt = Date.now();
-    } catch {
+    } catch (e) {
+      lastStatsError = '设备数据暂未写入';
+      if (e instanceof StorageUnavailable) return;
       pending.total += batch.total;
       for (const [date, n] of Object.entries(batch.days)) {
         pending.days[date] = count(pending.days[date]) + n;
@@ -370,7 +394,6 @@ function recordCall(rawDeviceId, alias) {
         for (const hash of ids) dest.add(hash);
       }
       for (const [old, next] of batch.migrations) pending.migrations.set(old, next);
-      lastStatsError = '设备数据暂未写入';
     }
   });
 }
@@ -453,7 +476,7 @@ async function handleYtysxsIndex() {
     return jsonResponse(200, ytysxsIndexCache.data, { 'X-Cache': 'HIT' });
   }
   try {
-    const file = await githubRequest('GET', YTYSXS_INDEX_API + '?ref=' + STATS_BRANCH);
+    const file = await githubRequest('GET', YTYSXS_INDEX_API + '?ref=' + YTYSXS_INDEX_BRANCH);
     const content = Buffer.from(file.content || '', 'base64').toString('utf8');
     const lines = content.split('\n').filter(function (l) { return l.indexOf('|') > 0; });
     if (lines.length < 50) throw new Error('ytysxs index too small: ' + lines.length);
@@ -516,8 +539,7 @@ async function handleStats() {
       pending: pending.total,
       lastWriteAt: lastWriteAt ? new Date(lastWriteAt).toISOString() : null,
       error: lastStatsError,
-      usage: await currentUsage(),
-      source: 'github://' + REPO_OWNER + '/' + REPO_NAME + '/' + STATS_BRANCH + '/' + STATS_PATH
+      usage: await currentUsage()
     });
   } catch (e) {
     return jsonResponse(200, {

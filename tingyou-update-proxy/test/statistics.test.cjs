@@ -15,20 +15,39 @@ const reset = '13579abc-4567-4dea-8421-555566667777';
 const digest = id => createHash('sha256').update(id).digest('hex').slice(0, 16);
 const statsFile = 'proxy-count.json';
 const usageFile = 'usage-stats.json';
+const repository = 'tangxl00/mock-private';
+const privateRepo = { full_name: repository, private: true, visibility: 'private' };
+const publicRepo = { ...privateRepo, private: false, visibility: 'public' };
+const metadataPath = '/repos/' + repository;
+const releasePath = '/repos/tangxl00/tingshu/releases/latest';
+const indexPath = '/repos/tangxl00/tingshu/contents/stats/ytysxs_index.txt?ref=proxy-stats';
 
 // The only upstream is an in-memory GitHub contents API, including optimistic writes.
-function fixture(t) {
+function fixture(t, { repo = repository, token = 'mock-stats', metadata = () => [200, privateRepo] } = {}) {
   let clock = Date.parse('2026-12-31T15:59:00Z');
   const files = new Map();
   const races = new Map();
+  const calls = [];
   let revision = 0;
   function save(name, value) {
     files.set(name, { sha: String(++revision), value });
   }
-  function respond(path, method, payload) {
-    if (path.endsWith('/releases/latest')) return [200, { tag_name: 'v2.7.4', assets: [] }];
+  function respond(url, options, payload) {
+    const method = options.method || 'GET';
+    const path = url.pathname + url.search;
+    const isPublic = path === releasePath || path === indexPath;
+    const expected = isPublic ? 'Bearer mock-release' : 'Bearer mock-stats';
+    const auth = options.headers?.Authorization ?? options.headers?.authorization;
+    calls.push({ path, method });
+    if (url.origin !== 'https://api.github.com' || auth !== expected) return [403, {}];
+    if (path === releasePath) return [200, { tag_name: 'v2.7.4', assets: [] }];
+    if (path === indexPath) {
+      return [200, { sha: 'index', content: Buffer.from('1|sample\n'.repeat(50)).toString('base64') }];
+    }
+    if (path === metadataPath && method === 'GET') return metadata();
     const name = path.split('/').pop();
-    if (![statsFile, usageFile].includes(name)) return [404, {}];
+    if (![statsFile, usageFile].includes(name) ||
+        path !== metadataPath + '/contents/stats/' + name || payload?.branch !== undefined) return [400, {}];
     if (method === 'GET') {
       const file = files.get(name);
       if (!file) return [404, {}];
@@ -53,7 +72,7 @@ function fixture(t) {
     req.setTimeout = () => req;
     req.write = chunk => { body += chunk; };
     req.end = () => queueMicrotask(() => {
-      const [code, data] = respond(new URL(url).pathname, options.method || 'GET', body && JSON.parse(body));
+      const [code, data] = respond(new URL(url), options, body && JSON.parse(body));
       const res = new EventEmitter();
       res.statusCode = code;
       callback(res);
@@ -70,7 +89,10 @@ function fixture(t) {
     return req;
   });
 
-  // Each fixture starts with fresh queues and no cached release.
+  // Only synthetic settings are visible to the proxy, even during asynchronous writes.
+  const env = process.env;
+  t.after(() => { process.env = env; });
+  process.env = { GITHUB_TOKEN: 'mock-release', STATS_REPOSITORY: repo, STATS_GITHUB_TOKEN: token };
   delete require.cache[require.resolve('../index.js')];
   const { main } = require('../index.js');
   async function invoke(event) {
@@ -79,6 +101,8 @@ function fixture(t) {
     return JSON.parse(response.body);
   }
   return {
+    calls,
+    index: () => invoke({ path: '/ytysxs-index' }),
     at: utc => { clock = Date.parse(utc); },
     stored: name => files.get(name)?.value,
     race: (name, mutate) => races.set(name, mutate),
@@ -90,6 +114,58 @@ function fixture(t) {
       headers: { 'User-Agent': 'TingYou/2.7.4', 'X-Device-Id': id, 'X-Device-Alias': migration },
     }),
   };
+}
+
+test('release and audio index stay public while both statistics files use the private default branch', async t => {
+  const f = fixture(t);
+  assert.equal((await f.latest(legacy)).tag_name, 'v2.7.4');
+  assert.equal((await f.index()).count, 50);
+  await f.report(legacy);
+  const stats = await f.stats();
+  assert.equal(stats.totalDevices, 1);
+  assert.equal(stats.usage.versions['2.7.4'], 1);
+  for (const file of [statsFile, usageFile]) {
+    const calls = f.calls.filter(c => c.path === metadataPath + '/contents/stats/' + file);
+    assert.deepEqual(calls.map(c => c.method), ['GET', 'PUT', 'GET']);
+  }
+});
+
+for (const [scenario, config] of [
+  ['missing repository', { repo: '' }],
+  ['missing token', { token: '' }],
+  ['public repository', { metadata: () => [200, publicRepo] }],
+  ['inconsistent privacy flags', { metadata: () => [200, { ...privateRepo, private: false }] }],
+  ['missing visibility', { metadata: () => [200, { full_name: repository, private: true }] }],
+  ['mismatched repository', { metadata: () => [200, { ...privateRepo, full_name: 'tangxl00/another' }] }],
+  ['metadata access denied', { metadata: () => [403, {}] }],
+  ['metadata unavailable', { metadata: () => [404, {}] }],
+]) {
+  test('no statistics file access when storage is unverified: ' + scenario, async t => {
+    const f = fixture(t, config);
+    assert.equal((await f.latest(legacy)).tag_name, 'v2.7.4');
+    await f.report(legacy);
+    assert.equal((await f.stats()).degraded, true);
+    assert.ok((await f.usage()).error);
+    assert.ok(f.calls.every(c => c.method === 'GET' && [releasePath, metadataPath].includes(c.path)));
+  });
+}
+
+for (const file of [statsFile, usageFile]) {
+  test('a repository becoming public after the read blocks the write to ' + file, async t => {
+    let checks = 0;
+    const f = fixture(t, { metadata: () => [200, ++checks === 1 ? privateRepo : publicRepo] });
+    if (file === statsFile) {
+      await f.latest(legacy);
+      assert.equal((await f.stats()).degraded, true);
+    } else {
+      await f.report(legacy);
+      assert.ok((await f.usage()).error);
+    }
+    assert.deepEqual(f.calls.filter(c => c.path.includes('/contents/')), [
+      { method: 'GET', path: metadataPath + '/contents/stats/' + file }
+    ]);
+    assert.equal(f.stored(file), undefined);
+  });
 }
 
 test('update checks still work without a device header; invalid aliases cannot merge two random IDs', async t => {

@@ -14,7 +14,12 @@ void main() {
         'dashboard/test/dashboard-ui.test.mjs',
       ],
       workingDirectory: '../tingyou-update-proxy',
-      environment: {'GITHUB_TOKEN': '', 'GH_TOKEN': ''},
+      environment: {
+        'GITHUB_TOKEN': '',
+        'GH_TOKEN': '',
+        'STATS_REPOSITORY': '',
+        'STATS_GITHUB_TOKEN': '',
+      },
     );
     // Preserve the Node test totals in the CI log.
     stdout.write(result.stdout);
