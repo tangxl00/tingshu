@@ -13,6 +13,15 @@ class IosAudioHandler extends BaseAudioHandler {
   final PlaybackManager _manager;
 
   void sync() {
+    if (_manager.updateRequired) {
+      playbackState.add(PlaybackState(
+        processingState: AudioProcessingState.idle,
+        playing: false,
+      ));
+      queue.add(const []);
+      mediaItem.add(null);
+      return;
+    }
     final album = _manager.currentAlbum;
     final chapterIdx = _manager.currentChapterIdx;
     final chapters = _manager.currentChapters;

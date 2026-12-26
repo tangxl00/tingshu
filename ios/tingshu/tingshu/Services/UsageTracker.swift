@@ -23,7 +23,7 @@ enum StatisticsTransport {
 final class UsageTracker {
     static let shared = UsageTracker(identity: .shared)
 
-    private let endpoint = "https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/usage"
+    private let endpoint = "https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/v2/usage"
     private let lock = NSLock()
     private let identity: DeviceIdStore
     private let session: URLSession
@@ -130,7 +130,7 @@ final class UsageTracker {
             var req = URLRequest(url: url, timeoutInterval: 10)
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.setValue(id, forHTTPHeaderField: "X-Device-Id")
+            req.setValue(id, forHTTPHeaderField: "X-Private-Device-Id")
             req.setValue("TingYou/\(UpdateInfo.currentVersion)", forHTTPHeaderField: "User-Agent")
             req.httpBody = try? JSONSerialization.data(withJSONObject: [
                 "sourcePlays": sourcePlays, "playFailures": playFailures, "networkFailures": networkFailures,

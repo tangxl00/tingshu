@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../core/app_meta.dart';
 import '../core/network/bili_client.dart';
+import '../services/app_update.dart';
 import '../services/auto_update_checker.dart';
 import '../services/home_shortcuts.dart';
 import '../services/source_config.dart';
@@ -19,6 +20,7 @@ import 'hot_screen.dart';
 import 'mine_screen.dart';
 import 'playback_manager.dart';
 import 'player_screen.dart';
+import 'required_update_screen.dart';
 import 'shelf_screen.dart';
 import 'shelf_updates.dart';
 import 'splash_screen.dart';
@@ -109,8 +111,40 @@ Future<void> bootstrap() async {
   // v2.1.3：自动检测已前置到 bootstrap 开头（见上方），此处不再重复发起。
 }
 
-class TingYouApp extends StatelessWidget {
+class TingYouApp extends StatefulWidget {
   const TingYouApp({super.key});
+
+  @override
+  State<TingYouApp> createState() => _TingYouAppState();
+}
+
+class _TingYouAppState extends State<TingYouApp> {
+  StreamSubscription<dynamic>? _network;
+
+  @override
+  void initState() {
+    super.initState();
+    if (const bool.fromEnvironment('TINGSHU_PREVIEW')) return;
+    AppUpdate.policy.requiredUpdate.addListener(_onPolicyChanged);
+    _network = const EventChannel('tingyou/update_network')
+        .receiveBroadcastStream()
+        .listen((event) {
+      if (event is bool) AppUpdate.policy.networkChanged(event);
+    }, onError: (Object _) {
+      // 无网络回调的宿主仍在启动和恢复前台时检查。
+    });
+  }
+
+  void _onPolicyChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    AppUpdate.policy.requiredUpdate.removeListener(_onPolicyChanged);
+    _network?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -136,7 +170,9 @@ class TingYouApp extends StatelessWidget {
             default:
               themeMode = ThemeMode.system;
           }
+          final update = AppUpdate.policy.requiredUpdate.value;
           return MaterialApp(
+            key: ValueKey(update != null),
             title: '听书',
             debugShowCheckedModeBanner: false,
             theme: ThemeData(
@@ -150,7 +186,9 @@ class TingYouApp extends StatelessWidget {
               brightness: Brightness.dark,
             ),
             themeMode: themeMode,
-            home: const LaunchSplash(child: HomeShell()),
+            home: update == null
+                ? const LaunchSplash(child: HomeShell())
+                : RequiredUpdateScreen(update: update, policy: AppUpdate.policy),
           );
         },
       ),

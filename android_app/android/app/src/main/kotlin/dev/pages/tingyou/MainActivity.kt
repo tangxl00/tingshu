@@ -151,6 +151,9 @@ class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         StatisticsIdentity.register(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        if (!flutterEngine.plugins.has(UpdateConnectivity::class.java)) {
+            flutterEngine.plugins.add(UpdateConnectivity())
+        }
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
         // 注册「即将变噪音」广播（拔耳机/蓝牙断开）→ 自动暂停
@@ -447,6 +450,17 @@ class MainActivity : AudioServiceActivity() {
                             result.error("FILE_NOT_FOUND", "update file not found", null)
                             return@setMethodCallHandler
                         }
+                        // 拦截页的镜像下载必须是预期版本的当前应用。系统安装器再校验签名。
+                        val expected = call.argument<String>("expectedVersion")
+                        if (expected != null) {
+                            @Suppress("DEPRECATION")
+                            val archive = packageManager.getPackageArchiveInfo(path, 0)
+                            if (archive == null || archive.packageName != packageName ||
+                                archive.versionName != expected) {
+                                result.error("INVALID_APK", "unexpected app or version", null)
+                                return@setMethodCallHandler
+                            }
+                        }
                         // Android 8+：安装未知来源应用需用户授权，先引导到设置页
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                             !packageManager.canRequestPackageInstalls()
@@ -481,6 +495,10 @@ class MainActivity : AudioServiceActivity() {
                         result.error("INSTALL_FAILED", message, null)
                     }
                 }
+
+                "supportsOfficialRelease" -> result.success(
+                    packageName == "dev.pages.tingyou" && Build.SUPPORTED_ABIS.contains("arm64-v8a"),
+                )
 
                 "canInstallUnknownApps" -> {
                     val ok = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

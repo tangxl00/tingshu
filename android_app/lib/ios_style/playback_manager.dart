@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 
+import '../services/app_update.dart';
 import '../services/usage_tracker.dart';
 import 'audio_cache.dart';
 import 'models.dart';
@@ -104,6 +105,7 @@ class PlaybackManager extends ChangeNotifier {
     _player.stream.duration.listen(_onDuration);
     _player.stream.playing.listen(_onPlaying);
     _player.stream.completed.listen(_onCompleted);
+    AppUpdate.policy.requiredUpdate.addListener(_onUpdatePolicy);
   }
 
   static final PlaybackManager instance = PlaybackManager._(
@@ -250,6 +252,22 @@ class PlaybackManager extends ChangeNotifier {
 
   bool get hasMedia => _currentAlbum != null;
 
+  bool get updateRequired => AppUpdate.policy.requiredUpdate.value != null;
+
+  void _onUpdatePolicy() {
+    if (updateRequired) {
+      _generation++; // 使正在解析的播放请求、自动连播和重试失效。
+      _prefetchTimer?.cancel();
+      if (_isChapterLoading) {
+        _silentWrite = true;
+        _isChapterLoading = false;
+      }
+      unawaited(pause());
+    }
+    // 立即更新系统媒体会话，策略失效时不自动恢复出声。
+    notifyListeners();
+  }
+
   /// 桌面音量滑条入口：仅转发到 media_kit Player，不改播放逻辑。
   Future<void> setVolume(double value) async {
     await _player.setVolume(value.clamp(0.0, 1.0).toDouble() * 100);
@@ -311,6 +329,7 @@ class PlaybackManager extends ChangeNotifier {
     int startPosMs = 0,
     bool silentWrite = false,
   }) async {
+    if (updateRequired) return;
     prepareQueue(
       album: album,
       chapters: chapters,
@@ -323,7 +342,7 @@ class PlaybackManager extends ChangeNotifier {
   }
 
   Future<void> playChapterAt(int index, {int? offset}) async {
-    if (index < 0 || index >= _currentChapters.length) return;
+    if (updateRequired || index < 0 || index >= _currentChapters.length) return;
     final resumeMs = offset ?? (index == _currentChapterIdx ? _positionMs : 0);
     _durationMs = (_currentChapters[index].durationSec ?? 0) * 1000;
     _currentChapterIdx = index;
@@ -356,7 +375,7 @@ class PlaybackManager extends ChangeNotifier {
     int startPosMs = 0,
   }) async {
     final album = _currentAlbum;
-    if (album == null || _currentChapterIdx < 0) return;
+    if (updateRequired || album == null || _currentChapterIdx < 0) return;
     final chapter = _currentChapters[_currentChapterIdx];
     _positionMs = startPosMs;
     final generation = ++_generation;
@@ -525,7 +544,7 @@ class PlaybackManager extends ChangeNotifier {
   }
 
   Future<void> resume() async {
-    if (!hasMedia || _isChapterLoading || _player.state.playing) return;
+    if (updateRequired || !hasMedia || _isChapterLoading || _player.state.playing) return;
     final at = _resumeAt(_positionMs, _pausedAt);
     _pausedAt = null;
     if (_silentWrite || _playbackError != null) {
@@ -533,13 +552,19 @@ class PlaybackManager extends ChangeNotifier {
       return;
     }
     if (at != _positionMs) await seek(at);
+    if (updateRequired) return;
     await _player.play();
+    if (updateRequired) {
+      await _player.pause();
+      return;
+    }
     _isPlaying = true;
     UsageTracker.instance.recordSourcePlay(_currentAlbum!.source);
     notifyListeners();
   }
 
   Future<void> seek(int positionMs) async {
+    if (updateRequired) return;
     positionMs = positionMs
         .clamp(0, _durationMs > 0 ? _durationMs : 0x7fffffff)
         .toInt();
@@ -749,6 +774,10 @@ class PlaybackManager extends ChangeNotifier {
   }
 
   void _onPlaying(bool playing) {
+    if (playing && updateRequired) {
+      unawaited(_player.pause());
+      return;
+    }
     if (_isPlaying != playing) {
       _isPlaying = playing;
       if (!playing) unawaited(flushProgress());
@@ -762,7 +791,7 @@ class PlaybackManager extends ChangeNotifier {
   }
 
   Future<void> _finishChapter() async {
-    if (_ending || _isChapterLoading || _silentWrite || current == null) return;
+    if (updateRequired || _ending || _isChapterLoading || _silentWrite || current == null) return;
     _ending = true;
     final gen = _generation;
     try {

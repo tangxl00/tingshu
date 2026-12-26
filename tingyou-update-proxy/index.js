@@ -15,6 +15,7 @@ const GITHUB_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/rele
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN || '';
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const REQ_TIMEOUT_MS = 8000;
+const UPDATE_GRACE_MS = 72 * 60 * 60 * 1000;
 
 const STATS_PATH = 'stats/proxy-count.json';
 const STATS_REPOSITORY = (process.env.STATS_REPOSITORY || '').trim();
@@ -447,8 +448,42 @@ function fetchLatest() {
   });
 }
 
+// 只缓存发布元数据。每次响应重新计算服务器时间及各平台策略，空策略明确放行。
+function releaseResponse(release, now, stale = false) {
+  const policy = {};
+  const response = { ...release, server_time: new Date(now).toISOString(), update_policy: policy };
+  if (stale || release.draft !== false || release.prerelease !== false) return response;
+
+  const { tag_name: tag, published_at: timestamp } = release;
+  if (typeof tag !== 'string' || !/^v(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){2}$/.test(tag) ||
+      typeof timestamp !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(timestamp)) return response;
+  const published = Date.parse(timestamp);
+  // 排除无效日期被自动进位、未来时间以及非正式发布。
+  if (!Number.isFinite(published) || published > now ||
+      new Date(published).toISOString().replace('.000Z', 'Z') !== timestamp) return response;
+
+  const version = tag.slice(1);
+  const prefix = 'https://github.com/' + REPO_OWNER + '/' + REPO_NAME + '/releases/download/' + tag + '/';
+  const rule = { minimum_version: version, enforce_at: new Date(published + UPDATE_GRACE_MS).toISOString() };
+  const ipaPrefix = 'TingYou-unsigned-' + version;
+  for (const asset of release.assets) {
+    if (asset.state !== 'uploaded' || !Number.isSafeInteger(asset.size) || asset.size <= 0 ||
+        typeof asset.name !== 'string' || asset.browser_download_url !== prefix + asset.name) continue;
+    if (asset.name === 'tingyou-android-release.apk' && process.env.FORCE_UPDATE_ANDROID !== 'off') {
+      policy.android = rule;
+    }
+    if (asset.name.startsWith(ipaPrefix) && /^(?:-[1-9]\d{0,9})?\.ipa$/.test(asset.name.slice(ipaPrefix.length)) &&
+        process.env.FORCE_UPDATE_IOS !== 'off') {
+      policy.ios = rule;
+    }
+  }
+  return response;
+}
+
 function slim(release) {
   return {
+    draft: release.draft,
+    prerelease: release.prerelease,
     tag_name: release.tag_name || '',
     name: release.name || '',
     body: release.body || '',
@@ -456,6 +491,7 @@ function slim(release) {
     published_at: release.published_at || '',
     assets: (release.assets || []).map((a) => ({
       name: a.name || '',
+      state: a.state,
       browser_download_url: a.browser_download_url || '',
       size: a.size || 0
     })),
@@ -577,17 +613,20 @@ exports.main = async function main(event) {
   recordCall(event && event.deviceId, event && event.deviceAlias);
 
   const now = Date.now();
-  if (cache.data && now - cache.ts < CACHE_TTL_MS) {
-    return jsonResponse(200, cache.data, { 'X-Cache': 'HIT', 'X-Cache-Age': String(Math.floor((now - cache.ts) / 1000)) });
+  if (cache.data && now >= cache.ts && now - cache.ts < CACHE_TTL_MS) {
+    return jsonResponse(200, releaseResponse(cache.data, now), {
+      'X-Cache': 'HIT', 'X-Cache-Age': String(Math.floor((now - cache.ts) / 1000))
+    });
   }
 
   try {
     const data = slim(await fetchLatest());
-    cache = { data, ts: now };
-    return jsonResponse(200, data, { 'X-Cache': 'MISS' });
+    const fetchedAt = Date.now();
+    cache = { data, ts: fetchedAt };
+    return jsonResponse(200, releaseResponse(data, fetchedAt), { 'X-Cache': 'MISS' });
   } catch (e) {
     if (cache.data) {
-      return jsonResponse(200, cache.data, {
+      return jsonResponse(200, releaseResponse(cache.data, Date.now(), true), {
         'X-Cache': 'STALE',
         'X-Cache-Age': String(Math.floor((now - cache.ts) / 1000)),
         'X-Upstream-Error': String(e.message || e).slice(0, 200)

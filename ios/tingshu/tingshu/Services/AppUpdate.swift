@@ -181,7 +181,12 @@ enum AppUpdate {
         var lastError: Error = UpdateError.badJSON
         for api in apiURLs {
             do {
-                let info = try await fetch(from: api)
+                let info: UpdateInfo
+                if api == apiURLs[0] {
+                    info = try await UpdateGate.shared.load(sendStatistics: true)
+                } else {
+                    info = try await fetch(from: api).info
+                }
                 let candidate = info.iosVersion ?? info.latestVersion
                 if let bestCandidate = best {
                     let bestVersion = bestCandidate.iosVersion ?? bestCandidate.latestVersion
@@ -204,23 +209,24 @@ enum AppUpdate {
         return best
     }
 
-    static func updateRequest(for url: URL, identity: DeviceIdStore = .shared) -> URLRequest {
-        var request = URLRequest(url: url, timeoutInterval: 10)
+    static func updateRequest(for url: URL, identity: DeviceIdStore = .shared,
+                              sendStatistics: Bool = true) -> URLRequest {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("TingYou/\(UpdateInfo.currentVersion)", forHTTPHeaderField: "User-Agent")
-        if url.scheme?.lowercased() == "https",
+        if sendStatistics, url.scheme?.lowercased() == "https",
            url.host?.lowercased() == "1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com",
            url.absoluteString == apiURLs[0], let id = identity.current {
-            request.setValue(id, forHTTPHeaderField: "X-Device-Id")
+            request.setValue(id, forHTTPHeaderField: "X-Private-Device-Id")
         }
         return request
     }
 
-    private static func fetch(from apiURL: String) async throws -> UpdateInfo {
+    static func fetch(from apiURL: String, sendStatistics: Bool = false) async throws -> UpdateGate.Result {
         guard let url = URL(string: apiURL) else { throw UpdateError.badJSON }
-        let request = updateRequest(for: url)
-        let session = request.value(forHTTPHeaderField: "X-Device-Id") == nil
-            ? URLSession.shared : StatisticsTransport.session
+        let request = updateRequest(for: url, sendStatistics: sendStatistics)
+        // 自有源禁止重定向，包含更新策略的响应必须来自原始 HTTPS 地址。
+        let session = apiURL == apiURLs[0] ? StatisticsTransport.session : URLSession.shared
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw UpdateError.badJSON }
         guard (200...299).contains(http.statusCode) else {
@@ -259,7 +265,7 @@ enum AppUpdate {
 
         let published = json["published_at"] as? String
 
-        return UpdateInfo(
+        let info = UpdateInfo(
             latestVersion: latest,
             changelog: (json["body"] as? String ?? "")
                 .trimmingCharacters(in: .whitespacesAndNewlines),
@@ -269,6 +275,9 @@ enum AppUpdate {
             iosVersion: iosVersion,
             publishedAt: published.map { String($0.prefix(10)) }
         )
+        let policy = ForcedUpdate.evaluate(json, response: http, source: apiURL,
+                                           current: UpdateInfo.currentVersion)
+        return (info, policy)
     }
 }
 
@@ -334,7 +343,11 @@ extension AppUpdate {
         if enforceThrottle {
             guard shouldRunAutoCheck(
                 now: now, lastCheckAt: last, interval: foregroundCheckInterval
-            ) else { return nil }
+            ) else {
+                // 普通更新继续节流。回前台时仍检查强制规则及其撤销状态。
+                await UpdateGate.shared.refresh()
+                return nil
+            }
         }
         guard let info = try? await check() else { return nil }
         // 仅在请求成功后写时间戳：失败不惩罚下一次冷启动。

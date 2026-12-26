@@ -12,7 +12,7 @@ class UsageTracker {
 
   static final UsageTracker instance = UsageTracker();
   static const _endpoint =
-      'https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/usage';
+      'https://1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com/v2/usage';
   static const _sources = {
     ...SourceRegistry.searchSources,
     ...SourceRegistry.gatedSources,
@@ -160,8 +160,8 @@ class UsageTracker {
         cancelToken: token,
         options: Options(
           headers: {
-            'X-Device-Id': current.id,
-            if (current.alias != null) 'X-Device-Alias': current.alias!,
+            'X-Private-Device-Id': current.id,
+            if (current.alias != null) 'X-Private-Device-Alias': current.alias!,
             'User-Agent': 'TingYou/${AppMeta.version}',
           },
           followRedirects: false,

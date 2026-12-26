@@ -56,7 +56,7 @@ final class PrivacyStatisticsTests: XCTestCase {
         let identity = DeviceIdStore(defaults: defaults, keychain: vault)
         let url = try XCTUnwrap(URL(string: AppUpdate.apiURLs[0]))
         func header(_ target: URL) -> String? {
-            AppUpdate.updateRequest(for: target, identity: identity).value(forHTTPHeaderField: "X-Device-Id")
+            AppUpdate.updateRequest(for: target, identity: identity).value(forHTTPHeaderField: "X-Private-Device-Id")
         }
         vault.unavailable = true
         XCTAssertNil(header(url))
@@ -65,6 +65,11 @@ final class PrivacyStatisticsTests: XCTestCase {
         XCTAssertTrue(identity.isEnabled)
         XCTAssertNotNil(header(url))
         XCTAssertEqual(header(url), vault.entries["identifier"])
+        let request = AppUpdate.updateRequest(for: url, identity: identity)
+        XCTAssertNil(request.value(forHTTPHeaderField: "X-Device-Id"))
+        XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
+        let retry = AppUpdate.updateRequest(for: url, identity: identity, sendStatistics: false)
+        XCTAssertNil(retry.value(forHTTPHeaderField: "X-Private-Device-Id"))
         for api in AppUpdate.apiURLs.dropFirst() {
             XCTAssertNil(header(try XCTUnwrap(URL(string: api))))
         }

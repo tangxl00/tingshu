@@ -13,7 +13,8 @@ struct MineScreen: View {
     @AppStorage("updateAvailableVersion") private var updateAvailableVersion = ""
     @State private var updateInfo: UpdateInfo?
     @State private var showUpdateDialog = false
-    @State private var showDownloadURL = false
+    @Environment(\.colorScheme) private var updateScheme
+    private var updateStyle: UpdatePromptStyle { UpdatePromptStyle(scheme: updateScheme) }
     /// 自动检测结果在「我的」页只自动展开一次，避免每次进页重复打云函数。
     @State private var didAutoPresentUpdate = false
     // v2.0.6：下载镜像选择（0 = 首选镜像，最后一个 = 原直链）
@@ -121,6 +122,8 @@ struct MineScreen: View {
 
                 Section("关于") {
                     Button {
+                        // 手动检查始终可以重新打开本次已暂缓的版本。
+                        dismissedVersion = ""
                         Task { await checkUpdate() }
                     } label: {
                         HStack {
@@ -151,7 +154,7 @@ struct MineScreen: View {
 
                     if showUpdateDialog, let info = updateInfo {
                         updateDialog(info)
-                            .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
+                            .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 12, trailing: 0))
                             .listRowBackground(Color.clear)
                     }
                     NavigationLink("免责声明") {
@@ -222,9 +225,10 @@ struct MineScreen: View {
                 updateAvailableVersion = info.displayVersion
                 // v2.4.2：「暂不更新」仅当次有效——同版本本次启动内不再弹卡片，
                 // 也不弹「已暂不更新」提醒窗（用户反馈重复打扰）。
-                showDownloadURL = false
+                copiedDownloadLink = false
                 showUpdateDialog = dismissedVersion != info.displayVersion
             } else {
+                showUpdateDialog = false
                 updateAvailableVersion = ""
                 updateMessage = "已是最新版本 v\(UpdateInfo.currentVersion) · 中转加速，GitHub 归档"
                 showingMessage = true
@@ -328,147 +332,103 @@ struct MineScreen: View {
         copiedDownloadLink = true
     }
 
-    /// 页内更新卡片（对齐「读书」）：不再用遮罩弹窗，直接展开在「检查更新」行下方。
-    private func updateDialog(_ info: UpdateInfo) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-                Text("发现新版本")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.primary)
-                Text(info.versionLine)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 4)
+    /// 备用入口同时提供 GitHub 原直链、镜像选择和复制，主操作保持一键下载。
+    private func alternateDownloads(_ info: UpdateInfo) -> some View {
+        let candidates = info.ipaCandidates
+        return Menu {
+            Button {
+                let link = info.ipaUrl ?? info.htmlUrl
+                if let u = URL(string: link) {
+                    showUpdateDialog = false
+                    UIApplication.shared.open(u)
+                }
+            } label: {
+                Text("GitHub 备用直链")
+            }
+            if !candidates.isEmpty {
+                Picker("下载源", selection: $mirrorIndex) {
+                    ForEach(candidates.indices, id: \.self) { index in
+                        Text(index == candidates.count - 1 ? "原直链" : "加速镜像 \(index + 1)")
+                            .tag(index)
+                    }
+                }
+                Button {
+                    copyDownloadLink(info)
+                } label: {
+                    Label(copiedDownloadLink ? "已复制下载链接" : "复制下载链接",
+                          systemImage: copiedDownloadLink ? "checkmark.circle.fill" : "doc.on.doc")
+                }
+            }
+            if let page = URL(string: info.htmlUrl) {
+                Link("查看发布说明", destination: page)
+            }
+        } label: {
+            Text("备用下载")
+                .foregroundStyle(updateStyle.link)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .contentShape(Rectangle())
+        }
+        .accessibilityHint("切换下载源或复制 IPA 下载链接，下载后需自签安装。")
+        .onChange(of: mirrorIndex) { _, _ in copiedDownloadLink = false }
+    }
 
+    /// 宽限期使用原来的页内卡片。长发布说明可在卡片内滚动，按钮始终紧随其后。
+    private func updateDialog(_ info: UpdateInfo) -> some View {
+        VStack(spacing: 0) {
+            Text("发现新版本")
+                .font(.title2.bold())
+                .foregroundStyle(updateStyle.title)
+                .accessibilityAddTraits(.isHeader)
+            Text("v\(UpdateInfo.currentVersion)  →  v\(info.displayVersion)")
+                .font(.body.monospacedDigit())
+                .foregroundStyle(updateStyle.detail)
+                .padding(.top, 14)
+            VStack(alignment: .leading, spacing: 15) {
+                Text("更新内容")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(updateStyle.title)
                 ScrollView {
                     Text(info.changelog.isEmpty ? "暂无更新说明" : info.changelog)
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
+                        .font(.subheadline)
+                        .foregroundStyle(updateStyle.detail)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
-                        .background(Color(uiColor: .secondarySystemBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
                 }
-                .frame(maxHeight: 220)
-                .padding(.top, 14)
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(minHeight: 42, idealHeight: 90, maxHeight: 180)
+            }
+            .padding(18)
+            .background(Color(uiColor: .secondarySystemBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .padding(.top, 28)
 
+            VStack(spacing: 0) {
+                Button { openDownload(for: info) } label: { UpdatePrimaryLabel() }
+                    .accessibilityHint("在浏览器下载 IPA，下载后需自签安装。")
+                    .padding(.bottom, 8)
+                alternateDownloads(info)
                 Button {
-                    withAnimation { showDownloadURL.toggle() }
+                    dismissedVersion = info.displayVersion
+                    showUpdateDialog = false
                 } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: showDownloadURL ? "chevron.down" : "chevron.right")
-                        Text("下载地址")
-                    }
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
+                    Text("暂不更新")
+                        .foregroundStyle(updateStyle.detail)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .contentShape(Rectangle())
                 }
-                .padding(.top, 10)
-
-                if showDownloadURL {
-                    VStack(alignment: .leading, spacing: 6) {
-                        // v2.0.6：镜像加速链接列表，点选即切换下载源（含原直链兜底）。
-                        let candidates = info.ipaCandidates
-                        if !candidates.isEmpty {
-                            Text("iOS 安装包下载源（点选切换，下载后需自签）")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.secondary)
-                            ForEach(candidates.indices, id: \.self) { idx in
-                                Button {
-                                    mirrorIndex = idx
-                                } label: {
-                                    HStack(alignment: .top, spacing: 6) {
-                                        Image(systemName: mirrorIndex == idx
-                                              ? "checkmark.circle.fill" : "circle")
-                                            .font(.system(size: 12))
-                                            .foregroundStyle(mirrorIndex == idx ? .blue : .secondary)
-                                        Text(idx == candidates.count - 1
-                                             ? "原直链 · \(candidates[idx])"
-                                             : "加速 \(idx + 1) · \(candidates[idx])")
-                                            .font(.system(size: 10))
-                                            .foregroundStyle(mirrorIndex == idx ? .primary : .tertiary)
-                                            .textSelection(.enabled)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        Text("Release 页面")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .padding(.top, 2)
-                        Text(info.htmlUrl)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.tertiary)
-                            .textSelection(.enabled)
-                        Text("提示：「立即更新」直接跳浏览器下载 IPA，下载后需自签工具（AltStore / Sideloadly / 爱思助手等）签名安装。若浏览器不弹下载，可点「复制下载链接」粘贴到下载器/自签工具手动下载。")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.tertiary)
-                            .padding(.top, 4)
-
-                        Button {
-                            copyDownloadLink(info)
-                        } label: {
-                            Label(copiedDownloadLink ? "已复制下载链接" : "复制下载链接",
-                                  systemImage: copiedDownloadLink ? "checkmark.circle.fill" : "doc.on.doc")
-                                .font(.system(size: 12))
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.blue)
-                        .padding(.top, 6)
-
-                    }
-                    .padding(.top, 4)
-                }
-
-                // v2.2.1：对齐「读书」三按钮——立即更新（主）/ GitHub 备用直链 / 暂不更新
-                Button {
-                    openDownload(for: info)
-                } label: {
-                    Text(info.ipaUrl == nil
-                         ? "前往下载 · v\(info.displayVersion)"
-                         : "立即更新 · v\(info.displayVersion)")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(Color.primary)
-                        .foregroundStyle(Color(uiColor: .systemBackground))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                }
-                .padding(.top, 18)
-
-                HStack(spacing: 12) {
-                    Button {
-                        showUpdateDialog = false
-                        // v2.4.5：按钮名「直链」名副其实——优先打开 IPA asset 直链，
-                        // 仅当资产缺失（无 ipaUrl）才回退 GitHub release 页。
-                        let link = info.ipaUrl ?? info.htmlUrl
-                        if let u = URL(string: link) {
-                            UIApplication.shared.open(u)
-                        }
-                    } label: {
-                        Text("GitHub 备用直链")
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(Color(uiColor: .secondarySystemBackground))
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                    Button {
-                        // v2.4.2：「暂不更新」仅当次启动有效，不写 UserDefaults。
-                        dismissedVersion = info.displayVersion
-                        showUpdateDialog = false
-                    } label: {
-                        Text("暂不更新")
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(Color(uiColor: .secondarySystemBackground))
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                }
-                .padding(.top, 8)
+            }
+            .font(.callout)
+            .buttonStyle(.plain)
+            .padding(.horizontal, 7)
+            .padding(.top, 36)
         }
-        .padding(16)
-        .background(Color(uiColor: .secondarySystemBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, 18)
+        .padding(.top, 26)
+        .padding(.bottom, 12)
+        .background(Color(uiColor: .systemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
     /// 优化·缓存量化：时间戳格式化

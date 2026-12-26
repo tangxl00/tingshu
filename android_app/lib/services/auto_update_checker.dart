@@ -75,6 +75,8 @@ class AutoUpdateChecker {
     if (enforceThrottle &&
         !shouldRunAutoCheck(
             nowMs: now, lastCheckMs: last, interval: foregroundIntervalMs)) {
+      // 普通多源检查仍节流，回前台时单独刷新强制策略，不附统计标识。
+      await AppUpdate.policy.refresh();
       return null;
     }
     final result = await AppUpdate.check();

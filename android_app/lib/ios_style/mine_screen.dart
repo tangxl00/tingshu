@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -20,6 +21,7 @@ import 'history_screen.dart';
 import 'listening_trend_screen.dart';
 import 'source_manage_screen.dart';
 import 'storage.dart';
+import 'update_layout.dart';
 import 'widgets.dart';
 
 class MineScreen extends StatefulWidget {
@@ -71,11 +73,6 @@ class _MineScreenState extends State<MineScreen> {
   bool _didAutoPresentUpdate = false;
   /// 失败/无更新消息（面板内消息行，不再用 toast 一闪而过）。
   String _updateMessage = '';
-  /// 当前选中的下载镜像索引。
-  int _mirrorIndex = 0;
-  /// v2.5.4：应用内下载安装中（显示进度并禁用按钮）。
-  bool _installing = false;
-  /// 下载安装中（显示进度）。
   /// v2.4.2：「暂不更新」仅当次启动有效——实例字段，重新进入 App 后失效。
   String _dismissedVersion = '';
 
@@ -171,8 +168,8 @@ class _MineScreenState extends State<MineScreen> {
     }
   }
 
-  /// v2.2.1：对齐「读书」——检查结果落到页内常驻面板，不再用遮罩弹窗。
-  Future<void> _checkUpdate(BuildContext context) async {
+  /// 自动检查只更新页内提示，用户点击「检查更新」后才打开独立更新页。
+  Future<void> _checkUpdate(BuildContext context, {bool manual = false}) async {
     if (_checking) return;
     setState(() {
       _checking = true;
@@ -193,6 +190,7 @@ class _MineScreenState extends State<MineScreen> {
     }
     if (!result.hasNewer) {
       await AutoUpdateChecker.instance.clear();
+      if (!mounted) return;
       setState(() {
         _updateAvailableVersion = '';
         _updatePanelOpen = false;
@@ -209,66 +207,21 @@ class _MineScreenState extends State<MineScreen> {
     setState(() {
       _updateAvailableVersion = latest;
       _updateResult = result;
-      _mirrorIndex = 0;
-      // v2.4.2：「暂不更新」仅当次有效——内存态同版本不再自动展开，
-      // 也不弹消息（用户反馈手动检查仍弹窗重复打扰）。
-      _updatePanelOpen = _dismissedVersion != latest;
+      _updatePanelOpen = !manual && _dismissedVersion != latest;
       _updateMessage = '';
     });
-  }
-
-  /// v2.5.4：主按钮恢复应用内下载 + 拉起系统安装器（安卓先做，iOS 仍跳浏览器）。
-  /// 复用 v2.2.1 落地的 tingyou/apk_installer Channel；镜像切换仍生效。
-  /// 下载/安装失败回退浏览器直链，再失败回退分享直链。
-  Future<void> _downloadAndInstall(UpdateResult info) async {
-    final candidates = info.apkCandidates;
-    if (candidates.isEmpty) return;
-    final idx = _mirrorIndex.clamp(0, candidates.length - 1).toInt();
-    final url = candidates[idx];
-
-    // 非 Android（或 Channel 不可用）回退浏览器直链。
-    if (!ApkInstaller.isSupported) {
-      final ok = await Browser.open(url);
-      if (!ok) await SharePlus.instance.share(ShareParams(text: url));
-      return;
-    }
-
-    // Android 8+ 未知来源权限：未授权先引导设置页，用户返回后需再次点击。
-    if (!await ApkInstaller.canInstallUnknownApps()) {
-      await ApkInstaller.openInstallSettings();
-      if (mounted) _toast(context, '请先允许「安装未知应用」，再点立即更新');
-      return;
-    }
-
-    if (_installing) return;
-    setState(() => _installing = true);
-    try {
-      final dl = await ApkInstaller.download(url: url);
-      final res = await ApkInstaller.install(dl.path);
-      if (res.needPermission) {
-        if (mounted) _toast(context, '授权「安装未知应用」后，再点立即更新');
-        return;
-      }
-      if (res.installed) {
-        if (mounted) _toast(context, '已拉起安装，请确认完成更新');
-        return;
-      }
-      throw Exception(res.message ?? 'install failed');
-    } catch (e) {
-      // 下载/安装失败：回退浏览器直链，再失败回退分享。
-      final ok = await Browser.open(url);
-      if (!ok) await SharePlus.instance.share(ShareParams(text: url));
-    } finally {
-      if (mounted) setState(() => _installing = false);
-    }
-  }
-
-  /// v2.2.1：GitHub 备用直链（读书：中转不可用时用户主动选择）。
-  Future<void> _openGithubAsset(UpdateResult info) async {
-    final url = info.apkUrl;
-    if (url == null || url.isEmpty) return;
-    final ok = await Browser.open(url);
-    if (!ok) await SharePlus.instance.share(ShareParams(text: url));
+    if (!manual || !context.mounted || AppUpdate.policy.requiredUpdate.value != null) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (page) => UpdatePage(
+        child: OptionalUpdatePanel(
+          info: result,
+          onDismiss: () {
+            _dismissUpdate(latest);
+            Navigator.pop(page);
+          },
+        ),
+      ),
+    ));
   }
 
   /// v2.4.2：「暂不更新」仅当次启动有效——内存态，不写 SharedPreferences。
@@ -278,147 +231,6 @@ class _MineScreenState extends State<MineScreen> {
       _dismissedVersion = version;
       _updatePanelOpen = false;
     });
-  }
-
-  /// v2.2.1：读书式检查更新页内面板。
-  Widget _updatePanel(BuildContext context) {
-    final info = _updateResult;
-    if (info == null) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    final candidates = info.apkCandidates;
-    final hasNewer = info.hasNewer;
-
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            hasNewer
-                ? '发现新版本 v${info.latestVersion ?? ''}'
-                : '已是最新版本',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: hasNewer ? theme.colorScheme.primary : null,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '当前版本 v${AppMeta.version} → 最新版本 v${info.latestVersion ?? AppMeta.version}',
-            style: theme.textTheme.bodySmall,
-          ),
-          if (info.publishedAt != null) ...[
-            const SizedBox(height: 2),
-            Text('发布于 ${info.publishedAt}', style: theme.textTheme.bodySmall),
-          ],
-          if (hasNewer && (info.changelog ?? '').isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              info.changelog!,
-              maxLines: 10,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium,
-            ),
-          ],
-          if (_updateMessage.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(_updateMessage,
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: theme.colorScheme.error)),
-          ],
-          if (hasNewer) ...[
-            const SizedBox(height: 12),
-            // 下载源切换（镜像优先，原直链兜底）
-            Text('下载源（点选切换，镜像失败可换下一个）',
-                style: theme.textTheme.labelSmall),
-            ...candidates.asMap().entries.map((e) {
-              final idx = e.key;
-              final isLast = idx == candidates.length - 1;
-              final selected = _mirrorIndex == idx;
-              return InkWell(
-                onTap: () => setState(() => _mirrorIndex = idx),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        selected ? Icons.check_circle : Icons.circle_outlined,
-                        size: 14,
-                        color: selected ? theme.colorScheme.primary : Colors.grey,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          '${isLast ? '原直链' : '加速 ${idx + 1}'} · ${e.value}',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: selected
-                                ? theme.colorScheme.onSurface
-                                : theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-            const SizedBox(height: 12),
-            // 三按钮：立即更新（主） / GitHub 备用直链 / 暂不更新
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _installing ? null : () => _downloadAndInstall(info),
-                icon: Icon(_installing
-                    ? Icons.downloading
-                    : Icons.system_update_rounded),
-                label: Text(_installing
-                    ? '正在下载安装…'
-                    : '立即更新 · ${info.latestVersion ?? ''}'),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => _openGithubAsset(info),
-                    child: const Text('GitHub 备用直链'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextButton(
-                    onPressed: () => _dismissUpdate(info.latestVersion ?? ''),
-                    child: const Text('暂不更新'),
-                  ),
-                ),
-              ],
-            ),
-            // v2.4.3：镜像/原生安装均失败时，显式提供复制下载链接兜底（双端对齐 iOS）。
-            if (hasNewer && candidates.isNotEmpty)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  icon: const Icon(Icons.copy_all_outlined, size: 14),
-                  label: const Text('复制下载链接'),
-                  onPressed: () {
-                    final idx = _mirrorIndex.clamp(0, candidates.length - 1).toInt();
-                    Share.share(candidates[idx]);
-                  },
-                ),
-              ),
-          ],
-        ],
-      ),
-    );
   }
 
   Future<void> _openFeedback(BuildContext context) async {
@@ -721,7 +533,7 @@ class _MineScreenState extends State<MineScreen> {
               ],
             ),
             subtitle: Text(
-              '当前 v${AppMeta.version}',
+              _updateMessage.isEmpty ? '当前 v${AppMeta.version}' : _updateMessage,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -734,20 +546,15 @@ class _MineScreenState extends State<MineScreen> {
                         strokeWidth: 2,
                         color: Theme.of(context).colorScheme.primary),
                   )
-                : Icon(_updatePanelOpen
-                    ? Icons.expand_less
-                    : Icons.chevron_right),
-            onTap: () {
-              // 已展开时点行收起；否则触发检查（读书：点击检查后展开面板）。
-              if (_updatePanelOpen && _updateResult != null) {
-                setState(() => _updatePanelOpen = false);
-              } else {
-                _checkUpdate(context);
-              }
-            },
+                : const Icon(Icons.chevron_right),
+            onTap: () => _checkUpdate(context, manual: true),
           ),
-          if (!const bool.fromEnvironment('TINGSHU_PREVIEW') && _updatePanelOpen)
-            _updatePanel(context),
+          if (!const bool.fromEnvironment('TINGSHU_PREVIEW') &&
+              _updatePanelOpen && _updateResult != null)
+            OptionalUpdatePanel(
+              info: _updateResult!,
+              onDismiss: () => _dismissUpdate(_updateResult!.latestVersion ?? ''),
+            ),
           ListTile(
             title: const Text('免责声明'),
             trailing: const Icon(Icons.chevron_right),
@@ -756,6 +563,176 @@ class _MineScreenState extends State<MineScreen> {
                 builder: (_) => const DisclaimerScreen(),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 自动检测在「我的」页内展示，手动检查使用相同的内容和安装流程。
+class OptionalUpdatePanel extends StatefulWidget {
+  const OptionalUpdatePanel({super.key, required this.info, required this.onDismiss});
+
+  final UpdateResult info;
+  final VoidCallback onDismiss;
+
+  @override
+  State<OptionalUpdatePanel> createState() => _OptionalUpdatePanelState();
+}
+
+class _OptionalUpdatePanelState extends State<OptionalUpdatePanel> {
+  int _mirrorIndex = 0;
+  bool _installing = false;
+
+  void _toast(BuildContext context, String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// v2.5.4：主按钮恢复应用内下载 + 拉起系统安装器（安卓先做，iOS 仍跳浏览器）。
+  /// 复用 v2.2.1 落地的 tingyou/apk_installer Channel；镜像切换仍生效。
+  /// 下载/安装失败回退浏览器直链，再失败回退分享直链。
+  Future<void> _downloadAndInstall(UpdateResult info) async {
+    final candidates = info.apkCandidates;
+    if (candidates.isEmpty) return;
+    final idx = _mirrorIndex.clamp(0, candidates.length - 1).toInt();
+    final url = candidates[idx];
+
+    // 非 Android（或 Channel 不可用）回退浏览器直链。
+    if (!ApkInstaller.isSupported) {
+      final ok = await Browser.open(url);
+      if (!ok) await SharePlus.instance.share(ShareParams(text: url));
+      return;
+    }
+
+    // Android 8+ 未知来源权限：未授权先引导设置页，用户返回后需再次点击。
+    if (!await ApkInstaller.canInstallUnknownApps()) {
+      await ApkInstaller.openInstallSettings();
+      if (mounted) _toast(context, '请先允许「安装未知应用」，再点立即更新');
+      return;
+    }
+
+    if (!mounted || _installing) return;
+    setState(() => _installing = true);
+    try {
+      final dl = await ApkInstaller.download(url: url);
+      if (!mounted) return;
+      final res = await ApkInstaller.install(dl.path);
+      if (res.needPermission) {
+        if (mounted) _toast(context, '授权「安装未知应用」后，再点立即更新');
+        return;
+      }
+      if (res.installed) {
+        if (mounted) _toast(context, '已拉起安装，请确认完成更新');
+        return;
+      }
+      throw Exception(res.message ?? 'install failed');
+    } catch (e) {
+      if (!mounted) return;
+      // 下载/安装失败：回退浏览器直链，再失败回退分享。
+      final ok = await Browser.open(url);
+      if (!ok) await SharePlus.instance.share(ShareParams(text: url));
+    } finally {
+      if (mounted) setState(() => _installing = false);
+    }
+  }
+
+  /// v2.2.1：GitHub 备用直链（读书：中转不可用时用户主动选择）。
+  Future<void> _openGithubAsset(UpdateResult info) async {
+    final url = info.apkUrl;
+    if (url == null || url.isEmpty) return;
+    final ok = await Browser.open(url);
+    if (!ok) await SharePlus.instance.share(ShareParams(text: url));
+  }
+
+  Future<void> _alternate() async {
+    final info = widget.info;
+    final candidates = info.apkCandidates;
+    if (candidates.isEmpty) return;
+    final idx = _mirrorIndex.clamp(0, candidates.length - 1).toInt();
+    final choice = await showModalBottomSheet<int>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final entry in candidates.indexed)
+                ListTile(
+                  leading: const Icon(Icons.system_update_rounded),
+                  title: Text(entry.$1 == candidates.length - 1
+                      ? '原始下载地址' : '加速下载 ${entry.$1 + 1}'),
+                  subtitle: Text(Uri.tryParse(entry.$2)?.host ?? ''),
+                  trailing: idx == entry.$1 ? const Icon(Icons.check) : null,
+                  onTap: () => Navigator.pop(sheet, entry.$1),
+                ),
+              const Divider(),
+              ListTile(
+                leading: const Icon(Icons.open_in_browser),
+                title: const Text('GitHub 备用直链'),
+                onTap: () => Navigator.pop(sheet, -1),
+              ),
+              ListTile(
+                leading: const Icon(Icons.copy_outlined),
+                title: const Text('复制下载链接'),
+                onTap: () => Navigator.pop(sheet, -2),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == -1) {
+      await _openGithubAsset(info);
+    } else if (choice == -2) {
+      await Clipboard.setData(ClipboardData(text: candidates[idx]));
+      if (mounted) _toast(context, '已复制下载链接');
+    } else {
+      setState(() => _mirrorIndex = choice);
+      await _downloadAndInstall(info);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = UpdatePalette(context);
+    final info = widget.info;
+    final notes = info.changelog?.trim() ?? '';
+    final canInstall = info.apkCandidates.isNotEmpty;
+    return Container(
+      color: colors.background,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('发现新版本', textAlign: TextAlign.center, style: colors.heading),
+          const SizedBox(height: 12),
+          Text('v${AppMeta.version}  →  v${info.latestVersion}',
+              textAlign: TextAlign.center, style: colors.body.copyWith(fontSize: 16)),
+          const SizedBox(height: 28),
+          Container(
+            constraints: const BoxConstraints(minHeight: 112),
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(color: colors.card, borderRadius: BorderRadius.circular(14)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('更新内容', style: colors.heading.copyWith(fontSize: 15)),
+                const SizedBox(height: 15),
+                Text(notes.isEmpty ? '此版本暂未提供发布说明。' : notes, style: colors.body),
+              ],
+            ),
+          ),
+          const SizedBox(height: 48),
+          if (!canInstall)
+            Text('安装包暂未就绪，请稍后重新检查。', style: colors.body, textAlign: TextAlign.center),
+          UpdateActions(
+            primaryLabel: _installing ? '正在下载安装…' : '立即更新',
+            onInstall: !canInstall || _installing ? null : () => _downloadAndInstall(info),
+            onAlternate: !canInstall || _installing ? null : _alternate,
+            finalLabel: '暂不更新',
+            onFinal: widget.onDismiss,
           ),
         ],
       ),

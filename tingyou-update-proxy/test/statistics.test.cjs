@@ -23,7 +23,10 @@ const releasePath = '/repos/tangxl00/tingshu/releases/latest';
 const indexPath = '/repos/tangxl00/tingshu/contents/stats/ytysxs_index.txt?ref=proxy-stats';
 
 // The only upstream is an in-memory GitHub contents API, including optimistic writes.
-function fixture(t, { repo = repository, token = 'mock-stats', metadata = () => [200, privateRepo] } = {}) {
+function fixture(t, {
+  repo = repository, token = 'mock-stats', metadata = () => [200, privateRepo],
+  release = () => [200, { tag_name: 'v2.7.4', assets: [] }],
+} = {}) {
   let clock = Date.parse('2026-12-31T15:59:00Z');
   const files = new Map();
   const races = new Map();
@@ -40,7 +43,7 @@ function fixture(t, { repo = repository, token = 'mock-stats', metadata = () => 
     const auth = options.headers?.Authorization ?? options.headers?.authorization;
     calls.push({ path, method });
     if (url.origin !== 'https://api.github.com' || auth !== expected) return [403, {}];
-    if (path === releasePath) return [200, { tag_name: 'v2.7.4', assets: [] }];
+    if (path === releasePath) return release();
     if (path === indexPath) {
       return [200, { sha: 'index', content: Buffer.from('1|sample\n'.repeat(50)).toString('base64') }];
     }
@@ -116,6 +119,101 @@ function fixture(t, { repo = repository, token = 'mock-stats', metadata = () => 
   };
 }
 
+function asset(name) {
+  return { name, state: 'uploaded', size: 4096,
+    browser_download_url: 'https://github.com/tangxl00/tingshu/releases/download/v2.7.5/' + name };
+}
+const apk = asset('tingyou-android-release.apk');
+const ipa = asset('TingYou-unsigned-2.7.5-138.ipa');
+const published = {
+  tag_name: 'v2.7.5', draft: false, prerelease: false,
+  published_at: '2026-12-28T16:00:00Z', assets: [apk, ipa],
+};
+const rule = { minimum_version: '2.7.5', enforce_at: '2026-12-31T16:00:00.000Z' };
+
+test('the full 72 hours elapse on the server clock even on a cache hit, without statistics', async t => {
+  const f = fixture(t, { repo: '', release: () => [200, published] });
+  f.at('2026-12-31T15:59:59.999Z');
+  const before = await f.latest();
+  assert.equal(before.draft, false);
+  assert.equal(before.prerelease, false);
+  assert.deepEqual(before.assets, published.assets);
+  assert.deepEqual(before.update_policy, { android: rule, ios: rule });
+  assert.equal(Date.parse(before.update_policy.ios.enforce_at) - Date.parse(before.published_at), 72 * 3600000);
+  assert.equal(Date.parse(before.update_policy.android.enforce_at) - Date.parse(before.server_time), 1);
+  f.at(rule.enforce_at);
+  const due = await f.latest();
+  assert.equal(due.server_time, rule.enforce_at);
+  assert.deepEqual(due.update_policy, before.update_policy);
+  assert.deepEqual(f.calls, [{ path: releasePath, method: 'GET' }]);
+});
+
+test('the per-platform switches take effect independently on cached releases', async t => {
+  const f = fixture(t, { repo: '', release: () => [200, published] });
+  f.at(rule.enforce_at);
+  process.env.FORCE_UPDATE_ANDROID = 'off';
+  assert.deepEqual((await f.latest()).update_policy, { ios: rule });
+  process.env.FORCE_UPDATE_IOS = 'off';
+  assert.deepEqual((await f.latest()).update_policy, {});
+  delete process.env.FORCE_UPDATE_ANDROID;
+  assert.deepEqual((await f.latest()).update_policy, { android: rule });
+  assert.equal(f.calls.length, 1);
+});
+
+test('stale releases still advertise an optional update but never require it', async t => {
+  let status = 200;
+  const f = fixture(t, { repo: '', release: () => [status, published] });
+  f.at(rule.enforce_at);
+  assert.deepEqual((await f.latest()).update_policy, { android: rule, ios: rule });
+  status = 503;
+  f.at('2026-12-31T16:10:00Z');
+  const stale = await f.latest();
+  assert.equal(stale.tag_name, published.tag_name);
+  assert.deepEqual(stale.update_policy, {});
+  assert.deepEqual(stale.assets, published.assets);
+  status = 200;
+  assert.deepEqual((await f.latest()).update_policy, { android: rule, ios: rule });
+  assert.equal(f.calls.length, 3);
+});
+
+test('only uploaded official assets of the same release qualify for each platform', async t => {
+  let assets;
+  const f = fixture(t, { repo: '', release: () => [200, { ...published, assets }] });
+  const cases = [
+    [[apk], { android: rule }],
+    [[ipa], { ios: rule }],
+    [[asset('TingYou-unsigned-2.7.5.ipa')], { ios: rule }],
+    [[asset('TingYou-unsigned-2.7.5-0.ipa'), asset('TingYou-unsigned-2.7.5-0138.ipa')], {}],
+    [[asset('tingshu-preview.apk'), asset('TingYou-unsigned-2.7.50-138.ipa')], {}],
+    [[{ ...apk, size: 0 }, { ...ipa, size: '4096' }], {}],
+    [[{ ...apk, state: 'starter' }, { ...ipa, state: undefined }], {}],
+    [[{ ...apk, browser_download_url: apk.browser_download_url.replace('v2.7.5', 'v2.7.4') },
+      { ...ipa, browser_download_url: 'https://example.org/' + ipa.name }], {}],
+    [[], {}],
+  ];
+  for (const [index, [files, policy]] of cases.entries()) {
+    assets = files;
+    f.at(new Date(Date.parse(rule.enforce_at) + index * 600000).toISOString());
+    assert.deepEqual((await f.latest()).update_policy, policy, 'asset case ' + index);
+  }
+});
+
+test('incomplete release flags, nonstandard tags and invalid publishing times fail open', async t => {
+  let release;
+  const f = fixture(t, { repo: '', release: () => [200, release] });
+  const cases = [
+    { draft: true }, { prerelease: true }, { prerelease: undefined }, { draft: 'false' },
+    { tag_name: 'v2.7.5-rc' }, { tag_name: 'v2.07.5' },
+    { published_at: '2027-01-03T00:00:00Z' }, { published_at: '2026-02-30T12:00:00Z' },
+    { published_at: '2026-01-01' }, { published_at: undefined },
+  ];
+  for (const [index, invalid] of cases.entries()) {
+    release = { ...published, ...invalid };
+    f.at(new Date(Date.parse(rule.enforce_at) + index * 600000).toISOString());
+    assert.deepEqual((await f.latest()).update_policy, {}, 'release case ' + index);
+  }
+});
+
 test('release and audio index stay public while both statistics files use the private default branch', async t => {
   const f = fixture(t);
   assert.equal((await f.latest(legacy)).tag_name, 'v2.7.4');
@@ -172,7 +270,7 @@ test('update checks still work without a device header; invalid aliases cannot m
   const f = fixture(t);
   const release = await f.latest();
   assert.equal(release.tag_name, 'v2.7.4');
-  assert.equal(Object.hasOwn(release, 'update_policy'), false);
+  assert.deepEqual(release.update_policy, {});
   const empty = await f.stats();
   assert.equal(empty.totalDevices, 0);
   assert.equal(empty.dau, 0);
@@ -288,11 +386,9 @@ test('HTTP bridge forwards both migration headers and keeps dashboard reads auth
       return { statusCode: 200, body: '{}' };
     },
   });
-  function send(method, url) {
+  function send(method, url, headers = { 'x-device-id': legacy, 'x-device-alias': alias }) {
     return new Promise(resolve => {
-      const req = Object.assign(new EventEmitter(), {
-        method, url, headers: { 'x-device-id': legacy, 'x-device-alias': alias },
-      });
+      const req = Object.assign(new EventEmitter(), { method, url, headers });
       const res = {
         writeHead(status) { this.status = status; },
         end() { resolve(this.status); },
@@ -311,6 +407,18 @@ test('HTTP bridge forwards both migration headers and keeps dashboard reads auth
   assert.equal(await send('GET', '/usage'), 401);
   assert.equal(await send('GET', '/stats'), 401);
   assert.equal(events.length, 2);
+
+  const v2Headers = { 'x-private-device-id': other, 'x-private-device-alias': alias };
+  assert.equal(await send('GET', '/latest', v2Headers), 200);
+  assert.equal(events[2].path, '/latest');
+  assert.equal(events[2].deviceId, other);
+  assert.equal(events[2].deviceAlias, alias);
+  assert.equal(await send('POST', '/v2/usage', v2Headers), 200);
+  assert.equal(events[3].path, '/usage');
+  assert.equal(events[3].httpMethod, 'POST');
+  assert.equal(events[3].headers['X-Device-Id'], other);
+  assert.equal(events[3].headers['X-Device-Alias'], alias);
+  assert.equal(events.length, 4);
 });
 
 test('no ID skips telemetry and custom fields never become dimensions', async t => {

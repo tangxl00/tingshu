@@ -45,7 +45,7 @@ final class Build243FeatureTests: XCTestCase {
 
         let andMine = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
         XCTAssertTrue(andMine.contains("复制下载链接"))
-        XCTAssertTrue(andMine.contains("Share.share(candidates[idx])"))
+        XCTAssertTrue(andMine.contains("Clipboard.setData(ClipboardData(text: candidates[idx]))"))
     }
 
     // MARK: - 3. 版本号

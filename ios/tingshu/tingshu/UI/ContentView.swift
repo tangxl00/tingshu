@@ -24,7 +24,7 @@ struct ContentView: View {
     @State private var showSplash = true
     /// 预热就绪信号：SplashView 据此在最小展示后提前结束，未就绪走 3s 兜底。
     @State private var preloadReady = false
-    // v2.2.5：启动/回前台**不再主动弹更新弹窗**——只写「我的」红点标记，
+    // 宽限期内继续使用「我的」红点标记，
     // 由用户主动进入「我的」→「检查更新」才展开面板（见 MineScreen）。
     /// v2.1.5：「我的」Tab 红点——与 MineScreen 同源的更新标记。
     @AppStorage("updateAvailableVersion") private var updateAvailableVersion = ""
@@ -32,7 +32,7 @@ struct ContentView: View {
         !updateAvailableVersion.isEmpty && updateAvailableVersion != UpdateInfo.currentVersion
     }
 
-    var body: some View {
+    private var mainTabs: some View {
         ZStack {
             TabView(selection: $selectedTab) {
                 ShelfScreen()
@@ -120,6 +120,22 @@ struct ContentView: View {
                 break
             }
         }
+    }
+
+    var body: some View {
+        // 切换根内容时同时移除播放器、子页面与快捷入口。启动任务挂在稳定的外层，
+        // 规则失效后无需重新预热或重新执行历史恢复。
+        ZStack {
+            if let update = UpdateGate.shared.required {
+                ForcedUpdateScreen(update: update, gate: UpdateGate.shared)
+                    .onAppear {
+                        showPlayer = false
+                        showSplash = false
+                    }
+            } else {
+                mainTabs
+            }
+        }
         .task {
             // 开屏窗口内并行预热：更新检测 + 音源发现页第一页；完成后回写就绪信号，
             // SplashView 在最小展示后即可提前进主页（未就绪走 3s 兜底）。
@@ -139,15 +155,16 @@ struct ContentView: View {
             // 一旦卡住/失败，或 `.task` 被视图重渲染取消，检测即永久丢失（用户反馈
             // 「打开软件后并未触发自动检测更新」）。改为进入 .task 即用非结构化
             // Task 发出，不受恢复流程阻塞，也不继承 .task 的取消传播。
-            // 6h 节流在 AppUpdate 内部，重复触发无副作用；测试宿主跳过真网络。
             // v2.4.6：冷启动即启动匿名统计定时上报（测试宿主在 start() 内跳过）。
             UsageTracker.shared.start()
             if !didAutoCheckOnLaunch,
                ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
                 didAutoCheckOnLaunch = true
+                UpdateGate.shared.observeNetwork { [weak player = container?.playbackManager] blocked in
+                    player?.setUpdateRequired(blocked)
+                }
                 Task {
-                    // v2.2.5：只触发检测写入「有更新」标记 + Tab 红点，不主动弹窗。
-                    // 用户需主动进「我的」→「检查更新」才看到更新面板。
+                    // 宽限期内维持原有「我的」红点，只有到期策略能替换根界面。
                     _ = await AppUpdate.autoCheckOnLaunch()
                 }
             }
@@ -179,7 +196,7 @@ struct ContentView: View {
                   ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
             else { return }
             Task {
-                // v2.2.5：回前台同样只写标记，不主动弹窗。
+                // 普通检查节流期间也要重新验证强制更新规则。
                 _ = await AppUpdate.autoCheckOnForeground()
             }
         }

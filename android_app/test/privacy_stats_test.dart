@@ -73,8 +73,8 @@ void main() {
     final restored = await DeviceId.load();
     expect(derivations, 1);
     expect(AppUpdate.statisticsHeaders(latest, restored), {
-      'X-Device-Id': legacy,
-      'X-Device-Alias': derived,
+      'X-Private-Device-Id': legacy,
+      'X-Private-Device-Alias': derived,
     });
     for (final url in [
       ...AppUpdate.apiUrls.skip(1),
@@ -168,18 +168,20 @@ void main() {
     tracker.recordNetworkFailure(source: 'cloud', reason: 'privateUrl');
     await tracker.flush();
     final request = sent.single;
-    expect(request.uri.toString(), latest.replaceFirst('/latest', '/usage'));
+    expect(request.uri.toString(), latest.replaceFirst('/latest', '/v2/usage'));
     expect(request.followRedirects, isFalse);
-    expect(request.headers['X-Device-Id'], legacy);
-    expect(request.headers['X-Device-Alias'], derived);
+    expect(request.headers['X-Private-Device-Id'], legacy);
+    expect(request.headers['X-Private-Device-Alias'], derived);
+    expect(request.headers.containsKey('X-Device-Id'), isFalse);
+    expect(request.headers.containsKey('X-Device-Alias'), isFalse);
     expect(request.data['sourcePlays'], {'bili': 1, 'other': 1});
     expect(request.data['networkFailures'], 1);
     expect(jsonEncode(request.data), isNot(contains('private')));
     await tracker.reset();
     tracker.recordSourcePlay('bili');
     await tracker.flush();
-    expect(sent.last.headers['X-Device-Alias'], isNull);
-    expect(sent.last.headers['X-Device-Id'], isNot(legacy));
+    expect(sent.last.headers['X-Private-Device-Alias'], isNull);
+    expect(sent.last.headers['X-Private-Device-Id'], isNot(legacy));
   });
 
   test('关闭时取消仍在进行的统计及标识更新请求', () async {

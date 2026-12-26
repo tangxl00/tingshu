@@ -72,7 +72,7 @@ final class Build90FeatureTests: XCTestCase {
     func testAndroidTriButtonPanel() throws {
         let src = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
         XCTAssertTrue(src.contains("const Text('GitHub 备用直链')"), "须有 GitHub 备用直链按钮")
-        XCTAssertTrue(src.contains("'立即更新 · ${info.latestVersion ?? ''}'"), "须有立即更新主按钮")
+        XCTAssertTrue(src.contains("primaryLabel: _installing ? '正在下载安装…' : '立即更新'"), "须有立即更新主按钮")
     }
 
     // MARK: - Android 应用内直接下载并安装 APK

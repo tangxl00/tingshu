@@ -31,6 +31,12 @@ class ApkInstaller {
   /// 当前平台是否支持应用内直接安装（仅 Android）。
   static bool get isSupported => Platform.isAndroid;
 
+  /// 正式发布产物仅含 arm64-v8a，预览包与不兼容设备不参与强制更新。
+  static Future<bool> supportsOfficialRelease() async {
+    if (!isSupported || const bool.fromEnvironment('TINGSHU_PREVIEW')) return false;
+    return await _channel.invokeMethod<bool>('supportsOfficialRelease') ?? false;
+  }
+
   /// 下载 APK 到应用私有目录，返回本地路径与字节数。
   /// 失败抛 [PlatformException]，由调用方决定是否回退浏览器直链。
   static Future<({String path, int size})> download({
@@ -41,7 +47,7 @@ class ApkInstaller {
       'download',
       <String, dynamic>{'url': url, 'fileName': fileName},
     );
-      if (res == null) {
+    if (res == null) {
       throw PlatformException(
         code: 'DOWNLOAD_FAILED',
         message: '下载返回为空',
@@ -60,10 +66,13 @@ class ApkInstaller {
 
   /// 拉起系统安装器。needPermission=true 表示已打开授权设置页，
   /// 用户返回后需再次调用 install。
-  static Future<ApkInstallResult> install(String path) async {
+  static Future<ApkInstallResult> install(String path, {String? expectedVersion}) async {
     final res = await _channel.invokeMapMethod<String, dynamic>(
       'install',
-      <String, dynamic>{'path': path},
+      <String, dynamic>{
+        'path': path,
+        if (expectedVersion != null) 'expectedVersion': expectedVersion,
+      },
     );
     return ApkInstallResult(
       installed: res?['installed'] as bool? ?? false,

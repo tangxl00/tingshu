@@ -854,6 +854,16 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     var chapterLoadCountForTesting: Int { chapterLoadCountStorage }
 
     var isPlaying: Bool = false
+    // 锁屏与耳机的播放命令不经过 SwiftUI 页面，必须和主界面使用相同的强更状态。
+    private let updateLock = NSLock()
+    @ObservationIgnored private var updateRequired = false
+    private var playbackBlocked: Bool { updateLock.withLock { updateRequired } }
+
+    func setUpdateRequired(_ blocked: Bool) {
+        updateLock.withLock { updateRequired = blocked }
+        if blocked && isPlaying { pause() }
+    }
+
     var currentPositionMs: Int64 = 0
     /// build 57 · 复检 P2-2：本次装载传入的**目标起播位置**（毫秒，`chapterStartMs`
     /// 的原始入参：历史进度 / 0）。镜像重建按抑制态决定是否沿用它——见
@@ -1213,6 +1223,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
 
     private func loadCurrentChapter(startPosMs: Int64 = 0, autoPlay: Bool = true,
                                     keepMirrorChain: Bool = false, silentWrite: Bool = false) {
+        guard !autoPlay || !playbackBlocked else { return }
         guard currentChapterIdx < currentChapters.count else { return }
         // build 59 · P1-1：重载次数计数（测试接缝，见 `chapterLoadCountForTesting`）。
         chapterLoadCountStorage += 1
@@ -2079,6 +2090,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     }
 
     func play() {
+        guard !playbackBlocked else { return }
         // v2.4.6：匿名音源使用分布（起播记 source，不上报章节/内容）。
         if let source = currentAlbum?.source, !source.isEmpty {
             UsageTracker.shared.recordSourcePlay(source)
@@ -2129,6 +2141,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     }
 
     func nextChapter() {
+        guard !playbackBlocked else { return }
         guard currentChapterIdx + 1 < currentChapters.count else { return }
         pause()
         currentChapterIdx += 1
@@ -2136,6 +2149,7 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
     }
 
     func previousChapter() {
+        guard !playbackBlocked else { return }
         guard currentChapterIdx > 0 else {
             seek(to: 0)
             return

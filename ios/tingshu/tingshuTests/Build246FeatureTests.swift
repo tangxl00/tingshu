@@ -15,8 +15,8 @@ final class Build246FeatureTests: XCTestCase {
     func testIOSUsageTrackingHooks() throws {
         let tracker = try Self.source("tingshu/Services/UsageTracker.swift")
         XCTAssertTrue(tracker.contains("final class UsageTracker"), "iOS 须有 UsageTracker")
-        XCTAssertTrue(tracker.contains("X-Device-Id"), "须带匿名设备头")
-        XCTAssertTrue(tracker.contains("/usage"), "须上报 /usage")
+        XCTAssertTrue(tracker.contains("X-Private-Device-Id"), "须带匿名设备头")
+        XCTAssertTrue(tracker.contains("/v2/usage"), "仅向新版服务上报")
         XCTAssertTrue(tracker.contains("recordSourcePlay"), "音源分布入口")
         XCTAssertTrue(tracker.contains("recordPlayFailure"), "播放失败入口")
         XCTAssertTrue(tracker.contains("recordNetworkFailure"), "网络失败入口")
@@ -41,8 +41,8 @@ final class Build246FeatureTests: XCTestCase {
     func testAndroidUsageTrackingHooks() throws {
         let tracker = try Self.source("../../android_app/lib/services/usage_tracker.dart")
         XCTAssertTrue(tracker.contains("class UsageTracker"), "Android 须有 UsageTracker")
-        XCTAssertTrue(tracker.contains("X-Device-Id"), "须带匿名设备头")
-        XCTAssertTrue(tracker.contains("/usage"), "须上报 /usage")
+        XCTAssertTrue(tracker.contains("X-Private-Device-Id"), "须带匿名设备头")
+        XCTAssertTrue(tracker.contains("/v2/usage"), "仅向新版服务上报")
         XCTAssertTrue(tracker.contains("recordSourcePlay"), "音源分布入口")
         XCTAssertTrue(tracker.contains("recordPlayFailure"), "播放失败入口")
         XCTAssertTrue(tracker.contains("recordNetworkFailure"), "网络失败入口")

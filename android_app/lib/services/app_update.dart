@@ -1,7 +1,9 @@
 import 'package:dio/dio.dart';
 
 import '../core/app_meta.dart';
+import 'apk_installer.dart';
 import 'device_id.dart';
+import 'required_update.dart';
 import 'source_config.dart';
 import 'usage_tracker.dart';
 import 'wuyu_gateway.dart';
@@ -121,13 +123,70 @@ class AppUpdate {
 
   static const _proxyHost = '1519991450-0vywqjh2s7.ap-guangzhou.tencentscf.com';
 
+  static const _ownLatest = 'https://$_proxyHost/latest';
+
+  // 强制门槛只从自有 HTTPS 接口读取，普通更新仍按三源最高版本展示。
+  static final policy = UpdatePolicyController(
+    fetch: (sendStatistics) => _request(_ownLatest, sendStatistics),
+    supportsRelease: ApkInstaller.supportsOfficialRelease,
+  );
+
+  static Future<ReleaseResponse> _request(String apiUrl, bool sendStatistics) async {
+    final tracker = UsageTracker.instance;
+    if (sendStatistics) await tracker.initialize();
+    final identity = sendStatistics ? tracker.identity : null;
+    final stats = statisticsHeaders(apiUrl, identity);
+    final token = stats.isEmpty ? null : tracker.trackRequest();
+    final own = apiUrl == _ownLatest;
+    try {
+      final resp = await Dio().get(
+        apiUrl,
+        cancelToken: token,
+        options: Options(
+          headers: {
+            'Accept': 'application/vnd.github+json',
+            'User-Agent': 'TingYou/${AppMeta.version}',
+            ...stats,
+          },
+          followRedirects: !own,
+          responseType: ResponseType.json,
+          connectTimeout: const Duration(seconds: 10),
+          receiveTimeout: const Duration(seconds: 10),
+        ),
+      );
+      if (own && (resp.statusCode != 200 || resp.redirects.isNotEmpty ||
+          resp.realUri.toString() != _ownLatest)) {
+        throw const FormatException('无效的更新来源');
+      }
+      final data = resp.data as Map;
+      if (!own) return ReleaseResponse(data);
+      return ReleaseResponse(
+        data,
+        cache: resp.headers.value('x-cache'),
+        age: resp.headers.value('x-cache-age'),
+        date: resp.headers.value('date'),
+      );
+    } catch (e) {
+      if (identity != null && identical(identity, tracker.identity) &&
+          !(e is DioException && CancelToken.isCancel(e))) {
+        UsageTracker.instance.recordNetworkFailure(
+          source: _updateSourceCode(apiUrl),
+          reason: _updateFailureCode(e),
+        );
+      }
+      rethrow;
+    } finally {
+      if (token != null) tracker.finishRequest(token);
+    }
+  }
+
   static Map<String, String> statisticsHeaders(String url, DeviceId? identity) {
-    if (identity == null || !identity.enabled || url != 'https://$_proxyHost/latest') {
+    if (identity == null || !identity.enabled || url != _ownLatest) {
       return const {};
     }
     return {
-      'X-Device-Id': identity.id,
-      if (identity.alias != null) 'X-Device-Alias': identity.alias!,
+      'X-Private-Device-Id': identity.id,
+      if (identity.alias != null) 'X-Private-Device-Alias': identity.alias!,
     };
   }
 
@@ -172,30 +231,12 @@ class AppUpdate {
       return const UpdateResult(configured: false);
     }
     UpdateResult? best;
-    final tracker = UsageTracker.instance;
-    await tracker.initialize();
     for (final apiUrl in apiUrls) {
-      final identity = tracker.identity;
-      final stats = statisticsHeaders(apiUrl, identity);
-      final token = stats.isEmpty ? null : tracker.trackRequest();
       try {
-        final headers = <String, String>{
-          'Accept': 'application/vnd.github+json',
-          'User-Agent': 'TingYou/${AppMeta.version}',
-          ...stats,
-        };
-        final resp = await Dio().get(
-          apiUrl,
-          cancelToken: token,
-          options: Options(
-            headers: headers,
-            followRedirects: stats.isEmpty,
-            responseType: ResponseType.json,
-            connectTimeout: const Duration(seconds: 10),
-            receiveTimeout: const Duration(seconds: 10),
-          ),
-        );
-        final data = resp.data as Map? ?? {};
+        final data = apiUrl == _ownLatest
+            ? await policy.refresh(sendStatistics: true)
+            : (await _request(apiUrl, true)).data;
+        if (data == null) continue;
         // v2.2.2：顺带刷新音源配置。云函数 /latest 附带 source_config，
         // 其余源（GitHub/gh-proxy）无此字段，跳过即可。任一次检查拿到新配置
         // 即覆盖本地缓存；换域时只改云函数配置，已安装用户冷启动即自动切域。
@@ -233,18 +274,8 @@ class AppUpdate {
         if (best == null || _compareVersion(cv, bv) > 0) {
           best = candidate;
         }
-      } catch (e) {
-        // 不把设置切换前的请求或主动取消记为新标识的失败。
-        if (identity == null || !identical(identity, tracker.identity) ||
-            (e is DioException && CancelToken.isCancel(e))) {
-          continue;
-        }
-        UsageTracker.instance.recordNetworkFailure(
-          source: _updateSourceCode(apiUrl),
-          reason: _updateFailureCode(e),
-        );
-      } finally {
-        if (token != null) tracker.finishRequest(token);
+      } catch (_) {
+        continue;
       }
     }
     return best ?? UpdateResult(configured: true, error: '检查更新失败，请稍后重试');

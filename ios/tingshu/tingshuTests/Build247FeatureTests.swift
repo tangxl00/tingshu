@@ -41,7 +41,7 @@ final class Build247FeatureTests: XCTestCase {
         XCTAssertTrue(mine.contains("_installing"), "须有安装中态")
         XCTAssertTrue(mine.contains("_mirrorIndex.clamp"), "须按选中镜像取直链")
         XCTAssertTrue(mine.contains("Browser.open(url)"), "失败须回退浏览器直链")
-        XCTAssertTrue(mine.contains("Share.share(candidates[idx])"), "保留复制直链兜底")
+        XCTAssertTrue(mine.contains("Clipboard.setData(ClipboardData(text: candidates[idx]))"), "保留复制直链兜底")
         // Channel 代码保留供存量
         XCTAssertTrue(try Self.source("../../android_app/android/app/src/main/kotlin/dev/pages/tingyou/MainActivity.kt")
             .contains("\"tingyou/apk_installer\""), "原生 Channel 保留供存量")

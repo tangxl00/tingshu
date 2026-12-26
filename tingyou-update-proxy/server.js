@@ -45,6 +45,12 @@ exports.createProxyServer = function createProxyServer({
     const url = (req.url || '').split('?')[0];
     const isStats = url === '/stats' || url === '/stats/';
     const isUsage = url === '/usage' || url === '/usage/';
+    const isPrivateUsage = url === '/v2/usage' || url === '/v2/usage/';
+    // New clients use distinct headers so a legacy deployment cannot store
+    // their identifiers in the public statistics branch. Keep each pair intact.
+    const privateHeadersOnly = isPrivateUsage || 'x-private-device-id' in req.headers;
+    const deviceId = req.headers[privateHeadersOnly ? 'x-private-device-id' : 'x-device-id'] || '';
+    const deviceAlias = req.headers[privateHeadersOnly ? 'x-private-device-alias' : 'x-device-alias'] || '';
 
     if (req.method === 'GET' && (isStats || isUsage)) {
       return readDashboard(req, res, url, main, verify);
@@ -66,8 +72,6 @@ exports.createProxyServer = function createProxyServer({
     if (req.method === 'GET' && (url === '/latest' || url === '/' || url === '/ytysxs-index' || url === '/ytysxs-index/')) {
       try {
         // v2.4.4：透传匿名设备标识给 index.main，仅 /latest 会用于去重统计。
-        const deviceId = req.headers['x-device-id'] || '';
-        const deviceAlias = req.headers['x-device-alias'] || '';
         const resp = await main(url.startsWith('/ytysxs-index') ? { path: url } : { path: url, deviceId, deviceAlias });
         return send(res, resp);
       } catch (e) {
@@ -80,19 +84,19 @@ exports.createProxyServer = function createProxyServer({
     }
 
     // v2.4.6：匿名使用统计上报（POST /usage），透传设备头与 UA。
-    if (req.method === 'POST' && (url === '/usage' || url === '/usage/')) {
+    if (req.method === 'POST' && (isUsage || isPrivateUsage)) {
       const chunks = [];
       req.on('data', (c) => chunks.push(c));
       req.on('end', async () => {
         try {
           const raw = Buffer.concat(chunks).toString('utf8');
           const resp = await main({
-            path: url,
+            path: '/usage',
             httpMethod: 'POST',
             body: raw,
             headers: {
-              'X-Device-Id': req.headers['x-device-id'] || '',
-              'X-Device-Alias': req.headers['x-device-alias'] || '',
+              'X-Device-Id': deviceId,
+              'X-Device-Alias': deviceAlias,
               'User-Agent': req.headers['user-agent'] || '',
             },
           });
