@@ -1,4 +1,4 @@
-/// iOS ImportOrganizer 对等实现：自然排序、书名推断、章节标题清洗、https 门禁。
+// iOS ImportOrganizer 对等实现：自然排序、书名推断、章节标题清洗、https 门禁。
 
 int naturalCompare(String a, String b) {
   final ai = a.codeUnits;

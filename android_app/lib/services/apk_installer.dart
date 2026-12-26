@@ -71,7 +71,7 @@ class ApkInstaller {
       'install',
       <String, dynamic>{
         'path': path,
-        if (expectedVersion != null) 'expectedVersion': expectedVersion,
+        'expectedVersion': ?expectedVersion,
       },
     );
     return ApkInstallResult(

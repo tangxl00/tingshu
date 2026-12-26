@@ -1,5 +1,4 @@
 /// 音源注册表：与 iOS SourceRegistry / DiscoverCatalog / BiliCategories 对齐。
-
 class SourceRegistry {
   static const String tingyou = 'tingyou';
   static const String bili = 'bili';
@@ -294,7 +293,7 @@ class DiscoverCatalog {
     }
   }
 
-  /// 解析听友FM 分类 id：c<cat>[t<type>] → (catId, typeId)。榜单 section 返回 null。
+  /// 解析听友FM 分类 id：`c<cat>[t<type>]` → (catId, typeId)。榜单 section 返回 null。
   static ({int cat, int? type})? parseTingyouCategory(String id) {
     if (!id.startsWith('c') || id.length <= 1) return null;
     final rest = id.substring(1);

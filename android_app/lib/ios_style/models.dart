@@ -1,8 +1,8 @@
-/// iOS 版 tingshu 同构数据模型。
-///
-/// 与 iOS Album / Chapter / FavoriteModel / HistoryModel / ImportedBookModel
-/// 保持一一对应：albumId 为数值，跨源稳定键为 (source, albumId)，
-/// detailPath 保存 bvid / 易听书书 id / 导入书 id 等源内路径。
+// iOS 版 tingshu 同构数据模型。
+//
+// 与 iOS Album / Chapter / FavoriteModel / HistoryModel / ImportedBookModel
+// 保持一一对应：albumId 为数值，跨源稳定键为 (source, albumId)，
+// detailPath 保存 bvid / 易听书书 id / 导入书 id 等源内路径。
 
 class AppAlbum {
   final int albumId;

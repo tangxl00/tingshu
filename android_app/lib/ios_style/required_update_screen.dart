@@ -100,8 +100,11 @@ class _RequiredUpdateScreenState extends State<RequiredUpdateScreen>
         url: DownloadMirrors.primary(url)!,
         fileName: 'tingyou-required-${widget.update.version}.apk',
       );
-      if (!mounted || widget.update.apkUrl != url ||
-          widget.policy.requiredUpdate.value?.apkUrl != url) return;
+      if (!mounted ||
+          widget.update.apkUrl != url ||
+          widget.policy.requiredUpdate.value?.apkUrl != url) {
+        return;
+      }
       if (download.size != widget.update.apkSize) {
         _status('安装包不完整，请尝试备用下载。');
         return;
