@@ -23,6 +23,8 @@ import re
 import sys
 from pathlib import Path
 
+UI_TEST_DIR = Path(__file__).resolve().parents[1] / "ios/tingshu/tingshuUITests"
+
 # 新版并行模拟器日志省略 target，例如 Test case 'Foo.testBar()' failed on ...
 PARALLEL_CASE = re.compile(
     r"Test case '(?:([A-Za-z0-9_]+)\.)?([A-Za-z0-9_]+)\.(test[A-Za-z0-9_]+)\(\)' (passed|failed|skipped)\b"
@@ -32,11 +34,9 @@ PARALLEL_CASE = re.compile(
 def normalize_cases(text: str) -> str:
     def expand(match):
         target, cls, method, status = match.groups()
-        # AlbumChapterUITests 等虽以 UITests 结尾，仍属于单测 target。
-        if not target:
-            ui_dir = Path(__file__).resolve().parents[1] / "ios/tingshu/tingshuUITests"
-            target = "tingshuUITests" if (ui_dir / f"{cls}.swift").is_file() else "tingshuTests"
-        return f"Test Case '-[{target}.{cls} {method}]' {status}"
+        # 保留缺失的模块名，避免推断值覆盖日志中同一类的显式 target。
+        prefix = f"{target}." if target else ""
+        return f"Test Case '-[{prefix}{cls} {method}]' {status}"
 
     return PARALLEL_CASE.sub(expand, text)
 
@@ -85,11 +85,9 @@ def extract(log_text: str) -> list[str]:
     for cls, method, target in failed:
         tgt = target or class_to_target.get(cls)
         if not tgt:
-            # 日志无模块前缀（旧 Xcode）：只能给类名，交给 xcodebuild 在 scheme 内匹配。
-            ident = f"{cls}/{method}"
-        else:
-            ident = f"{tgt}/{cls}/{method}"
-        out.append(f"-only-testing:{ident}")
+            # AlbumChapterUITests 虽以 UITests 结尾，仍属于单测 target。
+            tgt = "tingshuUITests" if (UI_TEST_DIR / f"{cls}.swift").is_file() else "tingshuTests"
+        out.append(f"-only-testing:{tgt}/{cls}/{method}")
     return out
 
 
