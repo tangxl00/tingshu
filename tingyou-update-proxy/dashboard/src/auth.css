@@ -1,0 +1,44 @@
+[hidden] { display: none !important; }
+:root { color-scheme: light; --hint:#535e73; --edge:#aab3c2; --alert:#b42318; }
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme:dark; --hint:#bac2d4; --edge:#676e80; --alert:#ff9f97; }
+  .btn-ghost { color:#96b9ff; }
+}
+#login {
+  min-height:100vh; min-height:100svh; display:grid; place-items:center; padding:24px 16px;
+  font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+}
+.panel { width:min(100%,400px); padding:32px; background:var(--card); border:1px solid var(--line); border-radius:16px; }
+.brand { display:flex; align-items:center; gap:12px; font-size:16px; font-weight:650; margin-bottom:32px; }
+.brand svg { width:36px; }
+.panel h1 { font-size:24px; }
+.lead { color:var(--hint); margin:8px 0 24px; }
+.panel label { display:block; font-weight:600; margin:16px 0 8px; }
+.panel input {
+  font:inherit; font-size:16px; color:inherit; background:var(--card); width:100%;
+  height:48px; border-radius:8px; border:1px solid var(--edge); padding:0 12px; caret-color:var(--accent);
+}
+.panel input::placeholder { color:var(--hint); font-size:14px; }
+:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+.secret { position:relative; }
+#password { padding-right:48px; }
+#reveal { position:absolute; right:4px; top:4px; width:40px; height:40px; background:transparent; color:var(--hint); padding:10px; }
+#reveal:hover { background:var(--track); }
+#reveal[aria-pressed="false"] #slash { display:none; }
+#submit { margin-top:24px; width:100%; height:48px; font-weight:600; font-size:16px; }
+button:disabled { opacity:.65; cursor:wait; }
+.btn-primary:not(:disabled):hover { background:#315abc; }
+.btn-ghost:hover { text-decoration:underline; text-underline-offset:4px; }
+#message { margin:16px 0 0; color:var(--hint); font-size:14px; }
+#message:empty { display:none; }
+#message.error-text { color:var(--alert); }
+#retry { margin-top:16px; }
+#dashboard .sub { color:var(--hint); }
+@media (max-width:640px) {
+  .panel { padding:24px; }
+  .head-actions button { padding:12px 8px; }
+  .wrap { padding-inline:12px; }
+  .card, .kpi, .grid, .legend { min-width:0; overflow-wrap:anywhere; }
+  .card-head { flex-wrap:wrap; }
+  .row-label, .legend-name { overflow-wrap:anywhere; }
+}

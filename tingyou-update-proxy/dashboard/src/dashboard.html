@@ -1,0 +1,41 @@
+<header class="top">
+  <div class="container toolbar">
+    <div class="logotype"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="currentColor"/><path d="M7 14v4m4.5-8v12M16 6v20m4.5-16v12M25 14v4" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>听书</div>
+    <nav aria-label="统计视图">
+      <button data-tab="summary" aria-pressed="true">数据概览</button>
+      <button data-tab="versions" aria-pressed="false">版本分析</button>
+      <button data-tab="errors" aria-pressed="false">运行诊断</button>
+    </nav>
+    <button id="instructions">数据说明</button>
+    <button id="importBtn">导入</button>
+    <button id="signOut">退出登录</button>
+  </div>
+</header>
+<div class="container content">
+  <div class="summary-heading">
+    <h1 id="heading">设备概览</h1>
+    <span id="timestamp"></span>
+    <button class="btn-primary" id="fetchBtn">刷新数据</button>
+  </div>
+  <div role="status" id="status" aria-live="polite"></div>
+  <div id="results"></div>
+</div>
+<dialog id="explain" aria-labelledby="explainTitle">
+  <h2 id="explainTitle">数据说明</h2>
+  <p>按北京时间划分自然日。一台设备当天多次访问更新服务只计一次活跃，第一次记录到的设备计为新增。近 7 天活跃按设备跨天去重，包含今天。</p>
+  <p>设备数无法直接换算成听众人数。重装、换签或重置系统可能重复计数。离线收听和仅安装未启动的设备可能没有记录。</p>
+  <p>音源播放、播放失败和网络故障按近 7 天收到的上报次数计算。播放上报含恢复播放，实际播放成功次数可能不同。版本分布按累计上报次数计算。暂无数据的指标用「—」表示。</p>
+  <form method="dialog"><button class="btn-primary">知道了</button></form>
+</dialog>
+<dialog id="importDialog" aria-labelledby="importTitle">
+  <h2 id="importTitle">查看离线数据</h2>
+  <p>粘贴后台导出的 JSON，仅在本页查看。点击刷新即可返回实时数据。</p>
+  <form id="importForm">
+    <textarea id="jsonInput" aria-label="统计数据 JSON" spellcheck="false" required maxlength="2000000"></textarea>
+    <p role="alert" id="importError"></p>
+    <div class="dialog-actions">
+      <button type="button" id="cancel">取消</button>
+      <button class="btn-primary">查看数据</button>
+    </div>
+  </form>
+</dialog>

@@ -1,0 +1,110 @@
+:root {
+  --bg:#f3f6fa; --card:#fff; --text:#162d46; --secondary:#52667c; --accent:#235ac6;
+  --teal:#08796d; --line:#dee6ef; --track:#edf2f8; --soft:#759ae4;
+  --flag:#a35316; --warning:#fff3e5; --success:#e3f5f0;
+}
+@media (prefers-color-scheme:dark) {
+  :root {
+    --bg:#101922; --card:#182532; --text:#eef4fe; --secondary:#b4c2d5; --accent:#8cafff;
+    --teal:#56d2be; --line:#354557; --track:#293c53; --soft:#6384c8;
+    --flag:#ffcb8b; --warning:#412e21; --success:#133d3a;
+  }
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; font-variant-numeric:tabular-nums }
+button { font:inherit; background:none; border:0; cursor:pointer; color:inherit; padding:8px 12px; min-height:40px; border-radius:9px }
+button:hover { color:var(--accent) }
+.btn-primary { color:white; background:#235ac6; font-weight:600; padding-inline:16px }
+.btn-primary:hover { color:white }
+.btn-ghost, .cardtitle button { color:var(--accent) }
+h1,h2,h3,p { margin:0 }
+h1 { font-size:25px }
+h2 { font-size:17px }
+h3 { font-size:14px; color:var(--secondary); font-weight:600 }
+small, footer, #timestamp, .box p { color:var(--secondary); font-size:13px }
+#dashboard { min-height:100vh }
+.container { max-width:1184px; margin:auto; padding-inline:32px }
+.top { background:var(--card); border-bottom:1px solid var(--line) }
+.toolbar, nav, .summary-heading, .logotype, .cardtitle, .event, .legend { display:flex; align-items:center }
+.toolbar { min-height:64px; gap:4px }
+.logotype { font-weight:700; font-size:20px; gap:10px; border-right:1px solid var(--line); padding-right:28px; margin-right:16px }
+.logotype svg { color:#235ac6 }
+nav { margin-right:auto; gap:12px }
+nav button { border-radius:0; border-bottom:3px solid transparent; height:64px; padding:3px 8px 0; font-size:15px; color:var(--secondary) }
+nav button[aria-pressed=true] { color:var(--accent); border-bottom-color:currentColor; font-weight:650 }
+.summary-heading { gap:20px; padding:24px 0 }
+#timestamp { flex:1 }
+#status:not(:empty) { margin-bottom:16px; color:var(--flag) }
+.box, dialog { border:1px solid var(--line); border-radius:14px; background:var(--card); padding:16px 24px; min-width:0 }
+.numbers { display:grid; padding:20px 0; grid-template-columns:repeat(4,1fr); margin-bottom:20px }
+.numbers > div { padding-inline:24px; min-width:0; overflow-wrap:anywhere }
+.numbers > div + div { border-left:1px solid var(--line) }
+.numbers strong { font-size:38px; display:block; line-height:1.38 }
+.numbers div:first-child strong { color:var(--accent) }
+.grid { display:grid; grid-template-columns:1.67fr 1fr; gap:20px }
+.grid.equal { grid-template-columns:1fr 1fr; align-items:start }
+.cardtitle { justify-content:space-between; min-height:36px; margin-bottom:4px }
+.cardtitle button { padding:5px 0 }
+.box p { margin:6px 0 12px }
+.box > small { display:block; margin-top:12px }
+.empty { padding:30px 0; text-align:center }
+.barrow { display:grid; grid-template-columns:minmax(72px,1fr) 1.6fr auto 50px; gap:10px; align-items:center; min-height:39px; overflow-wrap:anywhere }
+.barrow b { min-width:30px; text-align:right }
+.barrow small { text-align:right }
+.rail,.rail i { display:block; background:var(--track); height:10px; border-radius:4px }
+.rail i { background:var(--soft) }
+.barrow:not(.barrow ~ .barrow) i { background:var(--accent) }
+.legend { gap:22px; margin:4px 0 12px; font-size:13px; color:var(--secondary) }
+.legend span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; background:var(--accent) }
+.legend span+span::before { background:var(--teal) }
+.plot { position:relative; display:flex; height:168px; background:linear-gradient(to top,var(--line) 1px,transparent 1px) bottom/100% 25%; margin:0 0 40px }
+.column { display:flex; flex:1; flex-direction:column; justify-content:end; align-items:center; min-width:0 }
+.column b { margin-bottom:5px }
+.column small { position:absolute; bottom:-26px; font-size:12px }
+.column:last-child small { color:var(--accent); font-weight:600 }
+.stack { width:min(52%,38px); background:var(--teal); border-radius:4px 4px 0 0; display:flex; align-items:end; overflow:hidden }
+.stack i { width:100%; background:var(--accent) }
+.tip { display:none; position:absolute; inset:0 0 auto; text-align:center; border-radius:6px; padding:6px; z-index:2; background:var(--text); color:var(--card); pointer-events:none }
+.column:is(:focus,:hover) .tip { display:block }
+.event { min-height:44px; flex-wrap:wrap; gap:8px 16px; padding:8px 0; border-top:1px solid var(--line) }
+.event > :last-child { margin-left:auto }
+.event small { flex:1; min-width:155px }
+.event b:last-child, em { border-radius:20px; padding:3px 11px; font-weight:600; font-size:12px; font-style:normal; color:var(--flag); background:var(--warning) }
+em { color:var(--teal); background:var(--success) }
+footer { padding:20px 0 36px }
+dialog { color:var(--text); width:min(480px,92%); padding:24px; margin:auto }
+dialog::backdrop { background:#07183070 }
+dialog p { margin-block:14px }
+dialog textarea { resize:vertical; width:100%; height:190px; font:inherit; border:1px solid var(--line); border-radius:8px; padding:10px }
+#importError { color:var(--alert) }
+dialog form,.dialog-actions { text-align:right }
+@media (max-width:920px) {
+  .container { padding-inline:16px }
+  nav { gap:4px }
+  .logotype { padding-right:12px; margin-right:4px }
+  .grid { grid-template-columns:1.3fr 1fr }
+  .box:not(.numbers) { padding:14px 16px }
+  .numbers > div { padding-inline:16px }
+}
+@media (max-width:760px) {
+  .toolbar { flex-wrap:wrap; padding-top:10px; gap:0; justify-content:space-between }
+  .toolbar > button { font-size:13px; padding-inline:6px }
+  .logotype { margin-right:auto; border:0; padding:0; font-size:18px; gap:6px }
+  nav { order:5; width:100%; justify-content:space-between }
+  nav button { height:48px; font-size:14px }
+  .summary-heading { display:grid; grid-template-columns:1fr auto; gap:5px; padding:16px 0 }
+  h1 { font-size:21px }
+  #timestamp { grid-column:1; font-size:12px }
+  #fetchBtn { grid-column:2; grid-row:1 / span 2; padding:8px 12px }
+  .numbers { grid-template-columns:1fr 1fr; padding:0; margin-bottom:16px }
+  .numbers > div { padding:14px }
+  .numbers > div:nth-child(3) { border-left:none }
+  .numbers > div:nth-child(n+3) { border-top:1px solid var(--line) }
+  .numbers strong { font-size:32px }
+  .grid,.grid.equal { grid-template-columns:1fr; gap:16px }
+  .event small { order:3; flex-basis:100% }
+  .event small:empty { display:none }
+  .barrow { gap:7px; min-height:36px }
+  .column small { font-size:clamp(10px,3vw,12px) }
+  small,footer { font-size:12px }
+}
