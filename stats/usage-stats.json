@@ -148,12 +148,12 @@
         "tingyou": 3
       },
       "playFailures": {},
-      "networkFailures": 4,
+      "networkFailures": 7,
       "networkFailureSources": {
-        "github": 4
+        "github": 7
       },
       "networkFailureReasons": {
-        "http_403": 4
+        "http_403": 7
       },
       "devices": [
         "285379677f34fd8b",
@@ -183,8 +183,8 @@
     "2.6.3": 5,
     "2.7.0": 5,
     "2.7.1": 3,
-    "2.7.2": 8
+    "2.7.2": 9
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-26T03:01:03.744Z"
+  "updatedAt": "2026-12-26T03:28:52.200Z"
 }
