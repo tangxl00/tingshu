@@ -1,6 +1,4 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:media_kit/media_kit.dart';
 import 'package:provider/provider.dart';
 import 'models.dart';
 import 'storage.dart';
@@ -165,63 +163,4 @@ Future<void> switchEdition(
   } catch (_) {
     if (context.mounted) notice(context, '此音源暂不可用，请换一个版本');
   }
-}
-
-class SampleButton extends StatelessWidget {
-  const SampleButton(this.book, {super.key});
-  final AppAlbum book;
-  @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: '试听 30 秒',
-    icon: const Icon(Icons.headphones_outlined),
-    onPressed: () async {
-      final router = context.read<SourceRouter>(),
-          pm = context.read<PlaybackManager>();
-      final player = Player();
-      Timer? timer;
-      bool closed = false;
-      final status = ValueNotifier('正在加载试听…');
-      Future<void> load() async {
-        try {
-          await pm.pause();
-          final chapters = await router.chapters(book);
-          if (closed) return;
-          final first = chapters.firstWhere((c) => !c.paid);
-          final audio = await router.playUrl(book, first);
-          if (closed) return;
-          await player.open(Media(audio.url, httpHeaders: audio.headers));
-          if (closed) return;
-          status.value = '试听中 · ${first.title}';
-          timer = Timer(const Duration(seconds: 30), () {
-            player.pause();
-            status.value = '试听结束';
-          });
-        } catch (_) {
-          if (!closed) status.value = '暂时无法试听';
-        }
-      }
-
-      unawaited(load());
-      await showDialog<void>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: Text(book.title),
-          content: ValueListenableBuilder<String>(
-            valueListenable: status,
-            builder: (_, s, child) => Text(s),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(c),
-              child: const Text('结束试听'),
-            ),
-          ],
-        ),
-      );
-      closed = true;
-      timer?.cancel();
-      await player.dispose();
-      status.dispose();
-    },
-  );
 }

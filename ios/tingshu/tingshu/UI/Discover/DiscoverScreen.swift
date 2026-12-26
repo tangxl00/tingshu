@@ -32,71 +32,13 @@ struct DiscoverScreen: View {
     @FocusState private var searchFieldFocused: Bool
     @State private var keyword = ""
     @State private var searchMode = false
-    @State private var sample: Album?
     @Query private var favorites: [FavoriteModel]
     @Query private var listened: [HistoryModel]
-    private func editionTile(_ album: Album) -> some View {
-        VStack(spacing: 2) {
-            NavigationLink { AlbumScreen(album: album) } label: {
-                BookTile(book: album, showSource: true)
-                    .overlay(alignment: .topTrailing) {
-                        VStack(spacing: 2) {
-                            if favorites.contains(where: { $0.src == album.source && $0.albumId == album.albumId }) { Text("已收藏") }
-                            if listened.contains(where: { $0.src == album.source && $0.albumId == album.albumId }) { Text("听过") }
-                        }.font(.caption2).foregroundStyle(.white).background(.black.opacity(0.66))
-                    }
-            }
-            Button { sample = album } label: {
-                Label("试听 30 秒", systemImage: "headphones").font(.caption2)
-                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-            }.foregroundStyle(Color.accentColor)
-        }
-    }
-
     @State private var searchRevision = UUID()
-    @State private var sourceChoice = ""
-    @State private var tellerChoice = ""
-    @State private var order = "相关度"
-    @State private var finishedOnly = false
-    private var editions: [EditionGroup] {
-        let books = searchResults.filter { b in
-            (sourceChoice.isEmpty || b.source == sourceChoice) &&
-            (tellerChoice.isEmpty || b.teller == tellerChoice) &&
-            (!finishedOnly || b.status == 0)
-        }
-        func rank(_ b: Album) -> Int64 {
-            switch order {
-            case "热度": return b.playCount ?? 0
-            case "更新时间": return b.updatedAt ?? 0
-            case "集数": return Int64(b.chapterCount ?? 0)
-            default: return b.title == keyword ? 2 : b.title.contains(keyword) ? 1 : 0
-            }
-        }
-        return EditionGroup.make(books.sorted { rank($0) > rank($1) })
-    }
-    private var filters: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack {
-                Menu(sourceChoice.isEmpty ? "全部音源" : SourceRegistry.displayName(src: sourceChoice)) {
-                    Button("全部音源") { sourceChoice = "" }
-                    ForEach(Array(Set(searchResults.map(\.source))).sorted(),id: \.self) { src in
-                        Button(SourceRegistry.displayName(src: src)) { sourceChoice = src }
-                    }
-                }
-                Menu(tellerChoice.isEmpty ? "全部主播" : tellerChoice) {
-                    Button("全部主播") { tellerChoice = "" }
-                    ForEach(Array(Set(searchResults.compactMap(\.teller))).sorted(),id: \.self) { t in
-                        Button(t) { tellerChoice = t }
-                    }
-                }
-                Menu(order) {
-                    ForEach(["相关度","热度","集数","更新时间"],id: \.self) { s in Button(s) { order = s } }
-                }
-                Button(finishedOnly ? "✓ 仅完结" : "仅完结") { finishedOnly.toggle() }
-            }.buttonStyle(.bordered)
-        }
-    }
     @State private var submitted = ""
+    @State private var lastOpenedGroup: String?
+    @State private var lastOpenedEdition: String?
+    @State private var openedOrder: [String: Int] = [:]
     private func retrySources() {
         guard let container = appContainer, !isSearching else { return }
         let revision = searchRevision
@@ -117,8 +59,6 @@ struct DiscoverScreen: View {
     @State private var searchError: String?
     /// build 21 · 反馈 5（Bug C）：逐源容错搜索——失败源收集并如实提示，不拖垮整体
     @State private var failedSources: [String] = []
-    @State private var searchHasMore = false
-    @State private var searchPage = 1
     /// v2.5.0 · 发现页四色胶囊：音源蓝，分段依次为青/紫/橙（超出循环）。
     private static let capsuleColors: [Color] = [.teal, .purple, .orange, .blue]
     private func capsuleColor(at index: Int) -> Color {
@@ -202,12 +142,16 @@ struct DiscoverScreen: View {
                     DiscoverSearchField(
                         keyword: $keyword,
                         focused: $searchFieldFocused,
-                        onSubmit: { performSearch(initial: true) }
+                        onSubmit: { performSearch() }
                     )
                     if !keyword.isEmpty {
                         Button(action: {
                             searchRevision = UUID()
                             keyword = ""
+                            submitted = ""
+                            lastOpenedGroup = nil
+                            lastOpenedEdition = nil
+                            openedOrder = [:]
                             searchMode = false
                             searchResults = []
                         }) {
@@ -254,11 +198,22 @@ struct DiscoverScreen: View {
                     libraryContent
                 }
             }
-            .sheet(item: $sample) { album in
-                AuditionView(book: album).presentationDetents([.medium])
+            .navigationDestination(for: EditionGroup.self) { group in
+                Group {
+                    if group.books.count > 1 {
+                        editionList(group.books)
+                    } else {
+                        AlbumScreen(album: group.first)
+                    }
+                }
+                .onAppear {
+                    // 原始搜索列表保留在导航栈中。后到的书追加到列表末尾。
+                    lastOpenedGroup = group.id
+                    let visible = EditionGroup.results(searchResults, matching: submitted, preserving: openedOrder)
+                    openedOrder = Dictionary(uniqueKeysWithValues: visible.enumerated().map { ($0.element.id, $0.offset) })
+                }
             }
-            .navigationTitle("发现")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 history = historyStore.all
                 // v1.4.1：音源管理开关可能已变化——当前浏览源被关闭时回落主源
@@ -342,7 +297,7 @@ struct DiscoverScreen: View {
                     HStack(spacing: 4) {
                         Button {
                             keyword = kw
-                            performSearch(initial: true)
+                            performSearch()
                         } label: {
                             Text(kw)
                                 .foregroundStyle(.primary)
@@ -424,6 +379,21 @@ struct DiscoverScreen: View {
     }
 
     @ViewBuilder
+    private var failedSourceFooter: some View {
+        if isSearching {
+            ProgressView().frame(maxWidth: .infinity)
+        } else if !failedSources.isEmpty {
+            HStack {
+                Text("\(failedSources.joined(separator: "、"))暂不可用")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Spacer()
+                Button("重试失败音源") { retrySources() }.buttonStyle(.borderless)
+            }
+            .frame(minHeight: 44)
+        }
+    }
+
+    @ViewBuilder
     private var searchResultsContent: some View {
         if isSearching && searchResults.isEmpty {
             Spacer()
@@ -432,67 +402,66 @@ struct DiscoverScreen: View {
         } else if let error = searchError, searchResults.isEmpty {
             Spacer()
             VStack(spacing: 12) {
-                Text(error)
-                    .foregroundStyle(.secondary)
-                Button("重试") { performSearch(initial: true) }
+                Text("暂时无法搜索").font(.headline)
+                Text(error).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Button("重新搜索") { performSearch() }.buttonStyle(.bordered)
             }
+            .padding(.horizontal)
             Spacer()
         } else if searchResults.isEmpty {
             Spacer()
-            VStack(spacing: 12) {
-                Text("没有找到「\(keyword)」相关的有声书")
-                    .foregroundStyle(.secondary)
-                // build 21 · 反馈 5（Bug C）：部分源搜索失败时如实列出，而非静默空结果
-                if !failedSources.isEmpty {
-                    Button("仅重试失败音源") { retrySources() }.disabled(isSearching)
-                    Text("以下音源本次搜索不可用：\(failedSources.joined(separator: "、"))")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-            }
+            Text("没有找到「\(submitted)」相关的有声书").foregroundStyle(.secondary)
             Spacer()
+            failedSourceFooter.padding(.horizontal).padding(.bottom, 72)
         } else {
-            ScrollView {
-                if !failedSources.isEmpty {
-                    Text("以下音源本次搜索不可用：\(failedSources.joined(separator: "、"))")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-                // build 42 · 任务一：行 identifier 供 DiscoverNavigationUITests
-                // 真实点击复现「点书不导航」（键盘弹起 / 冷启动两场景）。
-                filters
-                if !failedSources.isEmpty { Button("仅重试失败音源") { retrySources() }.disabled(isSearching) }
-                if editions.isEmpty { Text("请调整筛选条件") }
-                BookGrid {
-                    ForEach(Array(editions.enumerated()), id: \.element.id) { idx, group in
-                        if group.books.count > 1 {
-                            NavigationLink {
-                                ScrollView {
-                                    BookGrid {
-                                        ForEach(group.books, id: \.listeningKey) { book in editionTile(book) }
-                                    }.padding().padding(.bottom, 80)
-                                }.navigationTitle("选择版本")
-                            } label: {
-                                VStack {
-                                    BookTile(book: group.first)
-                                    Text("\(group.books.count) 个版本 ›").font(.caption.bold())
-                                        .foregroundStyle(Color.accentColor).frame(minHeight: 44)
-                                }
-                            }.accessibilityIdentifier("discover_search_row_\(idx)")
-                        } else {
-                            editionTile(group.first).accessibilityIdentifier("discover_search_row_\(idx)")
-                        }
+            let groups = EditionGroup.results(searchResults, matching: submitted, preserving: openedOrder)
+            List {
+                ForEach(Array(groups.enumerated()), id: \.element.id) { idx, group in
+                    NavigationLink(value: group) {
+                        resultLabel(group.first, versions: group.books.count)
                     }
-                }.padding(.horizontal).padding(.bottom, 72)
-                if searchHasMore {
-                    ProgressView()
-                        .onAppear { performSearch(initial: false) }
+                    .accessibilityIdentifier("discover_search_row_\(idx)")
+                    .listRowBackground(selectionBackground(lastOpenedGroup == group.id))
                 }
+                failedSourceFooter
             }
+            .id(searchRevision)
+            .listStyle(.plain)
+            .contentMargins(.bottom, 72, for: .scrollContent)
             .scrollDismissesKeyboard(.immediately)
-            // build 41：List 本体不挂手势——收焦统一由内容区外层容器级
-            // simultaneousGesture 处理（resignFirstResponder 零重渲染）。
         }
+    }
+
+    private func selectionBackground(_ selected: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 12)
+            .fill(selected ? Color.accentColor.opacity(0.09) : Color.clear)
+            .padding(.horizontal, 8)
+    }
+
+    private func editionList(_ books: [Album]) -> some View {
+        List(books, id: \.listeningKey) { book in
+            NavigationLink {
+                AlbumScreen(album: book)
+                    .onAppear { lastOpenedEdition = book.listeningKey }
+            } label: {
+                resultLabel(book)
+            }
+            .accessibilityIdentifier("discover_edition_\(book.listeningKey)")
+            .listRowBackground(selectionBackground(lastOpenedEdition == book.listeningKey))
+        }
+        .listStyle(.plain)
+        .contentMargins(.bottom, 72, for: .scrollContent)
+        .navigationTitle("选择版本")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func resultLabel(_ book: Album, versions: Int = 1) -> some View {
+        DiscoverResultLabel(
+            book: book,
+            versions: versions,
+            favorite: favorites.contains { $0.src == book.source && $0.albumId == book.albumId },
+            listened: listened.contains { $0.src == book.source && $0.albumId == book.albumId }
+        )
     }
 
     @ViewBuilder
@@ -729,29 +698,22 @@ struct DiscoverScreen: View {
     /// 全局收焦走 GlobalKeyboardDismiss（window 级 endEditing）。
 
     /// build 22 · 对齐安卓：聚合搜索读 SourceEnabledStore 启用集（与搜索页同一套 AggregateSearcher）。
-    private func performSearch(initial: Bool) {
+    private func performSearch() {
         let kw = keyword.trimmingCharacters(in: .whitespaces)
         guard !kw.isEmpty else { return }
         guard let container = appContainer else { return }
 
-        if initial {
-            submitted = kw
-            sourceChoice = ""
-            tellerChoice = ""
-            order = "相关度"
-            finishedOnly = false
-            searchMode = true
-            isSearching = true
-            searchError = nil
-            failedSources = []
-            searchPage = 1
-            searchResults = []
-            // build 27：提交搜索时即记录（非空关键词即记，不依赖结果成败）——
-            // 被反爬拦截或全源失败的搜索词同样落库（原「至少一源有结果才记」
-            // 会丢失被拦截场景的词，用户复搜无记忆）。
-            historyStore.add(kw)
-            history = historyStore.all
-        } else if !searchHasMore { return }
+        submitted = kw
+        lastOpenedGroup = nil
+        lastOpenedEdition = nil
+        openedOrder = [:]
+        searchMode = true
+        isSearching = true
+        searchError = nil
+        failedSources = []
+        searchResults = []
+        historyStore.add(kw)
+        history = historyStore.all
 
         let revision = UUID()
         searchRevision = revision
@@ -765,9 +727,8 @@ struct DiscoverScreen: View {
             if searcher.enabledSources.isEmpty {
                 searchResults = []
                 failedSources = []
-                searchHasMore = false
                 isSearching = false
-                searchError = "没有可用的搜索源，请前往「我的→音源」启用至少一个"
+                searchError = "请先在「我的 → 音源管理」启用音源"
                 return
             }
             // build 51 · P1-1（质检必修）：增量回填——先到的源先上屏
@@ -779,10 +740,9 @@ struct DiscoverScreen: View {
             guard revision == searchRevision else { return }
             searchResults = outcome.albums
             failedSources = outcome.failedSourceNames
-            searchHasMore = false // 多源聚合首页后不再翻页（与旧行为一致）
             isSearching = false
             if outcome.allFailed {
-                searchError = "搜索失败：所有启用音源均不可用，请稍后重试"
+                searchError = "所有已启用的音源均不可用"
             }
         }
     }
@@ -832,10 +792,24 @@ struct DiscoverScreen: View {
     }
 }
 
-struct EditionGroup: Identifiable {
+struct EditionGroup: Identifiable, Hashable {
     let id: String
     let first: Album
     var books: [Album]
+
+    static func results(_ albums: [Album], matching keyword: String,
+                        preserving order: [String: Int] = [:]) -> [EditionGroup] {
+        func score(_ book: Album) -> Int {
+            if book.title == keyword { return 4 }
+            if book.title.contains(keyword) { return 3 }
+            if book.author == keyword { return 2 }
+            if book.teller == keyword { return 1 }
+            return 0
+        }
+        let ranked = make(albums.sorted { score($0) > score($1) })
+        guard !order.isEmpty else { return ranked }
+        return ranked.sorted { (order[$0.id] ?? Int.max) < (order[$1.id] ?? Int.max) }
+    }
 
     static func make(_ albums: [Album]) -> [EditionGroup] {
         var result: [EditionGroup] = []
@@ -856,6 +830,81 @@ struct EditionGroup: Identifiable {
         return result
     }
 }
+
+private struct DiscoverResultLabel: View {
+    let book: Album
+    let versions: Int
+    let favorite: Bool
+    let listened: Bool
+
+    private var narrator: String? {
+        [book.teller, book.author]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
+    }
+
+    private var details: String {
+        var parts = [SourceRegistry.displayName(src: book.source)]
+        if let count = book.chapterCount { parts.append("\(count) 集") }
+        if book.status == 0 { parts.append("已完结") }
+        if book.source == SourceRegistry.YTYSXS, let views = book.playCount, views > 0 {
+            parts.append("\(views) 次浏览")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            CoverImage(url: book.coverUrl, size: 70, source: book.source)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(book.title).font(.body.weight(.semibold)).lineLimit(2)
+                if let narrator {
+                    Text(narrator).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Text(details).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if versions > 1 {
+                badge("\(versions) 个版本", color: .accentColor)
+            } else if favorite || listened {
+                VStack(spacing: 4) {
+                    if favorite { badge("已收藏", color: .secondary) }
+                    if listened { badge("听过", color: .secondary) }
+                }
+            }
+        }
+        .padding(.vertical, 3)
+        .contentShape(Rectangle())
+    }
+
+    private func badge(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 7))
+            .lineLimit(2)
+            .layoutPriority(1)
+    }
+}
+
+#if DEBUG
+#Preview("搜索结果") {
+    List {
+        DiscoverResultLabel(
+            book: FavoriteModel(src: "tingyou", albumId: 1, title: "长安夜行录",
+                                teller: "林间有声", chapterCount: 167).toAlbum(),
+            versions: 1, favorite: true, listened: true
+        )
+        DiscoverResultLabel(
+            book: FavoriteModel(src: "qingting", albumId: 2, title: "长安旧梦",
+                                author: "星河", chapterCount: 96).toAlbum(),
+            versions: 3, favorite: false, listened: false
+        )
+    }
+    .listStyle(.plain)
+}
+#endif
 
 struct AlbumRow: View {
     let album: Album

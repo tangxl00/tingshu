@@ -22,11 +22,11 @@ enum DiscoverCatalog {
     /// 发现页可选音源（含不支持源——UI 如实标注，不硬造数据）
     static let sourceOptions: [(id: String, name: String)] = [
         (SourceRegistry.BILI, "B站"),
-        (SourceRegistry.TINGYOU, "听友FM"),
+        (SourceRegistry.TINGYOU, "听友"),
         (SourceRegistry.YTYSXS, "悦听"),
         // v2.3.9：唔语解析源已从清单移除（代码保留）；听友FM 分离的喜马/蜻蜓接替其位置。
         (SourceRegistry.CHILDREN, "儿童"),
-        (SourceRegistry.QINGTING, "蜻蜓FM"),
+        (SourceRegistry.QINGTING, "蜻蜓"),
     ]
 
     /// 不支持发现页的源（UI 显示提示而非空列表）

@@ -12,15 +12,15 @@ import XCTest
 final class Build77FeatureTests: XCTestCase {
     func testBuildNumber() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>135</string>"), "Info.plist CFBundleVersion 必须为 135")
-        XCTAssertTrue(plist.contains("<string>2.7.2</string>"), "CFBundleShortVersionString 维持 2.7.2")
+        XCTAssertTrue(plist.contains("<string>136</string>"), "Info.plist CFBundleVersion 必须为 136")
+        XCTAssertTrue(plist.contains("<string>2.7.3</string>"), "CFBundleShortVersionString 维持 2.7.3")
     }
 
     func testQingtingSourceRegistered() {
         XCTAssertEqual(SourceRegistry.QINGTING, "qingting")
         XCTAssertEqual(SourceRegistry.WUYU_QINGTING, "wuyu_qingting")
-        XCTAssertEqual(SourceRegistry.displayName(src: "qingting"), "蜻蜓FM")
-        XCTAssertEqual(SourceRegistry.displayName(src: "wuyu_qingting"), "蜻蜓FM")
+        XCTAssertEqual(SourceRegistry.displayName(src: "qingting"), "蜻蜓")
+        XCTAssertEqual(SourceRegistry.displayName(src: "wuyu_qingting"), "蜻蜓")
         XCTAssertTrue(SourceRegistry.isKnown(src: "qingting"))
         XCTAssertTrue(SourceRegistry.isKnown(src: "wuyu_qingting"))
         // v2.2.5：旧 qingting 仅存量书架兼容，面向用户的选择项是 wuyu_qingting。
@@ -32,9 +32,9 @@ final class Build77FeatureTests: XCTestCase {
                        "v2.3.9 唔语蜻蜓源已移除，代码保留")
         XCTAssertFalse(DiscoverCatalog.sourceOptions.map(\.id).contains("wuyu_qingting"))
         XCTAssertFalse(DiscoverCatalog.sourceOptions.map(\.id).contains("tingyou_web"),
-                       "听友FM网站已从发现页下拉移除")
+                       "听友网站已从发现页下拉移除")
         XCTAssertFalse(SourceEnabledStore.searchSources.contains("tingyou_web"),
-                       "听友FM网站已从搜索聚合移除；常量/适配器/路由保留供儿童源与存量书架")
+                       "听友网站已从搜索聚合移除；常量/适配器/路由保留供儿童源与存量书架")
     }
 
     func testQingtingDiscoverCategories() {
@@ -92,7 +92,7 @@ final class Build77FeatureTests: XCTestCase {
 
     func testPaidErrorMessage() {
         let msg = QingtingAdapter.PaidError(title: "测试书").errorDescription ?? ""
-        XCTAssertTrue(msg.contains("蜻蜓FM"))
+        XCTAssertTrue(msg.contains("蜻蜓"))
         XCTAssertTrue(msg.contains("付费"))
         XCTAssertTrue(msg.contains("测试书"))
     }

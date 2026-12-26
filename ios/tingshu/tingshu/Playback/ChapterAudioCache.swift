@@ -5,7 +5,7 @@ import Foundation
 /// 设计要点：
 /// - 只缓存整章音频文件，文件名由占位 URI 稳定派生；
 /// - 使用现有 proxySession 下载，保留 B站 CDN 的 Referer/UA 与证书固定口径；
-/// - 最多保留 10 个文件 / 300MB，按最后修改时间淘汰最旧条目；
+/// - 最多保留 10 个文件 / 300MB，优先保留当前章、接下来要听的章节和本书的新章；
 /// - 下载中写入 .part，完成后原子改名，避免半文件被误命中。
 final class ChapterAudioCache {
     static let shared = ChapterAudioCache()
@@ -17,16 +17,29 @@ final class ChapterAudioCache {
     private let lock = NSLock()
     private var inFlight: [String: Task<URL?, Never>] = [:]
 
+    private var priority = Priority()
+
     private init() {}
+
+    func prioritize(source: String, albumId: Int64, chapters: [Int]) {
+        let next = Priority(source: source, albumId: albumId, chapters: chapters)
+        lock.lock()
+        priority = next
+        lock.unlock()
+    }
 
     /// 文件名净化：占位 URI 含 scheme / 冒号 / 斜杠，直接做文件名不安全。
     static func sanitizedFileName(forKey key: String) -> String {
+        sanitizedStem(key) + ".m4a"
+    }
+
+    private static func sanitizedStem(_ key: String) -> String {
         let replaced = key.replacingOccurrences(
             of: "[^A-Za-z0-9_.-]",
             with: "_",
             options: .regularExpression
         )
-        return String(replaced.prefix(180)) + ".m4a"
+        return String(replaced.prefix(180))
     }
 
     private var rootDirectory: URL {
@@ -62,17 +75,13 @@ final class ChapterAudioCache {
             do {
                 let (data, response) = try await session.data(for: request)
                 guard let http = response as? HTTPURLResponse,
-                      (200..<300).contains(http.statusCode) else {
+                      (200..<300).contains(http.statusCode), !data.isEmpty,
+                      Int64(data.count) <= Self.maxBytes else {
                     try? self.fileManager.removeItem(at: partial)
                     return nil
                 }
                 try data.write(to: partial, options: .atomic)
-                if self.fileManager.fileExists(atPath: dest.path) {
-                    try? self.fileManager.removeItem(at: dest)
-                }
-                try self.fileManager.moveItem(at: partial, to: dest)
-                self.prune()
-                return dest
+                return try self.install(partial: partial, dest: dest)
             } catch {
                 try? self.fileManager.removeItem(at: partial)
                 return nil
@@ -88,32 +97,77 @@ final class ChapterAudioCache {
         return result
     }
 
-    /// 容量淘汰：先按数量，再按总字节数；始终淘汰最旧文件。
-    private func prune() {
+    struct Entry {
+        let name: String
+        let date: Date
+        let size: Int64
+    }
+
+    struct Priority {
+        private let prefix: String?
+        private let window: [String]
+
+        init() {
+            prefix = nil
+            window = []
+        }
+
+        init(source: String, albumId: Int64, chapters: [Int]) {
+            let base = PlayUri.chapterPrefix(src: source, albumId: albumId)
+            prefix = ChapterAudioCache.sanitizedStem(base)
+            window = chapters.map { ChapterAudioCache.sanitizedFileName(forKey: base + String($0)) }
+        }
+
+        private func rank(_ name: String) -> Int {
+            guard let prefix, name.hasPrefix(prefix) else { return 0 }
+            guard let index = window.firstIndex(of: name) else { return 1 }
+            return window.count + 1 - index
+        }
+
+        func evictions(_ entries: [Entry]) -> [String] {
+            let ordered = entries.sorted {
+                let left = rank($0.name), right = rank($1.name)
+                return left == right ? $0.date > $1.date : left > right
+            }
+            var count = 0
+            var bytes: Int64 = 0
+            var removed: [String] = []
+            for entry in ordered {
+                if count == ChapterAudioCache.maxFiles || entry.size > ChapterAudioCache.maxBytes - bytes {
+                    removed.append(entry.name)
+                } else {
+                    count += 1
+                    bytes += entry.size
+                }
+            }
+            return removed
+        }
+    }
+
+    /// 追更和播放预取共用容量，仅处理已完成的音频，跳过仍在写入的 .part。
+    private func install(partial: URL, dest: URL) throws -> URL? {
         lock.lock()
         defer { lock.unlock() }
-        let contents = (try? fileManager.contentsOfDirectory(
+        if fileManager.fileExists(atPath: dest.path) {
+            try? fileManager.removeItem(at: partial)
+            return dest
+        }
+        try fileManager.moveItem(at: partial, to: dest)
+        let contents = try fileManager.contentsOfDirectory(
             at: rootDirectory,
-            includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
-            options: .skipsHiddenFiles)) ?? []
-        var entries = contents.compactMap { url -> (url: URL, date: Date, size: Int64)? in
-            guard let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
+            includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey],
+            options: .skipsHiddenFiles)
+        let entries = contents.compactMap { url -> Entry? in
+            guard url.pathExtension == "m4a",
+                  let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]),
+                  values.isRegularFile == true, let size = values.fileSize,
                   let date = values.contentModificationDate else { return nil }
-            return (url, date, Int64(values.fileSize ?? 0))
+            return Entry(name: url.lastPathComponent, date: date, size: Int64(size))
         }
-        entries.sort { $0.date > $1.date }
-
-        var total = entries.reduce(Int64(0)) { $0 + $1.size }
-        while entries.count > Self.maxFiles, let oldest = entries.popLast() {
-            try? fileManager.removeItem(at: oldest.url)
-            total -= oldest.size
+        let directory = dest.deletingLastPathComponent()
+        for name in priority.evictions(entries) {
+            try? fileManager.removeItem(at: directory.appendingPathComponent(name))
         }
-        var index = entries.count - 1
-        while total > Self.maxBytes, index >= 0 {
-            let oldest = entries[index]
-            try? fileManager.removeItem(at: oldest.url)
-            total -= oldest.size
-            index -= 1
-        }
+        return fileManager.fileExists(atPath: dest.path) ? dest : nil
     }
 }

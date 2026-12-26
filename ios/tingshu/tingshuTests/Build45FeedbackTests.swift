@@ -148,11 +148,9 @@ final class Build45FeedbackTests: XCTestCase {
                        "竖排根因形态必须消失（b44 回归：宽度塌缩成单字宽逐字换行）")
         XCTAssertTrue(src.contains(".lineLimit(1)"), "历史词条必须 lineLimit(1) 单行截断")
         XCTAssertTrue(src.contains(".fixedSize()"), "chip 整体必须 .fixedSize()（按内容自适应宽度，不塌缩）")
-        // build 47 · 反馈 2（布局返修·用户可感知标准）：「发现」大标题改内联
-        // 小标题——搜索框上移约一个标题行高度（~52pt）；历史区高度随内容
-        // 自适应（≤8 条自然高度）——「一眼可见」标准的形态守卫。
-        XCTAssertTrue(src.contains(".navigationBarTitleDisplayMode(.inline)"),
-                      "「发现」大标题必须改内联小标题（大字标题多占 ~52pt 是顶部空白主源）")
+        XCTAssertTrue(src.contains(".toolbar(.hidden, for: .navigationBar)"),
+                      "发现页搜索框上方不能保留空标题栏")
+        XCTAssertFalse(src.contains(".navigationTitle(\"发现\")"))
         // build 48 · 需求 1：历史区全量换行显示——按条数分流与 160pt 限高
         // 两个截断形态必须消失（b47 形态回归即失配）。
         XCTAssertFalse(src.contains("history.count <= 8"),

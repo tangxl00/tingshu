@@ -110,7 +110,7 @@ final class AggregateSearchTests: XCTestCase {
                                   SourceRegistry.CHILDREN,
                                   SourceRegistry.QINGTING]
         XCTAssertEqual(Set(searcher.searchedSources), Set(expected),
-                       "听友FM网站已从搜索聚合移除；关闭的源不参与搜索，参与集合仍 = 启用集")
+                       "听友网站已从搜索聚合移除；关闭的源不参与搜索，参与集合仍 = 启用集")
         XCTAssertEqual(searcher.searchedSources.count, 4, "每个启用源恰好搜索一次")
         XCTAssertEqual(outcome.searchedSources, expected,
                        "outcome.searchedSources 仍为固定序（结果组装以固定序进行）")
@@ -204,7 +204,7 @@ final class AggregateSearchTests: XCTestCase {
             .search(keyword: "k")
         XCTAssertTrue(outcome.allFailed, "全部参与的源失败 → allFailed")
         XCTAssertEqual(Set(outcome.failedSourceNames),
-                       Set(["听友FM", "悦听", "蜻蜓FM", "儿童"]))
+                       Set(["听友", "悦听", "蜻蜓", "儿童"]))
     }
 
     /// searchSources 固定清单：五源（听友FM / B站 / 悦听 / 儿童 / 旧蜻蜓FM）；

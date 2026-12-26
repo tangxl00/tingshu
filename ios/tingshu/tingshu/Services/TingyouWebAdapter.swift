@@ -12,7 +12,7 @@ import Foundation
 /// 分类走关键词搜索口径（上游 category/rank 接口的分类参数实测无效）。
 enum TingyouWebAdapter {
     static let source = SourceRegistry.TINGYOU_WEB
-    static let displayName = "听友FM网站"
+    static let displayName = "听友网站"
 
     private static let base = "https://tingshu-d2gjera4688800c8e-1519991450.ap-shanghai.app.tcloudbase.com/children-audio"
     private static let apiKey = "aIGrX3xQ-5fcqHZWBTzsWXc-"

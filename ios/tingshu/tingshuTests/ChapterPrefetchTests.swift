@@ -3,6 +3,30 @@ import XCTest
 
 final class ChapterPrefetchTests: XCTestCase {
 
+    func testPriorityRespectsBothLimitsAndSwitchingBooks() {
+        typealias Cache = ChapterAudioCache
+        func entry(_ id: Int64, _ index: Int, _ time: Double, _ mb: Int64 = 1,
+                   source: String = "tingyou") -> Cache.Entry {
+            let key = PlayUri.build(src: source, albumId: id, chapterIdx: index)
+            return Cache.Entry(name: Cache.sanitizedFileName(forKey: key),
+                               date: Date(timeIntervalSince1970: time), size: mb * 1024 * 1024)
+        }
+        let current = entry(1, 77, 0, 150)
+        let next = entry(1, 81, 1, 150)
+        let other = entry(10, 77, 2, 100)
+        let diffSource = entry(1, 77, 3, 100, source: "bili")
+        let priority = Cache.Priority(source: "tingyou", albumId: 1, chapters: [77, 81])
+        XCTAssertEqual(Set(priority.evictions([current, next, other, diffSource])),
+                       Set([other.name, diffSource.name]))
+        XCTAssertEqual(priority.evictions([current, entry(1, 81, 2, 151)]), [next.name])
+        let switched = Cache.Priority(source: "tingyou", albumId: 10, chapters: [77])
+        XCTAssertEqual(switched.evictions([current, next, other]), [current.name])
+        let recent = entry(1, 999, 0)
+        let rest = (1...10).map { entry(10, $0, Double($0)) }
+        XCTAssertEqual(priority.evictions([recent] + rest), [rest[0].name])
+        XCTAssertEqual(Cache.Priority().evictions([recent] + rest), [recent.name])
+    }
+
     func testPrefetchWindowCoversFiveFollowingChapters() {
         XCTAssertEqual(PlaybackManager.prefetchRange(currentIndex: 0, totalCount: 20), 1..<6)
         XCTAssertEqual(PlaybackManager.prefetchRange(currentIndex: 7, totalCount: 20), 8..<13)

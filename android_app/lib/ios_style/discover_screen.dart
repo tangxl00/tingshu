@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 
 import 'album_screen.dart';
 import 'listening.dart';
-import 'listening_tools.dart';
 import 'discover_cache.dart';
 import 'models.dart';
 import 'recommendation_service.dart';
@@ -81,9 +80,7 @@ class DiscoverScreenState extends State<DiscoverScreen> {
 
   int request = 0;
   String keyword = '';
-  String? sourceFilter, tellerFilter;
-  bool finishedOnly = false;
-  String order = '相关度';
+
   void focusSearch() {
     _exitSearch();
     _focus.requestFocus();
@@ -93,6 +90,9 @@ class DiscoverScreenState extends State<DiscoverScreen> {
   List<AppAlbum> _results = [];
   List<String> _failedSources = [];
   bool _searching = false;
+  String? _searchError;
+  int _searchSession = 0;
+  Map<Object, int> _openedOrder = const {};
 
   /// v2.1.2：首屏失败自动重试标记——每轮用户触发的加载只自动重发一次。
   bool _autoRetried = false;
@@ -257,6 +257,9 @@ class DiscoverScreenState extends State<DiscoverScreen> {
       _groupId = isYtysxs ? 'hot' : (firstGroup?.id ?? '');
       _categoryId = selectedCategoryId;
       _searchMode = false;
+      _searchError = null;
+      _searching = false;
+      _openedOrder = const {};
       _results = [];
       // v2.5.4：先显示目标音源缓存，不留旧源内容；随后后台静默刷新。
       _albums = cached ?? const [];
@@ -341,12 +344,11 @@ class DiscoverScreenState extends State<DiscoverScreen> {
       _searchMode = true;
       _searching = true;
       _results = previous;
-      _failedSources = [];
+      _searchError = null;
       if (!retry) {
-        sourceFilter = null;
-        tellerFilter = null;
-        finishedOnly = false;
-        order = '相关度';
+        _searchSession++;
+        _openedOrder = const {};
+        _failedSources = [];
       }
     });
     if (!retry) await store.addSearchHistory(word);
@@ -354,7 +356,8 @@ class DiscoverScreenState extends State<DiscoverScreen> {
     if (targets.isEmpty) {
       setState(() {
         _searching = false;
-        _failedSources = ['没有可用音源'];
+        _failedSources = [];
+        if (!retry) _searchError = '请先在「我的 → 音源管理」启用音源';
       });
       return;
     }
@@ -372,7 +375,14 @@ class DiscoverScreenState extends State<DiscoverScreen> {
       onPartial: update,
     );
     update(outcome);
-    if (mounted && op == request) setState(() => _searching = false);
+    if (!mounted || op != request) return;
+    setState(() {
+      _searching = false;
+      if (!retry && outcome.albums.isEmpty &&
+          outcome.failedSources.length == targets.length) {
+        _searchError = '所有已启用的音源均不可用';
+      }
+    });
   }
 
   void _exitSearch() {
@@ -381,6 +391,9 @@ class DiscoverScreenState extends State<DiscoverScreen> {
     _focus.unfocus();
     setState(() {
       _searchMode = false;
+      _searchError = null;
+      _searching = false;
+      _openedOrder = const {};
       _results = [];
       _failedSources = [];
     });
@@ -406,13 +419,7 @@ class DiscoverScreenState extends State<DiscoverScreen> {
     final showHistory =
         _focus.hasFocus && _controller.text.trim().isEmpty && !_searchMode;
 
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        centerTitle: true,
-        title: const Text('发现'),
-        backgroundColor: Theme.of(context).colorScheme.surface,
-      ),
+    return TabScaffold(
       body: Column(
         children: [
           Padding(
@@ -722,149 +729,78 @@ class DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   Widget _searchResults() {
-    final sources = _results.map((b) => b.source).toSet();
-    final tellers = _results
-        .map((b) => b.teller ?? '')
-        .where((s) => s.isNotEmpty)
-        .toSet();
-    final groups = editions(
-      _results.where(
-        (b) =>
-            (!finishedOnly || b.status == 0) &&
-            (sourceFilter == null || sourceFilter == b.source) &&
-            (tellerFilter == null || tellerFilter == b.teller),
-      ),
-    );
-    int score(AppAlbum b) {
-      final stamp = b.updatedAt ?? 0;
-      return switch (order) {
-        '热度' => b.playCount ?? 0,
-        '集数' => b.chapterCount ?? 0,
-        '更新时间' => stamp < 100000000000 ? stamp * 1000 : stamp,
-        _ =>
-          b.title == keyword
-              ? 4
-              : b.title.contains(keyword)
-              ? 3
-              : b.author == keyword
-              ? 2
-              : b.teller == keyword
-              ? 1
-              : 0,
-      };
+    final groups = editions(_results);
+    int score(AppAlbum book) {
+      if (book.title == keyword) return 4;
+      if (book.title.contains(keyword)) return 3;
+      if (book.author == keyword) return 2;
+      if (book.teller == keyword) return 1;
+      return 0;
     }
 
     int compare(AppAlbum a, AppAlbum b) => score(b).compareTo(score(a));
     for (final group in groups) {
       group.sort(compare);
     }
-    groups.sort((x, y) => compare(x.first, y.first));
-    final store = context.read<LocalStore>();
-    return Column(
-      children: [
-        if (_searching) const LinearProgressIndicator(),
-        if (_failedSources.isNotEmpty)
-          ListTile(
-            title: Text(
-              '暂不可用：${_failedSources.join("、")}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: TextButton(
-              onPressed: _searching ? null : () => _search(retry: true),
-              child: const Text('重试失败源'),
-            ),
+    // 从详情返回时保留已经看到的顺序，晚到的音源只在原条目后面补书。
+    groups.sort((x, y) {
+      final left = _openedOrder[editionKey(x.first)] ?? _openedOrder.length;
+      final right = _openedOrder[editionKey(y.first)] ?? _openedOrder.length;
+      return left != right ? left.compareTo(right) : compare(x.first, y.first);
+    });
+    final failure = _searchError;
+    if (groups.isEmpty && failure != null) {
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('暂时无法搜索', style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 12),
+              Text(failure, textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              FilledButton.tonal(onPressed: () => _search(), child: const Text('重新搜索')),
+            ],
           ),
-        if (_results.isNotEmpty)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                PopupMenuButton<String>(
-                  onSelected: (v) =>
-                      setState(() => sourceFilter = v.isEmpty ? null : v),
-                  itemBuilder: (_) => [
-                    const PopupMenuItem(value: '', child: Text('全部音源')),
-                    for (final s in sources)
-                      PopupMenuItem(
-                        value: s,
-                        child: Text(SourceRegistry.displayName(s)),
-                      ),
-                  ],
-                  child: Chip(
-                    label: Text(
-                      sourceFilter == null
-                          ? '全部音源 ▾'
-                          : SourceRegistry.displayName(sourceFilter!),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                if (tellers.isNotEmpty)
-                  PopupMenuButton<String>(
-                    onSelected: (v) =>
-                        setState(() => tellerFilter = v.isEmpty ? null : v),
-                    itemBuilder: (_) => [
-                      const PopupMenuItem(value: '', child: Text('全部主播')),
-                      for (final t in tellers)
-                        PopupMenuItem(value: t, child: Text(t)),
-                    ],
-                    child: Chip(label: Text(tellerFilter ?? '全部主播 ▾')),
-                  ),
-                const SizedBox(width: 8),
-                FilterChip(
-                  label: const Text('仅完结'),
-                  selected: finishedOnly,
-                  onSelected: (v) => setState(() => finishedOnly = v),
-                ),
-                const SizedBox(width: 8),
-                PopupMenuButton<String>(
-                  onSelected: (v) => setState(() => order = v),
-                  itemBuilder: (_) => [
-                    for (final s in ['相关度', '热度', '更新时间', '集数'])
-                      PopupMenuItem(value: s, child: Text(s)),
-                  ],
-                  child: Chip(label: Text('$order ▾')),
-                ),
-              ],
-            ),
-          ),
-        Expanded(
-          child: groups.isEmpty
-              ? Center(
-                  child: Text(
-                    _searching
-                        ? '正在搜索…'
-                        : _results.isEmpty
-                        ? '暂无匹配结果'
-                        : '请调整筛选条件',
-                  ),
-                )
-              : BookGrid(
-                  itemCount: groups.length,
-                  itemBuilder: (_, n) {
-                    final group = groups[n], book = group.first;
-                    final key = ValueKey('discover_search_row_$n');
-                    if (group.length == 1) return _edition(book, store, key);
-                    return BookTile(
-                      key: key,
-                      album: book,
-                      label: '${group.length} 个版本',
-                      onTap: () => Navigator.push(context, MaterialPageRoute<void>(
-                        builder: (page) => Scaffold(
-                          appBar: AppBar(title: const Text('选择版本')),
-                          body: BookGrid(
-                            itemCount: group.length,
-                            itemBuilder: (_, i) => _edition(group[i], store, ValueKey(group[i].key)),
-                          ),
-                        ),
-                      )),
-                    );
-                  },
-                ),
         ),
-      ],
+      );
+    }
+    if (groups.isEmpty && _searching) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final footer = _searching
+        ? const LinearProgressIndicator()
+        : _failedSources.isEmpty
+        ? null
+        : Row(
+            children: [
+              Expanded(child: Text('${_failedSources.join("、")}暂不可用',
+                style: Theme.of(context).textTheme.bodySmall)),
+              TextButton(
+                onPressed: () => _search(retry: true),
+                child: const Text('重试失败音源'),
+              ),
+            ],
+          );
+    if (groups.isEmpty) {
+      return Column(
+        children: [
+          const Expanded(child: Center(child: Text('暂无匹配结果'))),
+          if (footer != null)
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: footer),
+        ],
+      );
+    }
+    return _ResultList(
+      key: ValueKey(_searchSession),
+      groups: groups,
+      footer: footer,
+      onOpen: () {
+        _openedOrder = {
+          for (var n = 0; n < groups.length; n++) editionKey(groups[n].first): n,
+        };
+      },
     );
   }
 
@@ -913,19 +849,158 @@ class DiscoverScreenState extends State<DiscoverScreen> {
       ),
     );
   }
+}
 
-  Widget _edition(AppAlbum book, LocalStore store, Key key) {
-    final badges = [
-      if (store.isFavorite(book.key)) '已收藏',
-      if (store.historyFor(book.key) != null) '听过',
+/// 搜索和版本选择各自持有滚动位置，只有提交新搜索才重建列表。
+class _ResultList extends StatefulWidget {
+  const _ResultList({super.key, required this.groups, this.footer, this.onOpen});
+
+  final List<List<AppAlbum>> groups;
+  final Widget? footer;
+  final VoidCallback? onOpen;
+
+  @override
+  State<_ResultList> createState() => _ResultListState();
+}
+
+class _ResultListState extends State<_ResultList> {
+  final _scroll = ScrollController(keepScrollOffset: false);
+  Object? _lastOpened;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _open(List<AppAlbum> group, Object id) {
+    widget.onOpen?.call();
+    setState(() => _lastOpened = id);
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => group.length == 1
+          ? AlbumScreen(album: group.first)
+          : Scaffold(
+              appBar: AppBar(title: const Text('选择版本')),
+              body: _ResultList(groups: [for (final book in group) [book]]),
+            ),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final count = widget.groups.length;
+    return ListView.separated(
+      controller: _scroll,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      itemCount: count + (widget.footer == null ? 0 : 1),
+      separatorBuilder: (_, _) => const Divider(height: 1, indent: 82),
+      itemBuilder: (_, index) {
+        if (index == count) return widget.footer!;
+        final group = widget.groups[index];
+        final book = group.first;
+        final isSearch = widget.onOpen != null;
+        final id = isSearch ? editionKey(book) : book.key;
+        return Material(
+          key: ValueKey(isSearch ? 'discover_search_row_$index' : book.key),
+          color: id == _lastOpened
+              ? Theme.of(context).colorScheme.primary.withValues(alpha: .09)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          child: _SearchResultRow(
+            book: book,
+            versions: group.length,
+            onTap: () => _open(group, id),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SearchResultRow extends StatelessWidget {
+  const _SearchResultRow({
+    required this.book,
+    required this.onTap,
+    this.versions = 1,
+  });
+
+  final AppAlbum book;
+  final VoidCallback onTap;
+  final int versions;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<LocalStore>();
+    final colors = Theme.of(context).colorScheme;
+    final grouped = versions > 1;
+    final narrator = (book.teller?.trim().isNotEmpty ?? false)
+        ? book.teller!.trim()
+        : book.author?.trim() ?? '';
+    final details = [
+      SourceRegistry.displayName(book.source),
+      if (book.chapterCount != null) '${book.chapterCount} 集',
+      if (book.status == 0) '已完结',
+      if (book.source == SourceRegistry.ytysxs && (book.playCount ?? 0) > 0)
+        '${book.playCount} 次浏览',
     ];
-    return BookTile(
-      key: key,
-      album: book,
-      showSource: true,
-      label: badges.isEmpty ? null : badges.join(' · '),
-      action: SampleButton(book),
-      onTap: () => _openAlbum(book),
+    final badges = [
+      if (grouped) '$versions 个版本' else ...[
+        if (store.isFavorite(book.key)) '已收藏',
+        if (store.historyFor(book.key) != null) '听过',
+      ],
+    ];
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        child: Row(
+          children: [
+            CoverImage(url: book.coverUrl, size: 70),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(book.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  if (narrator.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(narrator, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant)),
+                  ],
+                  const SizedBox(height: 4),
+                  Text(details.join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant)),
+                ],
+              ),
+            ),
+            if (badges.isNotEmpty) ...[
+              const SizedBox(width: 6),
+              Column(
+                spacing: 4,
+                children: [
+                  for (final label in badges)
+                    Container(
+                      constraints: const BoxConstraints(maxWidth: 88),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(7),
+                        color: grouped ? colors.primaryContainer : colors.surfaceContainerHighest,
+                      ),
+                      child: Text(label, textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600,
+                          color: grouped ? colors.onPrimaryContainer : colors.onSurfaceVariant)),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(width: 6),
+            Icon(Icons.chevron_right, color: colors.outline, size: 18),
+          ],
+        ),
+      ),
     );
   }
 }

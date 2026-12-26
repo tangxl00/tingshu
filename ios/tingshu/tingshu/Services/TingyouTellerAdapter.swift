@@ -111,7 +111,7 @@ enum TingyouTellerAdapter {
 
     struct Qingting {
         static let source = SourceRegistry.TINGYOU_QINGTING
-        static let displayName = "蜻蜓FM"
+        static let displayName = "蜻蜓"
         static let keyword = "蜻蜓"
         static let tellerToken = "蜻蜓"
 

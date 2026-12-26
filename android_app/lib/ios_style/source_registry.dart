@@ -62,25 +62,25 @@ class SourceRegistry {
   static String displayName(String src) {
     switch (src) {
       case tingyou:
-        return '听友FM';
+        return '听友';
       case bili:
         return 'B站';
       case ytysxs:
         return '悦听';
       case qingting:
-        return '蜻蜓FM'; // 存量书架兼容，不进入可选清单
+        return '蜻蜓'; // 存量书架兼容，不进入可选清单
       case ximalaya:
         return '喜马拉雅';
       case wuyuQingting:
-        return '蜻蜓FM';
+        return '蜻蜓';
       case tingyouWeb:
-        return '听友FM网站';
+        return '听友网站';
       case children:
         return '儿童';
       case tingyouXimalaya:
         return '喜马拉雅';
       case tingyouQingting:
-        return '蜻蜓FM';
+        return '蜻蜓';
       case importSource:
         return '导入';
       default:

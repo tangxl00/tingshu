@@ -11,7 +11,7 @@ final class Build29RegressionTests: XCTestCase {
 
     func testAggregateSearchSourcesIncludeLegacySources() {
         let sources = SourceEnabledStore.searchSources
-        XCTAssertTrue(sources.contains(SourceRegistry.TINGYOU), "听友FM 必须在搜索源列表中")
+        XCTAssertTrue(sources.contains(SourceRegistry.TINGYOU), "听友 必须在搜索源列表中")
         // v2.0.2 · 悦听（ytysxs）重新接入——应出现在搜索源列表
         XCTAssertTrue(sources.contains("ytysxs"), "悦听已重新接入，须在搜索源列表中")
         // build 36 · 反馈 4：听吧（ting08）已下架——不得再出现在搜索源列表
@@ -94,8 +94,8 @@ final class Build29RegressionTests: XCTestCase {
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("www.ytysxs.com"), "悦听站点域名须放行")
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("mp3.ytysxs.top"), "悦听音频域名须放行")
         // 在役三源仍须放行（收敛不能过头）
-        XCTAssertTrue(PinnedDomainAllowlist.isAllowed("file.hgeuz.cn"), "听友FM 文件域仍在役")
-        XCTAssertTrue(PinnedDomainAllowlist.isAllowed("tingyou.fm"), "听友FM 旧白名单不得丢失")
+        XCTAssertTrue(PinnedDomainAllowlist.isAllowed("file.hgeuz.cn"), "听友 文件域仍在役")
+        XCTAssertTrue(PinnedDomainAllowlist.isAllowed("tingyou.fm"), "听友 旧白名单不得丢失")
         XCTAssertTrue(PinnedDomainAllowlist.isAllowed("guoguo.org.cn"), "guoguo 旧白名单不得丢失")
         XCTAssertFalse(PinnedDomainAllowlist.isAllowed("www.yitingshu.com"), "易听书已下架（v2.0.1），域名须摘除")
         // v2.2.5 喜马拉雅接入：xmcdn.com 后缀域重新纳入放行（封面/音频 CDN 必需）。
@@ -121,7 +121,7 @@ final class Build29RegressionTests: XCTestCase {
     // MARK: - SourceRegistry 新源注册未破坏旧源
 
     func testSourceRegistryDisplayNamesUnchanged() {
-        XCTAssertEqual(SourceRegistry.displayName(src: "tingyou"), "听友FM")
+        XCTAssertEqual(SourceRegistry.displayName(src: "tingyou"), "听友")
         XCTAssertFalse(SourceRegistry.isKnown(src: "ting08"), "听吧已下架，不应再注册为已知源")
         // v2.0.2 · 悦听重新接入——isKnown 真、显示名「悦听」
         XCTAssertTrue(SourceRegistry.isKnown(src: "ytysxs"), "悦听已重新接入，须为已知源")
@@ -178,10 +178,10 @@ final class Build29RegressionTests: XCTestCase {
             XCTFail("project.yml 不可读：\(ymlPath)")
             return
         }
-        XCTAssertEqual(Self.yamlFirstValue(of: "MARKETING_VERSION", in: yml), "2.7.2",
-                       "project.yml MARKETING_VERSION 必须为 2.7.2（升版本时同步改此断言）")
-        XCTAssertEqual(Self.yamlFirstValue(of: "CURRENT_PROJECT_VERSION", in: yml), "135",
-                       "project.yml CURRENT_PROJECT_VERSION 必须为 135（升版本时同步改此断言）")
+        XCTAssertEqual(Self.yamlFirstValue(of: "MARKETING_VERSION", in: yml), "2.7.3",
+                       "project.yml MARKETING_VERSION 必须为 2.7.3（升版本时同步改此断言）")
+        XCTAssertEqual(Self.yamlFirstValue(of: "CURRENT_PROJECT_VERSION", in: yml), "136",
+                       "project.yml CURRENT_PROJECT_VERSION 必须为 136（升版本时同步改此断言）")
     }
 
     /// build 39-41 · 回归守卫：键盘收焦与点书导航的形态约束（防 build 37/39/40

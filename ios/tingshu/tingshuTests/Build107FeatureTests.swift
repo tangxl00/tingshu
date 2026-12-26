@@ -15,7 +15,7 @@ final class Build107FeatureTests: XCTestCase {
     func testRegistryRegistersTingyouWebOnBothPlatforms() throws {
         let ios = try Self.source("tingshu/Services/SourceRegistry.swift")
         XCTAssertTrue(ios.contains("static let TINGYOU_WEB = \"tingyou_web\""))
-        XCTAssertTrue(ios.contains("case TINGYOU_WEB: return \"听友FM网站\""))
+        XCTAssertTrue(ios.contains("case TINGYOU_WEB: return \"听友网站\""))
         XCTAssertTrue(ios.contains("TINGYOU_WEB"))
 
         let android = try Self.source("../../android_app/lib/ios_style/source_registry.dart")

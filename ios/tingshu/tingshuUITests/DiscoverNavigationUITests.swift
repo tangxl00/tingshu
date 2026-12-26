@@ -222,16 +222,19 @@ final class DiscoverNavigationUITests: XCTestCase {
         }
         tabs["发现"].tap()
         XCTAssertTrue(searchField(app).waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars.firstMatch.exists, "发现页不应保留空标题栏")
         XCTAssertFalse(app.buttons["热播榜"].exists)
         tabs["热榜"].tap()
         for rank in ["热播榜", "上升榜", "完本榜", "追更榜"] {
             XCTAssertTrue(app.segmentedControls.buttons[rank].waitForExistence(timeout: 5), rank)
         }
+        XCTAssertFalse(app.navigationBars.firstMatch.exists, "热榜页不应保留空标题栏")
         tabs["我的"].tap()
         let settings = app.buttons["mine_player_settings"]
         let history = app.buttons["mine_history"]
         let startup = app.descendants(matching: .any).matching(identifier: "mine_startup").firstMatch
         XCTAssertTrue(history.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars.firstMatch.exists, "我的页不应保留空标题栏")
         XCTAssertFalse(settings.exists)
         XCTAssertTrue(history.label.contains("听书历史"))
         XCTAssertTrue(startup.exists)
@@ -267,6 +270,9 @@ final class DiscoverNavigationUITests: XCTestCase {
         XCTAssertTrue(entry.waitForExistence(timeout: 5),
                       "「我的」页音源管理入口未出现——用例前置失败")
         entry.tap()
+        for name in ["听友", "蜻蜓"] {
+            XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 5), name)
+        }
         XCTAssertTrue(app.staticTexts["B站"].waitForExistence(timeout: 5),
                       "用例 E 失败：「我的→音源管理」push 异常——全局 NavigationLink 出现回归")
     }

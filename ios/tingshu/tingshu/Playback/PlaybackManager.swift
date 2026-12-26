@@ -1269,6 +1269,11 @@ final class PlaybackManager: NSObject, @unchecked Sendable, AVAssetResourceLoade
         }
         isChapterLoading = true
         let ch = currentChapters[currentChapterIdx]
+        if let album = currentAlbum {
+            let window = currentChapters.dropFirst(currentChapterIdx).prefix(Self.prefetchAheadCount + 1)
+            ChapterAudioCache.shared.prioritize(source: album.source, albumId: album.albumId,
+                                               chapters: window.map(\.index))
+        }
         currentChapterTitle = ch.title
         currentChapterIdx = currentChapters.firstIndex(where: { $0.chapterId == ch.chapterId }) ?? currentChapterIdx
 

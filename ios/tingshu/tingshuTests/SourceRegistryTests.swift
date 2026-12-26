@@ -47,7 +47,7 @@ final class SourceRegistryTests: XCTestCase {
         XCTAssertEqual(SourceRegistry.msrcSources.count, 0, "MSRC 注册表应为空")
         XCTAssertEqual(SourceRegistry.displayName(src: "ting15"), "ting15", "下架源显示名回落原始 id")
         XCTAssertEqual(SourceRegistry.displayName(src: "mekui"), "mekui", "下架源显示名回落原始 id")
-        XCTAssertEqual(SourceRegistry.displayName(src: "tingyou"), "听友FM")
+        XCTAssertEqual(SourceRegistry.displayName(src: "tingyou"), "听友")
         XCTAssertEqual(SourceRegistry.externalKey(src: "tingyou", albumId: 123), "123")
         XCTAssertEqual(SourceRegistry.externalKey(src: "ting15", albumId: 123), "ting15:123")
     }

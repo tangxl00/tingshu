@@ -573,12 +573,7 @@ class _MineScreenState extends State<MineScreen> {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<LocalStore>();
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        centerTitle: true,
-        title: const Text('我的'),
-      ),
+    return TabScaffold(
       body: ListView(
         children: [
           Padding(

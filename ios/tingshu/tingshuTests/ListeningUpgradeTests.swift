@@ -25,6 +25,35 @@ final class ListeningUpgradeTests: XCTestCase {
         }
     }
 
+    func testDiscoverResultsRankAndPreserveDifferentEditions() {
+        let one = FavoriteModel(src: "tingyou", albumId: 8, title: "长安", author: "林", teller: "甲").toAlbum()
+        let two = FavoriteModel(src: "qingting", albumId: 8, title: "长安", author: "林", teller: "乙").toAlbum()
+        let other = FavoriteModel(src: "bili", albumId: 9, title: "长安", author: "江").toAlbum()
+        let partial = FavoriteModel(src: "bili", albumId: 10, title: "长安旧事").toAlbum()
+        let narrator = FavoriteModel(src: "bili", albumId: 11, title: "夜行", teller: "长安").toAlbum()
+        let results = EditionGroup.results([narrator, partial, one, two, one, other], matching: "长安")
+        XCTAssertEqual(results.map(\.first.title), ["长安", "长安", "长安旧事", "夜行"])
+        XCTAssertEqual(results.first?.books.map(\.listeningKey), ["tingyou:8", "qingting:8"])
+        XCTAssertEqual(results[1].books.map(\.listeningKey), ["bili:9"])
+        XCTAssertTrue(EditionGroup.results([], matching: "空").isEmpty)
+        let initial = EditionGroup.results([partial, narrator], matching: "长安")
+        let pinned = Dictionary(uniqueKeysWithValues: initial.enumerated().map { ($0.element.id, $0.offset) })
+        let restored = EditionGroup.results([one, narrator, two, partial], matching: "长安", preserving: pinned)
+        XCTAssertEqual(restored.map(\.first.title), ["长安旧事", "夜行", "长安"])
+        XCTAssertEqual(restored.last?.books.count, 2)
+    }
+
+    func testShortSourceNamesForExistingAndNewBooks() {
+        XCTAssertEqual(SourceRegistry.displayName(src: "tingyou"), "听友")
+        XCTAssertEqual(SourceRegistry.displayName(src: "tingyou_web"), "听友网站")
+        for id in ["qingting", "wuyu_qingting", "tingyou_qingting"] {
+            XCTAssertEqual(SourceRegistry.displayName(src: id), "蜻蜓")
+        }
+        for source in DiscoverCatalog.sourceOptions {
+            XCTAssertEqual(SourceRegistry.displayName(src: source.id), source.name)
+        }
+    }
+
     func testChapterRangesUseOriginalIndicesAndRealLastChapter() {
         for total in [0, 1, 50, 99, 100] {
             XCTAssertFalse(ChapterRanges.enabled(total))
@@ -63,8 +92,10 @@ final class ListeningUpgradeTests: XCTestCase {
         defaults.set(1, forKey: "new_" + key)
         var loaded: [Int64] = []
         var cached: [Int64: [Int]] = [:]
+        var downloadOrder: [Int64] = []
         func run() async {
-            await ShelfUpdates.refresh(books: books + [books[0]], defaults: defaults,
+            await ShelfUpdates.refresh(books: books + [books[0]],
+                preferred: books[5].listeningKey, defaults: defaults,
                 eligible: { $0.albumId != 3 },
                 load: { book in
                     loaded.append(book.albumId)
@@ -72,10 +103,14 @@ final class ListeningUpgradeTests: XCTestCase {
                     if book.albumId == 5 { return [] }
                     return list
                 },
-                cache: { book, chapter in cached[book.albumId, default: []].append(chapter.index) })
+                cache: { book, chapter in
+                    cached[book.albumId, default: []].append(chapter.index)
+                    downloadOrder.append(book.albumId)
+                })
         }
         await run()
-        XCTAssertEqual(loaded, [1, 2, 4, 5, 6])
+        XCTAssertEqual(loaded, [6, 1, 2, 4, 5])
+        XCTAssertEqual(downloadOrder, [6, 6, 6, 6, 6, 1, 1, 1, 1, 1])
         XCTAssertEqual(cached, [1: [2, 4, 5, 6, 7], 6: [2, 4, 5, 6, 7]])
         XCTAssertEqual(defaults.integer(forKey: "new_" + key), 9)
         XCTAssertEqual(defaults.integer(forKey: "total_" + books[1].listeningKey), 10)

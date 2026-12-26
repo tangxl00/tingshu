@@ -80,7 +80,7 @@ final class Build242FeatureTests: XCTestCase {
         let ios = try Self.source("tingshu/UI/Mine/SourceManageScreen.swift")
         XCTAssertTrue(ios.contains("Row(id: SourceRegistry.YTYSXS, name: \"悦听\", note: nil)"),
                       "悦听小字须移除")
-        XCTAssertTrue(ios.contains("Row(id: SourceRegistry.QINGTING, name: \"蜻蜓FM\", note: \"无VIP破解\")"))
+        XCTAssertTrue(ios.contains("Row(id: SourceRegistry.QINGTING, name: \"蜻蜓\", note: \"无VIP破解\")"))
 
         let and = try Self.source("../../android_app/lib/ios_style/source_manage_screen.dart")
         XCTAssertTrue(and.contains("(id: SourceRegistry.ytysxs, name: '悦听', note: null)"))

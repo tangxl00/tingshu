@@ -78,13 +78,7 @@ class _HotScreenState extends State<HotScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        centerTitle: true,
-        title: const Text('热榜'),
-        backgroundColor: Theme.of(context).colorScheme.surface,
-      ),
+    return TabScaffold(
       body: Column(
         children: [
           BookSegments(

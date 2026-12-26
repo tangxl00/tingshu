@@ -125,9 +125,9 @@ class TingYouApi {
       }
     }
     if (lastError is DioException) {
-      throw ApiException('听友FM 请求失败：${lastError.message ?? lastError.type.name}');
+      throw ApiException('听友 请求失败：${lastError.message ?? lastError.type.name}');
     }
-    throw ApiException('听友FM 请求失败：重试耗尽');
+    throw ApiException('听友 请求失败：重试耗尽');
   }
 
   Future<Map<String, dynamic>> _get(
@@ -263,7 +263,7 @@ class TingYouApi {
     });
     final url = asString(body['play_url']) ?? asString(body['playUrl']);
     if (url == null || url.isEmpty) {
-      throw ApiException('听友FM 未返回播放地址');
+      throw ApiException('听友 未返回播放地址');
     }
     return url;
   }

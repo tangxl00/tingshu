@@ -27,6 +27,18 @@ String formatListeningTime(int ms) {
   return '$m分钟';
 }
 
+/// 无标题栏的一级页面仍要避开系统状态栏。底部由外层导航栏处理。
+class TabScaffold extends StatelessWidget {
+  const TabScaffold({super.key, required this.body});
+
+  final Widget body;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(bottom: false, child: body),
+  );
+}
+
 class CoverImage extends StatelessWidget {
   const CoverImage({
     super.key,

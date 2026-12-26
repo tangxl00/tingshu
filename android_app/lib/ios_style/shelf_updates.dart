@@ -41,7 +41,14 @@ class ShelfUpdates {
 
   Future<void> run() async {
     var downloads = Future<void>.value();
-    final snapshot = {for (final f in store.favorites) f: store.baseline(f)};
+    final histories = store.histories;
+    final priority = AudioCache.instance.priorityAlbum ??
+        (histories.isEmpty ? null : histories.first.key);
+    final books = store.favorites;
+    final snapshot = {
+      for (final f in books.where((f) => f.key == priority)) f: store.baseline(f),
+      for (final f in books.where((f) => f.key != priority)) f: store.baseline(f),
+    };
     final checked = <String>{};
     for (final entry in snapshot.entries) {
       final book = entry.key;

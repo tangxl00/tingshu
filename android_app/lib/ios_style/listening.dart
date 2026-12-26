@@ -27,18 +27,21 @@ List<int> matchChapters(List<AppChapter> chapters, String query) {
   ];
 }
 
+/// 同名异作者和未知作者的条目不合并。音源补回时仍以作品本身定位。
+Object editionKey(AppAlbum book) {
+  final name = book.title.trim().toLowerCase();
+  final author = book.author?.trim().toLowerCase() ?? '';
+  return name.isEmpty || ['', '未知', '佚名', '未知作者', '无'].contains(author)
+      ? book.key
+      : (name, author);
+}
+
 List<List<AppAlbum>> editions(Iterable<AppAlbum> albums) {
   final groups = <Object, List<AppAlbum>>{};
   final seen = <String>{};
   for (final book in albums) {
     if (!seen.add(book.key)) continue;
-    final name = book.title.trim().toLowerCase();
-    final author = book.author?.trim().toLowerCase() ?? '';
-    // 未知作者、同名异作者及不同题名保留独立条目。
-    final Object key =
-        name.isEmpty || ['', '未知', '佚名', '未知作者', '无'].contains(author)
-        ? book.key
-        : (name, author);
+    final key = editionKey(book);
     (groups[key] ??= []).add(book);
   }
   return groups.values.toList();

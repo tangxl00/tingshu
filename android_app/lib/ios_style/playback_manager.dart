@@ -264,6 +264,7 @@ class PlaybackManager extends ChangeNotifier {
   Future<void> restoreLastSession() async {
     final latest = _store.histories.isEmpty ? null : _store.histories.first;
     if (latest == null) return;
+    if (!hasMedia) AudioCache.instance.prioritize(latest.key, [latest.chapterIdx]);
     try {
       final chapters = await _router.chapters(latest.toAlbum());
       if (chapters.isEmpty) return;
@@ -294,6 +295,7 @@ class PlaybackManager extends ChangeNotifier {
     _currentAlbum = album;
     _currentChapters = List.unmodifiable(chapters);
     _currentChapterIdx = start.clamp(0, chapters.length - 1).toInt();
+    _prioritizeCurrent();
     _positionMs = startPosMs;
     _durationMs = (chapters[_currentChapterIdx].durationSec ?? 0) * 1000;
     _playbackError = null;
@@ -325,6 +327,7 @@ class PlaybackManager extends ChangeNotifier {
     final resumeMs = offset ?? (index == _currentChapterIdx ? _positionMs : 0);
     _durationMs = (_currentChapters[index].durationSec ?? 0) * 1000;
     _currentChapterIdx = index;
+    _prioritizeCurrent();
     // seek 是异步的，_onPosition 可能尚未回传；先把位置对齐到本次起播点，
     // 否则下面 flushProgress 会把上一章的位置写成新章进度（对齐 iOS
     // loadCurrentChapter 的 currentPositionMs = startMs）。
@@ -337,6 +340,15 @@ class PlaybackManager extends ChangeNotifier {
     // 这里在新章 open 成功后立即落一条起点记录（对齐 iOS
     // loadCurrentChapter 的 recordHistory(force:true, positionMs:startMs)）。
     await flushProgress();
+  }
+
+  void _prioritizeCurrent() {
+    final album = _currentAlbum;
+    if (album == null || _currentChapterIdx < 0) return;
+    AudioCache.instance.prioritize(
+      album.key,
+      _currentChapters.skip(_currentChapterIdx).take(prefetchAheadCount + 1).map((c) => c.index),
+    );
   }
 
   Future<void> _openCurrent({

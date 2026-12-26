@@ -1,8 +1,12 @@
 import Foundation
 
 enum PlayUri {
+    static func chapterPrefix(src: String, albumId: Int64) -> String {
+        "tingyou-chapter://play?src=\(src)&album_id=\(albumId)&chapter_idx="
+    }
+
     static func build(src: String, albumId: Int64, chapterIdx: Int) -> String {
-        return "tingyou-chapter://play?src=\(src)&album_id=\(albumId)&chapter_idx=\(chapterIdx)"
+        chapterPrefix(src: src, albumId: albumId) + String(chapterIdx)
     }
 
     static func parse(_ uri: String) -> (src: String, albumId: Int64, chapterIdx: Int)? {

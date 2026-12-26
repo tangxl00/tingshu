@@ -13,8 +13,18 @@ final class ShelfUpdates {
         Task(priority: .utility) {
             let context = container.modelContainer.mainContext
             guard let favorites = try? context.fetch(FetchDescriptor<FavoriteModel>()) else { return }
+            var descriptor = FetchDescriptor<HistoryModel>(
+                sortBy: [SortDescriptor(\.updatedAt, order: .reverse)])
+            descriptor.fetchLimit = 1
+            var preferred = container.playbackManager.currentAlbum?.listeningKey
+            if preferred == nil, let latest = try? context.fetch(descriptor).first {
+                preferred = "\(latest.src):\(latest.albumId)"
+                ChapterAudioCache.shared.prioritize(source: latest.src, albumId: latest.albumId,
+                                                   chapters: [latest.chapterIdx])
+            }
             await Self.refresh(
                 books: favorites.map { $0.toAlbum() },
+                preferred: preferred,
                 eligible: { book in
                     guard container.sourceEnabledStore.enabledSearchSources().contains(book.source) else { return false }
                     return await container.albumRepository.isFavorite(src: book.source, albumId: book.albumId)
@@ -34,6 +44,7 @@ final class ShelfUpdates {
 
     static func refresh(
         books: [Album],
+        preferred: String? = nil,
         defaults: UserDefaults = .standard,
         eligible: @escaping @MainActor (Album) async -> Bool,
         load: @MainActor (Album) async throws -> [Chapter],
@@ -42,7 +53,9 @@ final class ShelfUpdates {
     ) async {
         var checked = Set<String>()
         var downloads: Task<Void, Never>?
-        let snapshot = books.map { book in
+        let ordered = books.filter { $0.listeningKey == preferred }
+            + books.filter { $0.listeningKey != preferred }
+        let snapshot = ordered.map { book in
             (book, defaults.object(forKey: "total_" + book.listeningKey) as? Int ?? book.chapterCount ?? 0)
         }
         for (book, prior) in snapshot {

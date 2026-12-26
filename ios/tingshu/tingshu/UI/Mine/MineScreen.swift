@@ -159,8 +159,7 @@ struct MineScreen: View {
                     }
                 }
             }
-            .navigationTitle("我的")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 cacheBytes = CacheCleaner.cacheSizeBytes()
                 // 冷启动/开屏预加载已检测到新版本（红点），进入「我的」时展开卡片提示。

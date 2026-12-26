@@ -34,8 +34,7 @@ struct HotScreen: View {
 
                 content
             }
-            .navigationTitle("热榜")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .task {
                 guard let container else { return }
                 viewModel.attach(apiClient: container.apiClient)

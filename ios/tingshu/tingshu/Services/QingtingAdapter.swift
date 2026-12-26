@@ -22,7 +22,7 @@ import CryptoKit
 /// 播放入口直接抛 QingtingPaidError，UI 提示「请在蜻蜓FM App 内收听」。
 enum QingtingAdapter {
     static let source = "qingting"
-    static let displayName = "蜻蜓FM"
+    static let displayName = "蜻蜓"
 
     private static let md5Key = "z4ja1a8&@9^2"
     private static let msiteId = "0"
@@ -31,7 +31,7 @@ enum QingtingAdapter {
     struct PaidError: LocalizedError {
         let title: String
         var errorDescription: String? {
-            "《\(title)》为蜻蜓FM付费内容，请到蜻蜓FM App 内收听"
+            "《\(title)》为蜻蜓付费内容，请到蜻蜓 App 内收听"
         }
     }
 
@@ -249,7 +249,7 @@ enum QingtingAdapter {
     struct QingtingCategoryUnavailableError: LocalizedError {
         let categoryId: String
         var errorDescription: String? {
-            "蜻蜓FM分类暂时无法加载（站点访问受限），请稍后重试或切换其他音源"
+            "蜻蜓分类暂时无法加载（站点访问受限），请稍后重试或切换其他音源"
         }
     }
 

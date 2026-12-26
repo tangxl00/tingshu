@@ -57,7 +57,7 @@ final class Build84FeatureTests: XCTestCase {
     // MARK: - 双端付费文案一致
 
     func testPaidNoticeTextMatchesBothPlatforms() throws {
-        let phrase = "为蜻蜓FM付费内容，请到蜻蜓FM App 内收听"
+        let phrase = "为蜻蜓付费内容，请到蜻蜓 App 内收听"
         let ios = try Self.source("tingshu/Services/QingtingAdapter.swift")
         let android = try Self.source("../../android_app/lib/ios_style/qingting_api.dart")
         XCTAssertTrue(ios.contains(phrase), "iOS 付费文案须为明确人话提示")
@@ -72,10 +72,10 @@ final class Build84FeatureTests: XCTestCase {
 
     func testVersionLanding() throws {
         let plist = try Self.source("tingshu/Info.plist")
-        XCTAssertTrue(plist.contains("<string>2.7.2</string>"))
-        XCTAssertTrue(plist.contains("<string>135</string>"))
+        XCTAssertTrue(plist.contains("<string>2.7.3</string>"))
+        XCTAssertTrue(plist.contains("<string>136</string>"))
         let pubspec = try Self.source("../../android_app/pubspec.yaml")
-        XCTAssertTrue(pubspec.contains("version: 2.7.2+84"))
+        XCTAssertTrue(pubspec.contains("version: 2.7.3+85"))
     }
 
     // MARK: - Helper

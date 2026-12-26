@@ -153,9 +153,30 @@ final class BiliPlaybackUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.1)
         }
         XCTAssertTrue(ready, "用例 G 失败：搜索结果行 5s 内不可点击")
+        XCTAssertGreaterThan(row.frame.width, app2.frame.width * 0.65, "结果应为单列书籍列表")
+        for removed in ["全部音源", "全部主播", "仅完结", "相关度", "试听 30 秒"] {
+            XCTAssertFalse(app2.buttons[removed].exists, removed)
+        }
         row.tap()
+        let edition = app2.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "discover_edition_")).firstMatch
+        let multiple = edition.waitForExistence(timeout: 2)
+        if multiple {
+            XCTAssertTrue(app2.navigationBars["选择版本"].exists)
+            XCTAssertFalse(app2.buttons["试听 30 秒"].exists)
+            edition.tap()
+        }
         XCTAssertTrue(app2.staticTexts["album_screen_title"].waitForExistence(timeout: 10),
                       "用例 G 失败：收键盘后点书行未进详情——recognizer 吞事件（A/B 哨兵同源回归）")
+        app2.navigationBars.buttons.element(boundBy: 0).tap()
+        if multiple {
+            XCTAssertTrue(edition.waitForExistence(timeout: 5))
+            app2.navigationBars["选择版本"].buttons.element(boundBy: 0).tap()
+        }
+        XCTAssertTrue(field2.waitForExistence(timeout: 5))
+        XCTAssertEqual(field2.value as? String, "水浒")
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.isHittable)
     }
 
     /// v2.0.0：归一化坐标（dx、dy ≤ 1）与绝对像素坐标的统一点击入口。

@@ -21,7 +21,7 @@ class QingtingPaidException implements Exception {
   QingtingPaidException(this.title);
 
   @override
-  String toString() => '《$title》为蜻蜓FM付费内容，请到蜻蜓FM App 内收听';
+  String toString() => '《$title》为蜻蜓付费内容，请到蜻蜓 App 内收听';
 }
 
 class QingtingApi {

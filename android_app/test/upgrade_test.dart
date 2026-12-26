@@ -12,17 +12,20 @@ import 'package:tingyou/ios_style/widgets.dart';
 import 'package:tingyou/ios_style/chapter_picker.dart';
 import 'package:tingyou/ios_style/chapter_ranges.dart';
 import 'package:tingyou/ios_style/album_screen.dart';
+import 'package:tingyou/ios_style/audio_cache.dart';
 import 'package:tingyou/ios_style/shelf_updates.dart';
 import 'package:tingyou/ios_style/library_sync.dart';
 import 'package:tingyou/ios_style/listening_tools.dart';
 import 'package:tingyou/ios_style/models.dart';
 import 'package:tingyou/ios_style/playback_manager.dart';
 import 'package:tingyou/ios_style/shelf_screen.dart';
+import 'package:tingyou/ios_style/source_registry.dart';
 import 'package:tingyou/ios_style/source_router.dart';
 import 'package:tingyou/ios_style/storage.dart';
 
 class StubRouter implements SourceRouter {
   final pending = <String, Completer<AggregateOutcome>>{};
+  List<String> searchTargets = [];
   final categories = <String>[];
   final requests = <int>[];
   List<AppChapter> directory = [];
@@ -43,7 +46,10 @@ class StubRouter implements SourceRouter {
     String keyword,
     List<String> sources, {
     void Function(AggregateOutcome partial)? onPartial,
-  }) => (pending[keyword] = Completer<AggregateOutcome>()).future;
+  }) {
+    searchTargets = sources;
+    return (pending[keyword] = Completer<AggregateOutcome>()).future;
+  }
   @override
   Future<({List<AppAlbum> items, bool hasMore})> discoverCategory(
     String source,
@@ -254,6 +260,7 @@ void main() {
     await store.addFavorite(const AppAlbum(source: 'import', albumId: 3, title: '本地'));
     await store.addFavorite(const AppAlbum(source: 'bili', albumId: 4, title: '无基线'));
     await store.addFavorite(const AppAlbum(source: 'bili', albumId: 5, title: '续集', chapterCount: 2));
+    await store.upsertHistory(h);
     await store.setOption('auto_updates', false);
     await store.setOption('wifi_only', true);
     await store.setOption('cache_updates', false);
@@ -271,6 +278,8 @@ void main() {
     await updates.run();
     expect(router.refreshed, isTrue);
     expect(router.requests, unorderedEquals([1, 2, 4, 5]));
+    expect(router.requests.first, a.albumId);
+    expect(downloads.keys.first, a.albumId);
     expect(downloads, {1: [2, 4, 5, 6, 7], 5: [2, 4, 5, 6, 7]});
     expect(store.number('new_${a.key}'), 9);
     expect(store.number('total_bili:4'), 10);
@@ -347,6 +356,7 @@ void main() {
     await t.pumpWidget(view(MineScreen(onOpenPlayer: () {})));
     await t.pumpAndSettle();
     expect(find.byType(BookGrid), findsNothing);
+    expect(find.byType(AppBar), findsNothing);
     expect(find.text('备份与同步'), findsNothing);
     expect(find.text('播放器设置'), findsNothing);
     final labels = ['常用', '听书历史', '启动页面'];
@@ -406,11 +416,197 @@ void main() {
       AggregateOutcome(albums: [a], failedSources: []),
     );
     await t.pumpAndSettle();
-    expect(find.byType(BookGrid), findsOneWidget);
+    expect(find.byType(BookGrid), findsNothing);
+    expect(find.byKey(const ValueKey('discover_search_row_0')), findsOneWidget);
     expect(find.text('热播榜'), findsNothing);
     expect(find.text('乙卷'), findsOneWidget);
     expect(find.text('甲卷'), findsNothing);
   });
+  test('缓存满时优先保留正在听的书，换书后立即使用新优先级', () {
+    CachedAudio entry(String id, int index, int age, [int mb = 1]) => (
+      name: '${AudioCache.sanitizeKey(AudioCache.keyFor(id, index))}.m4a',
+      size: mb * 1024 * 1024,
+      modified: DateTime.fromMillisecondsSinceEpoch(age),
+    );
+    final keep = AudioPriority('tingyou:1', [77, 81]);
+    final current = entry('tingyou:1', 77, 0, 150);
+    final next = entry('tingyou:1', 81, 1, 150);
+    final other = entry('tingyou:10', 77, 2, 100);
+    final diffSource = entry('bili:1', 77, 3, 100);
+    expect(keep.evictions([current, next, other, diffSource]),
+        unorderedEquals([other.name, diffSource.name]));
+    expect(AudioPriority('tingyou:10', [77]).evictions([current, next, other]),
+        [current.name]);
+    expect(keep.evictions([current, entry('tingyou:1', 81, 3, 151)]),
+        [next.name]);
+    final recent = entry('tingyou:1', 999, 0);
+    final rest = List.generate(10, (n) => entry('tingyou:10', n, n+1));
+    expect(keep.evictions([recent, ...rest]), [rest.first.name]);
+    expect(AudioPriority(null).evictions([recent, ...rest]), [recent.name]);
+  });
+
+  test('音源显示简称，保留旧书的标识', () {
+    expect(SourceRegistry.displayName('tingyou'), '听友');
+    expect(SourceRegistry.displayName('tingyou_web'), '听友网站');
+    for (final id in ['qingting', 'wuyu_qingting', 'tingyou_qingting']) {
+      expect(SourceRegistry.displayName(id), '蜻蜓');
+    }
+  });
+
+  testWidgets('发现分类保留宫格，搜索和版本选择用列表，可打开对应版本后返回', (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    const first = AppAlbum(source: 'tingyou', albumId: 8, title: '长安',
+        author: '林', teller: '甲', chapterCount: 96);
+    const second = AppAlbum(source: 'qingting', albumId: 8, title: '长安',
+        author: '林', teller: '乙', chapterCount: 100);
+    const partial = AppAlbum(source: 'bili', albumId: 9, title: '长安旧事',
+        author: '江', chapterCount: 31);
+    await store.addFavorite(second);
+    router.books = [first, second, partial];
+    await t.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: store),
+        Provider<SourceRouter>.value(value: router),
+        ChangeNotifierProvider<PlaybackManager>.value(value: IdlePlayer()),
+      ],
+      child: const MaterialApp(home: DiscoverScreen()),
+    ));
+    await t.pumpAndSettle();
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.byType(BookGrid), findsOneWidget);
+    final input = find.byKey(const ValueKey('discover_search_field'));
+    await t.enterText(input, '长安');
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await t.pump();
+    router.pending['长安']!.complete(AggregateOutcome(
+      albums: [partial, first, second, first], failedSources: [],
+    ));
+    await t.pumpAndSettle();
+    expect(find.byType(BookGrid), findsNothing);
+    for (final text in ['全部音源', '全部主播', '仅完结', '相关度', '试听 30 秒']) {
+      expect(find.textContaining(text), findsNothing);
+    }
+    expect(find.byTooltip('试听 30 秒'), findsNothing);
+    expect(find.text('2 个版本'), findsOneWidget);
+    final row0 = find.byKey(const ValueKey('discover_search_row_0'));
+    final row1 = find.byKey(const ValueKey('discover_search_row_1'));
+    expect(t.getTopLeft(row0).dx, t.getTopLeft(row1).dx);
+    expect(t.getBottomLeft(row0).dy, lessThanOrEqualTo(t.getTopLeft(row1).dy));
+    expect(t.getSize(row0).width, greaterThan(320));
+    await t.tap(row0);
+    await t.pumpAndSettle();
+    expect(find.text('选择版本'), findsOneWidget);
+    expect(find.byType(BookGrid), findsNothing);
+    expect(find.text('听友 · 96 集'), findsOneWidget);
+    expect(find.text('蜻蜓 · 100 集'), findsOneWidget);
+    expect(find.text('已收藏'), findsOneWidget);
+    expect(find.byTooltip('试听 30 秒'), findsNothing);
+    await t.tap(find.byKey(ValueKey(second.key)));
+    await t.pumpAndSettle();
+    expect(t.widget<AlbumScreen>(find.byType(AlbumScreen)).album.key, second.key);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(t.widget<Material>(row0).color, isNot(Colors.transparent));
+    expect(t.widget<TextField>(input).controller!.text, '长安');
+    await t.tap(row1);
+    await t.pumpAndSettle();
+    expect(t.widget<AlbumScreen>(find.byType(AlbumScreen)).album.key, partial.key);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.byIcon(Icons.cancel));
+    await t.pumpAndSettle();
+    expect(find.byType(BookGrid), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('返回后保留滚动位置，部分失败在末尾重试且原书不跳位', (t) async {
+    await t.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: store),
+        Provider<SourceRouter>.value(value: router),
+        ChangeNotifierProvider<PlaybackManager>.value(value: IdlePlayer()),
+      ],
+      child: const MaterialApp(home: DiscoverScreen()),
+    ));
+    await t.pumpAndSettle();
+    final input = find.byKey(const ValueKey('discover_search_field'));
+    await t.enterText(input, '长安');
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await t.pump();
+    final books = List.generate(24, (i) => AppAlbum(
+      source: 'bili', albumId: 20 + i, title: '长安纪事 $i', teller: '甲',
+    ));
+    router.pending['长安']!.complete(AggregateOutcome(albums: books, failedSources: ['蜻蜓']));
+    await t.pumpAndSettle();
+    expect(find.text('重试失败音源'), findsNothing);
+    final scroll = t.widget<ListView>(find.byType(ListView)).controller!;
+    scroll.jumpTo(700);
+    await t.pumpAndSettle();
+    final row = find.byKey(const ValueKey('discover_search_row_10'));
+    await t.ensureVisible(row);
+    await t.pumpAndSettle();
+    final before = t.getTopLeft(row).dy;
+    final title = t.widgetList<Text>(find.descendant(of: row, matching: find.byType(Text))).first.data!;
+    await t.tap(row);
+    await t.pumpAndSettle();
+    expect(find.byType(AlbumScreen), findsOneWidget);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(row).dy, closeTo(before, .5));
+    expect(t.widget<Material>(row).color, isNot(Colors.transparent));
+    expect(t.widget<TextField>(input).controller!.text, '长安');
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await t.pumpAndSettle();
+    final retry = find.text('重试失败音源');
+    expect(t.getCenter(retry).dy, greaterThan(t.getCenter(
+        find.byKey(const ValueKey('discover_search_row_23'))).dy));
+    await t.tap(retry);
+    await t.pump();
+    expect(router.searchTargets, ['qingting']);
+    router.pending['长安']!.complete(const AggregateOutcome(
+      albums: [AppAlbum(source: 'qingting', albumId: 10, title: '长安')], failedSources: [],
+    ));
+    await t.pumpAndSettle();
+    expect(retry, findsNothing);
+    scroll.jumpTo(700);
+    await t.pumpAndSettle();
+    expect(find.descendant(of: row, matching: find.text(title)), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('无结果和全部失败要区分，全部失败后可重新搜索', (t) async {
+    await t.pumpWidget(view(const DiscoverScreen()));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('discover_search_field')), '长安');
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await t.pump();
+    router.pending['长安']!.complete(AggregateOutcome(
+      albums: [], failedSources: router.searchTargets.map(SourceRegistry.displayName).toList(),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('暂时无法搜索'), findsOneWidget);
+    expect(find.text('暂无匹配结果'), findsNothing);
+    await t.tap(find.text('重新搜索'));
+    await t.pump();
+    router.pending['长安']!.complete(const AggregateOutcome(albums: [], failedSources: ['蜻蜓']));
+    await t.pumpAndSettle();
+    expect(find.text('暂无匹配结果'), findsOneWidget);
+    expect(find.text('重试失败音源'), findsOneWidget);
+    expect(find.text('重新搜索'), findsNothing);
+    await t.tap(find.text('重试失败音源'));
+    await t.pump();
+    router.pending['长安']!.complete(AggregateOutcome(albums: [a], failedSources: []));
+    await t.pumpAndSettle();
+    expect(find.text('甲卷'), findsOneWidget);
+    expect(find.text('重试失败音源'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('四个热榜同屏可选，保持排名和完本筛选', (t) async {
     t.view.physicalSize = const Size(320, 640);
     t.view.devicePixelRatio = 1;
@@ -423,6 +619,7 @@ void main() {
     ];
     await t.pumpWidget(view(const HotScreen()));
     await t.pumpAndSettle();
+    expect(find.byType(AppBar), findsNothing);
     for (final title in ['热播榜', '上升榜', '完本榜', '追更榜']) {
       expect(find.text(title).hitTestable(), findsOneWidget);
       await t.tap(find.text(title));
