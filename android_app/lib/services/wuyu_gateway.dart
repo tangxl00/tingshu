@@ -11,8 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// 真实签名链路（12/12 真实样本验证，见唔语逆向解析报告）：
 ///   KEY   = "f40787883820a11zd152c83d63265c40"  (32 字节 ASCII → AES-256)
 ///   IV    = md5(utf8(entityId)).hexdigest()[:16]  (16 字节 ASCII)
-///   param = type=qt&trackId=<channelId>&section=<programId>   (蜻蜓)
-///           type=xm&trackId=<tid>&title=<urlencoded>&entityId=<eid>  (喜马)
+///   param = `type=qt&trackId=<channelId>&section=<programId>`   (蜻蜓)
+///           `type=xm&trackId=<tid>&title=<urlencoded>&entityId=<eid>`  (喜马)
 ///   t     = 当前毫秒时间戳
 ///   blob  = urlencode( base64( AES-256-CBC(param + "&now=" + t, KEY, IV, PKCS7) ) )
 ///   s     = md5( utf8(entityId + param + t) ).hexdigest()
