@@ -87,8 +87,8 @@ class XimalayaApi {
   }
 
   /// v2.3.5：喜马 search/detail/chapters 返回 Content-Type: text/plain，
-  /// Dio 5 不会自动解析 JSON，get<Map> 得到 String 后 root['data'] 崩溃。
-  /// 统一 get<dynamic> + 显式 jsonDecode，兼容 text/plain 与 application/json。
+  /// Dio 5 不会自动解析 JSON，`get<Map>` 得到 String 后 `root['data']` 崩溃。
+  /// 统一 `get<dynamic>` + 显式 jsonDecode，兼容 text/plain 与 application/json。
   Map<String, dynamic> _asJsonMap(Object? body) {
     if (body == null) return <String, dynamic>{};
     if (body is Map<String, dynamic>) return body;

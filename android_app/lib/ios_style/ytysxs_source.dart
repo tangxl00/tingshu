@@ -16,7 +16,7 @@ import 'package:path_provider/path_provider.dart';
 /// - 播放：直链白名单自检（仅 https + *.ytysxs.top）。
 ///
 /// 悦听加速（与 iOS 同构）：
-/// - 章节列表落盘缓存 24h（temp/ytysxs_cache/<bookId>.json），冷启动直接读；
+/// - 章节列表落盘缓存 24h（`temp/ytysxs_cache/<bookId>.json`），冷启动直接读；
 /// - 详情解析后后台预取章节，不阻塞 UI；
 /// - 专用 8s 超时 + 1 次连接重试（退避 0.5s），替代全局 15s / 3 次；
 /// - 显式 Accept-Encoding: gzip + 手动解压（站点实测 65KB → 19KB）；

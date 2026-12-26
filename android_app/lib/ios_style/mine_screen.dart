@@ -409,9 +409,9 @@ class _MineScreenState extends State<MineScreen> {
                 child: TextButton.icon(
                   icon: const Icon(Icons.copy_all_outlined, size: 14),
                   label: const Text('复制下载链接'),
-                  onPressed: () {
+                  onPressed: () async {
                     final idx = _mirrorIndex.clamp(0, candidates.length - 1).toInt();
-                    Share.share(candidates[idx]);
+                    await SharePlus.instance.share(ShareParams(text: candidates[idx]));
                   },
                 ),
               ),

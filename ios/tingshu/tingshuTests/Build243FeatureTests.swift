@@ -45,7 +45,8 @@ final class Build243FeatureTests: XCTestCase {
 
         let andMine = try Self.source("../../android_app/lib/ios_style/mine_screen.dart")
         XCTAssertTrue(andMine.contains("复制下载链接"))
-        XCTAssertTrue(andMine.contains("Share.share(candidates[idx])"))
+        XCTAssertTrue(andMine.contains("SharePlus.instance.share(ShareParams(text: candidates[idx]))"),
+                      "须分享选中镜像的下载链接")
     }
 
     // MARK: - 3. 版本号
