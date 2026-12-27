@@ -161,6 +161,18 @@
         "9d62bd1cb80d5180",
         "3b2118b537c49ed2"
       ]
+    },
+    "2026-12-27": {
+      "sourcePlays": {
+        "tingyou": 1
+      },
+      "playFailures": {},
+      "networkFailures": 0,
+      "networkFailureSources": {},
+      "networkFailureReasons": {},
+      "devices": [
+        "d1e824a5e168f773"
+      ]
     }
   },
   "versions": {
@@ -183,9 +195,9 @@
     "2.6.3": 5,
     "2.7.0": 5,
     "2.7.1": 3,
-    "2.7.2": 9,
+    "2.7.2": 10,
     "2.7.3": 2
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-26T09:36:36.233Z"
+  "updatedAt": "2026-12-27T15:53:14.637Z"
 }
