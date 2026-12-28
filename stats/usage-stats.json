@@ -179,11 +179,16 @@
         "tingyou": 2
       },
       "playFailures": {},
-      "networkFailures": 0,
-      "networkFailureSources": {},
-      "networkFailureReasons": {},
+      "networkFailures": 1,
+      "networkFailureSources": {
+        "github": 1
+      },
+      "networkFailureReasons": {
+        "http_403": 1
+      },
       "devices": [
-        "d1e824a5e168f773"
+        "d1e824a5e168f773",
+        "9d62bd1cb80d5180"
       ]
     }
   },
@@ -207,9 +212,9 @@
     "2.6.3": 5,
     "2.7.0": 5,
     "2.7.1": 3,
-    "2.7.2": 12,
+    "2.7.2": 13,
     "2.7.3": 2
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-28T00:27:19.057Z"
+  "updatedAt": "2026-12-28T09:38:15.763Z"
 }
