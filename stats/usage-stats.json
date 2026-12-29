@@ -193,12 +193,16 @@
     },
     "2026-12-29": {
       "sourcePlays": {
-        "tingyou": 6
+        "tingyou": 7
       },
       "playFailures": {},
-      "networkFailures": 0,
-      "networkFailureSources": {},
-      "networkFailureReasons": {},
+      "networkFailures": 1,
+      "networkFailureSources": {
+        "github": 1
+      },
+      "networkFailureReasons": {
+        "http_403": 1
+      },
       "devices": [
         "d1e824a5e168f773"
       ]
@@ -224,9 +228,9 @@
     "2.6.3": 5,
     "2.7.0": 5,
     "2.7.1": 3,
-    "2.7.2": 19,
+    "2.7.2": 20,
     "2.7.3": 2
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-29T01:19:56.132Z"
+  "updatedAt": "2026-12-29T04:08:57.126Z"
 }
