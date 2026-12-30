@@ -1,0 +1,129 @@
+name: iOS source metadata reproduction
+on:
+  push:
+    branches: ['diagnose/source-metadata-20261230']
+    paths: ['.github/workflows/ios-source-reproduce.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  swift-metadata:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare Swift probe using the current iOS response models
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path('ios/tingshu/tingshu/Services/QingtingAdapter.swift').read_text()
+          models = source[source.index('    struct Program: Decodable {'):source.index('    /// v2.1.5')]
+          harness = r'''
+          struct PlaylistParser {
+              static func refs(_ text: String) -> [String] {
+                  let re = try! NSRegularExpression(pattern: #"data-tracks-url="([^"]+)""#)
+                  let ns = text as NSString
+                  return re.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range(at: 1)) }
+              }
+          }
+          @main struct Probe {
+              static let ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
+              static func fetch(_ url: URL, label: String) async -> Data? {
+                  for attempt in 1...2 {
+                      var request = URLRequest(url: url, timeoutInterval: 8)
+                      request.setValue(ua, forHTTPHeaderField: "User-Agent")
+                      let start = Date()
+                      do {
+                          let (data, response) = try await URLSession.shared.data(for: request)
+                          let http = response as? HTTPURLResponse
+                          print("REQUEST \(label) attempt=\(attempt) http=\(http?.statusCode ?? -1) mime=\(response.mimeType ?? "unknown") seconds=\(Date().timeIntervalSince(start)) host=\(response.url?.host ?? "unknown") path=\(response.url?.path ?? "unknown")")
+                          guard (200..<300).contains(http?.statusCode ?? 0) else { continue }
+                          return data
+                      } catch {
+                          let ns = error as NSError
+                          print("REQUEST_FAIL \(label) attempt=\(attempt) domain=\(ns.domain) code=\(ns.code) seconds=\(Date().timeIntervalSince(start))")
+                      }
+                      if attempt < 2 { try? await Task.sleep(nanoseconds: 500_000_000) }
+                  }
+                  return nil
+              }
+              static func qingting() async {
+                  let base = "https://webapi.qtfm.cn/api/mobile/channels/451516"
+                  guard let detail = await fetch(URL(string: base)!, label: "qingting-451516-detail"),
+                        let object = try? JSONSerialization.jsonObject(with: detail) as? [String: Any],
+                        let channel = object["channel"] as? [String: Any] else { return }
+                  var components = URLComponents(string: base + "/programs")!
+                  components.queryItems = [URLQueryItem(name: "version", value: String(describing: channel["v"] ?? "0")), URLQueryItem(name: "page_index", value: "1")]
+                  guard let data = await fetch(components.url!, label: "qingting-451516-page1") else { return }
+                  if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                     let programs = json["programs"] as? [[String: Any]] {
+                      let fees = programs.compactMap { $0["fee"] as? NSNumber }
+                      print("QINGTING_NUMERIC_FEES sample=\(Array(Set(fees.map { $0.stringValue })).sorted().prefix(8)) total=\(String(describing: json["total"] ?? "unknown"))")
+                  }
+                  do {
+                      let result = try JSONDecoder().decode(QingtingModels.ProgramsResponse.self, from: data)
+                      print("QINGTING_CURRENT_IOS_DECODE OK chapters=\(result.programs?.count ?? 0)")
+                  } catch {
+                      print("QINGTING_CURRENT_IOS_DECODE FAIL \(String(describing: error))")
+                  }
+              }
+              static func playlist(_ raw: String, index: Int) async -> String {
+                  guard let url = URL(string: raw), url.scheme == "https", url.host == "www.ytysxs.com", url.path == "/",
+                        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains(where: { $0.name == "audioigniter_playlist_id" }) == true else {
+                      return "YUETING_PLAYLIST \(index) SKIP unsupported metadata URL shape"
+                  }
+                  guard let data = await fetch(url, label: "yueting-50-playlist-\(index)") else { return "YUETING_PLAYLIST \(index) FAIL transport" }
+                  guard let tracks = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return "YUETING_PLAYLIST \(index) FAIL JSON" }
+                  let valid = tracks.filter { ($0["title"] as? String) != nil && !(($0["audio"] as? String) ?? "").isEmpty }.count
+                  return "YUETING_PLAYLIST \(index) OK raw_count=\(tracks.count) app_parseable_count=\(valid)"
+              }
+              static func yueting() async {
+                  guard let data = await fetch(URL(string: "https://www.ytysxs.com/50.html")!, label: "yueting-50-detail"),
+                        let text = String(data: data, encoding: .utf8) else { return }
+                  let refs = PlaylistParser.refs(text)
+                  print("YUETING_DETAIL book=50 playlists=\(refs.count) contains_html_entities=\(refs.contains(where: {$0.contains("&amp;")}))")
+                  let selected = Array(refs.prefix(8))
+                  await withTaskGroup(of: String.self) { group in
+                      var next = 0
+                      for _ in 0..<min(3, selected.count) {
+                          let index = next; next += 1
+                          group.addTask { await playlist(selected[index], index: index + 1) }
+                      }
+                      while let message = await group.next() {
+                          print(message)
+                          if next < selected.count {
+                              let index = next; next += 1
+                              group.addTask { await playlist(selected[index], index: index + 1) }
+                          }
+                      }
+                  }
+              }
+              static func main() async {
+                  print("CONTEXT sha=\(ProcessInfo.processInfo.environment["GITHUB_SHA"] ?? "unknown") utc=\(ISO8601DateFormatter().string(from: Date()))")
+                  print("Metadata only. No playback URLs or media requests. macOS runner is not the user's iOS device.")
+                  await qingting()
+                  await yueting()
+                  print("DIAGNOSTIC_COMPLETED: process success means completion, not all sources healthy")
+              }
+          }
+          '''
+          Path('SourceMetadataProbe.swift').write_text('import Foundation\nenum QingtingModels {\n' + models + '\n}\n' + harness)
+          PY
+      - name: Compile and run Swift metadata probe on GitHub macOS
+        shell: bash
+        run: |
+          swiftc -parse-as-library SourceMetadataProbe.swift -o "$RUNNER_TEMP/source-metadata-probe"
+          "$RUNNER_TEMP/source-metadata-probe"
+      - name: Record scope
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo '## iOS response model reproduction'
+            echo "Commit: $GITHUB_SHA"
+            echo 'See text logs for real Swift JSONDecoder result and all five Yueting playlists.'
+            echo 'No media fetched. This is a GitHub macOS network observation, not an iPhone playback test.'
+          } >> "$GITHUB_STEP_SUMMARY"
