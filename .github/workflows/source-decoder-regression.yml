@@ -1,0 +1,59 @@
+name: Source decoder regression
+on:
+  push:
+    branches: ['diagnose/source-metadata-20261230']
+    paths: ['.github/workflows/source-decoder-regression.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  swift-json:
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reproduce the observed fee value with the existing Swift models
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'import Foundation\nenum CurrentIOSModels {\n' > /tmp/DecoderRegression.swift
+          awk '/struct Program: Decodable/{p=1} /v2.1.5/{p=0} p' ios/tingshu/tingshu/Services/QingtingAdapter.swift >> /tmp/DecoderRegression.swift
+          cat >> /tmp/DecoderRegression.swift <<'SWIFT'
+          }
+          let control = #"{"total":1,"programs":[{"programId":1,"title":"control","fee":0}],"version":"1"}"#.data(using: .utf8)!
+          // The 0.2 value was observed in every paid program of channel 451516
+          // in Actions run 52733007534; no playback URL or media is involved.
+          let observed = #"{"total":1,"programs":[{"programId":1,"title":"fractional-fee","fee":0.2}],"version":"1"}"#.data(using: .utf8)!
+          let decoder = JSONDecoder()
+          _ = try decoder.decode(CurrentIOSModels.ProgramsResponse.self, from: control)
+          print("CONTROL integer fee decoded successfully")
+          var reproduced = false
+          do {
+              _ = try decoder.decode(CurrentIOSModels.ProgramsResponse.self, from: observed)
+              print("NOT_REPRODUCED: fractional fee unexpectedly decoded")
+          } catch {
+              reproduced = true
+              print("REPRODUCED current iOS response model rejects observed fee=0.2: \(error)")
+          }
+          precondition(reproduced, "Expected current integer fee model to reject nonintegral amount")
+          struct CompatibleProgram: Decodable { let fee: Double? }
+          let compatible = try decoder.decode(CompatibleProgram.self, from: #"{"fee":0.2}"#.data(using: .utf8)!)
+          precondition(compatible.fee == 0.2 && (compatible.fee ?? 0) > 0)
+          print("CONTROL floating amount preserves fee=0.2 and the positive-price check")
+          print("No production source changed; this checks the Swift model on a GitHub Linux runner, not iOS device playback")
+          SWIFT
+          swift /tmp/DecoderRegression.swift
+      - name: Write scope
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo '## Swift response model regression'
+            echo "Commit: $GITHUB_SHA"
+            echo 'Uses the current iOS Program/ProgramsResponse declarations and the observed fee=0.2.'
+            echo 'Controls verify integer fee decoding and noninteger fee compatibility while preserving positive-price detection.'
+            echo 'Executed on a GitHub Linux runner with Swift; not an iOS device playback test.'
+          } >> "$GITHUB_STEP_SUMMARY"
