@@ -38,7 +38,7 @@ jobs:
               if p.hostname in ('www.ytysxs.com','ytysxs.com'):
                   return bool(re.fullmatch(r'/\d+\.html',p.path) or re.fullmatch(r'/wp-json/audioigniter/v1/playlist/\d+/?',p.path) or (p.path in ('','/','/index.php') and parse_qs(p.query).get('audioigniter_playlist_id')))
               if p.hostname in ('webapi.qtfm.cn','webapi.qingting.fm'): return bool(re.fullmatch(r'/api/mobile/channels/\d+(?:/programs)?/?',p.path))
-              return (p.hostname,p.path) in (('search.qtfm.cn','/v3/search'),('www.bilibili.com','/'),('api.bilibili.com','/x/web-interface/nav'))
+              return (p.hostname,p.path) in (('search.qtfm.cn','/v3/search'),('www.bilibili.com','/'),('www.bilibili.com','/zh-Hans'),('api.bilibili.com','/x/web-interface/nav'))
           class NoRedirect(HTTPRedirectHandler):
               def redirect_request(self,*a,**k): return None
           def get(label,u,as_json=True):
@@ -84,7 +84,7 @@ jobs:
                   parser=Refs(); parser.feed(body)
                   refs=[urljoin(final,html.unescape(u)) for u in parser.urls]
                   log('yueting_references',book=bid,count=len(refs),destinations=[dict(scheme=urlsplit(u).scheme,host=urlsplit(u).hostname,path=urlsplit(u).path,allowed=allowed(u)) for u in refs[:12]])
-                  for i,u in enumerate(refs[:4]):
+                  for i,u in enumerate(refs[:8]):
                       if not allowed(u): continue
                       data,_=get(f'yueting/{bid}/playlist{i+1}',u)
                       tracks=data.get('tracks') if isinstance(data,dict) else data
@@ -104,11 +104,11 @@ jobs:
                       log('qingting_detail',id=cid,host=host,shape=type(ch).__name__,fields={k:type(ch.get(k)).__name__ for k in ('v','id','title','program_count','playcount','finished')} if isinstance(ch,dict) else {})
                       if not isinstance(ch,dict): continue
                       count=0; complete=False; pages=0
-                      for page in range(1,13 if host=='webapi.qtfm.cn' else 2):
+                      for page in range(1,14 if host=='webapi.qtfm.cn' else 2):
                           if time.monotonic()>end: break
                           data,_=get(f'qingting/{cid}/{host}/page{page}',base+'/programs?'+urlencode(dict(version=ch.get('v','0'),page_index=page)))
                           programs=(data or {}).get('programs'); total=(data or {}).get('total')
-                          log('qingting_page',id=cid,host=host,page=page,total=total,total_type=type(total).__name__,programs_type=type(programs).__name__,count=len(programs) if isinstance(programs,list) else None,field_types={k:sorted(set(type(p.get(k)).__name__ for p in programs if isinstance(p,dict))) for k in ('programId','title','duration','isFree','fee','saleStatus','canPlay')} if isinstance(programs,list) else {})
+                          log('qingting_page',id=cid,host=host,page=page,total=total,total_type=type(total).__name__,programs_type=type(programs).__name__,count=len(programs) if isinstance(programs,list) else None,fee_samples=sorted(set(p.get('fee') for p in programs if isinstance(p,dict) and isinstance(p.get('fee'),(int,float))))[:8] if isinstance(programs,list) else [],field_types={k:sorted(set(type(p.get(k)).__name__ for p in programs if isinstance(p,dict))) for k in ('programId','title','duration','isFree','fee','saleStatus','canPlay')} if isinstance(programs,list) else {})
                           if not isinstance(programs,list): break
                           pages+=1; count+=len(programs)
                           if not programs or (isinstance(total,int) and count>=total): complete=True; break
