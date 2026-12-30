@@ -1,0 +1,131 @@
+name: Public source metadata diagnostics
+on:
+  push:
+    branches: ['diagnose/source-metadata-20261230']
+    paths: ['.github/workflows/source-metadata-diagnostics-inline.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inspect public directories without requesting media
+        env:
+          PYTHONUNBUFFERED: '1'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import concurrent.futures, datetime, html, json, os, re, threading, time
+          from html.parser import HTMLParser
+          from urllib.request import Request, build_opener, HTTPRedirectHandler
+          from urllib.error import HTTPError
+          from urllib.parse import urlsplit, urljoin, urlencode, parse_qs
+          rows, lock = [], threading.Lock()
+          end = time.monotonic() + 210
+          def log(kind, **v):
+              row = dict(utc=datetime.datetime.now(datetime.timezone.utc).isoformat(), kind=kind, **v)
+              with lock:
+                  rows.append(row)
+                  print(json.dumps(row, ensure_ascii=False), flush=True)
+          def allowed(u):
+              p = urlsplit(u)
+              if p.scheme not in ('http','https') or p.username or p.password or p.port not in (None,80,443): return False
+              if p.hostname in ('www.ytysxs.com','ytysxs.com'):
+                  return bool(re.fullmatch(r'/\d+\.html',p.path) or re.fullmatch(r'/wp-json/audioigniter/v1/playlist/\d+/?',p.path) or (p.path in ('','/','/index.php') and parse_qs(p.query).get('audioigniter_playlist_id')))
+              if p.hostname in ('webapi.qtfm.cn','webapi.qingting.fm'): return bool(re.fullmatch(r'/api/mobile/channels/\d+(?:/programs)?/?',p.path))
+              return (p.hostname,p.path) in (('search.qtfm.cn','/v3/search'),('www.bilibili.com','/'),('api.bilibili.com','/x/web-interface/nav'))
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self,*a,**k): return None
+          def get(label,u,as_json=True):
+              start=time.monotonic(); status=None; ct=''; err=''; data=None; current=u
+              try:
+                  for hop in range(3):
+                      if not allowed(current): raise ValueError('NonMetadataURL')
+                      remaining=min(8-(time.monotonic()-start),end-time.monotonic())
+                      if remaining<=0: raise TimeoutError()
+                      req=Request(current,headers={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36','Accept-Encoding':'identity'})
+                      try: resp=build_opener(NoRedirect()).open(req,timeout=remaining)
+                      except HTTPError as e: resp=e
+                      with resp:
+                          status=resp.code; ct=resp.headers.get_content_type()
+                          if status in (301,302,303,307,308):
+                              current=urljoin(current,resp.headers.get('Location',''))
+                              if hop==2: raise ValueError('RedirectLimit')
+                              continue
+                          if not 200<=status<300: raise ValueError('HTTPStatus')
+                          if ct not in ('text/html','text/plain','application/json','application/javascript') and not ct.endswith('+json'): raise ValueError('NonMetadataContentType')
+                          body=resp.read(4*1024*1024+1)
+                          if len(body)>4*1024*1024: raise ValueError('MetadataBodyLimit')
+                          if as_json:
+                              try: data=json.loads(body)
+                              except (ValueError,UnicodeError):
+                                  low=body.decode('utf-8','replace').lower()
+                                  log('non_json',label=label,verification=any(s in low for s in ('access verification','huaweicloudwaf','captcha','安全验证')))
+                                  raise
+                          else: data=body.decode('utf-8','replace')
+                          break
+              except Exception as e: err=type(e).__name__ + (':'+str(e) if type(e) is ValueError else '')
+              p=urlsplit(current)
+              log('request',label=label,result='FAIL' if err else 'OK',http=status,scheme=p.scheme,host=p.hostname,path=p.path,content_type=ct,seconds=round(time.monotonic()-start,3),error=err)
+              return data,current
+          class Refs(HTMLParser):
+              def __init__(self): super().__init__(convert_charrefs=True); self.urls=[]
+              def handle_starttag(self,tag,attrs):
+                  self.urls.extend(v for k,v in attrs if k=='data-tracks-url' and v)
+          def yue():
+              for bid in (50,17385,6827):
+                  body,final=get('yueting/'+str(bid)+'/detail',f'https://www.ytysxs.com/{bid}.html',False)
+                  if body is None: continue
+                  parser=Refs(); parser.feed(body)
+                  refs=[urljoin(final,html.unescape(u)) for u in parser.urls]
+                  log('yueting_references',book=bid,count=len(refs),destinations=[dict(scheme=urlsplit(u).scheme,host=urlsplit(u).hostname,path=urlsplit(u).path,allowed=allowed(u)) for u in refs[:12]])
+                  for i,u in enumerate(refs[:4]):
+                      if not allowed(u): continue
+                      data,_=get(f'yueting/{bid}/playlist{i+1}',u)
+                      tracks=data.get('tracks') if isinstance(data,dict) else data
+                      log('yueting_chapters',book=bid,playlist=i+1,root_type=type(data).__name__,tracks_type=type(tracks).__name__,count=len(tracks) if isinstance(tracks,list) else None)
+          def qing():
+              keyword='重生之农女悠然'
+              data,_=get('qingting/search','https://search.qtfm.cn/v3/search?'+urlencode(dict(include='channel',k=keyword,page=1,pagesize=20)))
+              docs=((data or {}).get('data') or {}).get('data',{}).get('docs',[])
+              matches=[d for d in docs if d.get('type')=='channel_ondemand' and keyword in html.unescape(re.sub('<[^>]*>','',str(d.get('title',''))))][:2]
+              log('qingting_matches',matches=[dict(id=d.get('id'),title=d.get('title'),count=d.get('program_count')) for d in matches])
+              ids=list(dict.fromkeys([d['id'] for d in matches]+[370306]))
+              for cid in ids:
+                  for host in ('webapi.qtfm.cn','webapi.qingting.fm'):
+                      base=f'https://{host}/api/mobile/channels/{cid}'
+                      data,_=get(f'qingting/{cid}/{host}/detail',base)
+                      ch=(data or {}).get('channel')
+                      log('qingting_detail',id=cid,host=host,shape=type(ch).__name__,fields={k:type(ch.get(k)).__name__ for k in ('v','id','title','program_count','playcount','finished')} if isinstance(ch,dict) else {})
+                      if not isinstance(ch,dict): continue
+                      count=0; complete=False; pages=0
+                      for page in range(1,13 if host=='webapi.qtfm.cn' else 2):
+                          if time.monotonic()>end: break
+                          data,_=get(f'qingting/{cid}/{host}/page{page}',base+'/programs?'+urlencode(dict(version=ch.get('v','0'),page_index=page)))
+                          programs=(data or {}).get('programs'); total=(data or {}).get('total')
+                          log('qingting_page',id=cid,host=host,page=page,total=total,total_type=type(total).__name__,programs_type=type(programs).__name__,count=len(programs) if isinstance(programs,list) else None,field_types={k:sorted(set(type(p.get(k)).__name__ for p in programs if isinstance(p,dict))) for k in ('programId','title','duration','isFree','fee','saleStatus','canPlay')} if isinstance(programs,list) else {})
+                          if not isinstance(programs,list): break
+                          pages+=1; count+=len(programs)
+                          if not programs or (isinstance(total,int) and count>=total): complete=True; break
+                      log('qingting_directory',id=cid,host=host,successful_pages=pages,chapters_seen=count,full_directory=complete)
+          def bili():
+              get('bili/home','https://www.bilibili.com/',False)
+              data,_=get('bili/nav','https://api.bilibili.com/x/web-interface/nav')
+              log('bili_nav',code=data.get('code') if isinstance(data,dict) else None,scope='Anonymous public metadata only; no playurl or media')
+          if os.environ.get('GITHUB_ACTIONS')!='true' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted': raise RuntimeError('GitHub-hosted runner required')
+          log('context',sha=os.environ['GITHUB_SHA'],scope='Runner network only, not the user iOS device; no media requested')
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+              futures={pool.submit(f):f.__name__ for f in (yue,qing,bili)}
+              for f in concurrent.futures.as_completed(futures):
+                  try: f.result()
+                  except Exception as e: log('source_failure',source=futures[f],error=type(e).__name__)
+          log('completed',note='Exit zero means diagnostics finished, not all sources healthy')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as f:
+              f.write('## Public source metadata diagnostics\n\nSHA: '+os.environ['GITHUB_SHA']+'\n\nRunner network view only. No media requested. Completion is not a claim that sources passed.\n\n')
+              f.write('\n'.join('- '+json.dumps(row,ensure_ascii=False) for row in rows))
+          PY
