@@ -218,6 +218,23 @@
       "devices": [
         "d1e824a5e168f773"
       ]
+    },
+    "2026-12-31": {
+      "sourcePlays": {},
+      "playFailures": {},
+      "networkFailures": 7,
+      "networkFailureSources": {
+        "proxy": 2,
+        "cloud": 2,
+        "github": 3
+      },
+      "networkFailureReasons": {
+        "timeout": 1,
+        "network": 6
+      },
+      "devices": [
+        "2e11e646afaf8dd9"
+      ]
     }
   },
   "versions": {
@@ -227,7 +244,7 @@
     "2.4.9": 4,
     "2.5.1": 2,
     "2.5.0": 2,
-    "2.5.2": 16,
+    "2.5.2": 17,
     "2.5.3": 4,
     "2.5.4": 2,
     "2.5.5": 2,
@@ -244,5 +261,5 @@
     "2.7.3": 2
   },
   "startedAt": "2026-12-18T14:59:47.355Z",
-  "updatedAt": "2026-12-30T00:56:13.705Z"
+  "updatedAt": "2026-12-30T20:30:45.268Z"
 }
